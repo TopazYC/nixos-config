@@ -75,8 +75,19 @@ appimageTools.wrapAppImage {
     WECHAT_HOME_DIR="''${WECHAT_DATA_DIR}/home"
     WECHAT_FILES_DIR="''${WECHAT_DATA_DIR}/xwechat_files"
 
+    # A host directory that is also visible at the *same* absolute path inside
+    # the sandbox.  Same path matters: a text/uri-list copied in Thunar/yazi
+    # contains /home/Topaz/WeChat_Share/..., so WeChat can only open it if that
+    # exact path exists in its namespace.  It also shows up as ~/WeChat_Share
+    # in WeChat's own file picker.
+    WECHAT_SHARE_DIR="''${HOME}/WeChat_Share"
+
     mkdir -p "''${WECHAT_FILES_DIR}"
     mkdir -p "''${WECHAT_HOME_DIR}"
+    mkdir -p "''${WECHAT_SHARE_DIR}"
+    # bwrap needs the destination to exist; create the mount point in the
+    # WeChat home instead of letting bwrap create it later.
+    mkdir -p "''${WECHAT_HOME_DIR}/WeChat_Share"
     ln -snf "''${WECHAT_FILES_DIR}" "''${WECHAT_HOME_DIR}/xwechat_files"
   '';
   extraBwrapArgs = [
@@ -85,6 +96,9 @@ appimageTools.wrapAppImage {
     # format: --bind <host-path> <sandbox-path>
     "--bind \${WECHAT_HOME_DIR} \${HOME}"
     "--bind \${WECHAT_FILES_DIR} \${WECHAT_FILES_DIR}"
+    # Read-only shared drop box for sending files.  Change --ro-bind to --bind
+    # if WeChat should also be able to write received files into it.
+    "--ro-bind \${WECHAT_SHARE_DIR} \${WECHAT_SHARE_DIR}"
     "--chdir \${HOME}"
     # wechat-universal only supports xcb
     "--setenv QT_QPA_PLATFORM xcb"

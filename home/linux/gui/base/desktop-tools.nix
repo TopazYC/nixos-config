@@ -30,7 +30,24 @@
     wf-recorder # screen recording
 
     virt-viewer # vnc connect to the libvirt VMs
+
+    # Thunar 的 wrapper 只把 exo 塞进它自己的 PATH, 所以从 Thunar 里点
+    # "Open Terminal Here" 能跑 exo-open, 但终端里敲却找不到. 这里也装一份,
+    # 方便在终端直接复现/验证 (exo-open --launch TerminalEmulator).
+    xfce.exo
   ];
+
+  # Thunar 的自定义动作 "Open Terminal Here" 执行的是:
+  #   exo-open --working-directory %f --launch TerminalEmulator
+  # exo 4.20 解析 category 时 (PATH 里没有 xfce4-mime-helper 的话) 会读
+  # ~/.config/xfce4/helpers.rc, 找不到就报:
+  #   Failed to launch preferred application for category TerminalEmulator
+  # 所以在这里指定默认终端.
+  # 注意: exo 读取时会自己给内容前面拼一行 "[Default]", 这里不能再写段头,
+  # 否则 GLib 会因重复的组名解析失败.
+  xdg.configFile."xfce4/helpers.rc".text = ''
+    TerminalEmulator=foot
+  '';
 
   # Emergency session-menu fallback; the normal flow uses Noctalia's session panel.
   programs.wlogout.enable = true;

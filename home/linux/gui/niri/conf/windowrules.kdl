@@ -17,6 +17,7 @@ window-rule {
     // foot >= 1.26 uses native blur via ext-background-effect,
     // no compositor-side blur needed
 }
+
 window-rule {
     match app-id="Alacritty"
     open-on-workspace "1terminal"
@@ -171,4 +172,10 @@ window-rule {
     open-floating true
     open-focused false
     default-floating-position x=0 y=0 relative-to="bottom-right"
+}
+
+// for the bugs when spire change to fullscreen. we let it launch fullscreenly directly.
+window-rule {
+    match app-id="Slay the Spire 2"
+    open-fullscreen true
 }
