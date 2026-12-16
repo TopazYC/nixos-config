@@ -36,6 +36,11 @@
     ]
     ++ (lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
       # ldtk # A modern, versatile 2D level editor
+
+      # live streaming: fetch Bilibili RTMP push address/key (works below the
+      # 5000-follower threshold); pair with OBS custom RTMP server. Packaged in
+      # overlays/bili-live-hime.
+      pkgs.bili-live-hime
     ]);
 
   programs = {
