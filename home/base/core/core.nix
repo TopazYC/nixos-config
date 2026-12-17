@@ -49,6 +49,8 @@
   # A command-line fuzzy finder
   programs.fzf = {
     enable = true;
+    # Atuin owns Ctrl-R for history search; disable fzf's competing binding.
+    historyWidget.command = "";
   };
 
   # very fast version of tldr in Rust

@@ -67,6 +67,9 @@
       url = "github:numtide/llm-agents.nix";
     };
 
+    # Unofficial Nix packaging of the official ChatGPT/Codex Linux desktop app
+    codex-desktop-linux.url = "github:ilysenko/codex-desktop-linux";
+
     mysecrets = {
       url = "git+ssh://git@github.com/TopazYC/secrets.git?shallow=1";
       flake = false;

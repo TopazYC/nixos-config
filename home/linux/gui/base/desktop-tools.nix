@@ -34,7 +34,7 @@
     # Thunar 的 wrapper 只把 exo 塞进它自己的 PATH, 所以从 Thunar 里点
     # "Open Terminal Here" 能跑 exo-open, 但终端里敲却找不到. 这里也装一份,
     # 方便在终端直接复现/验证 (exo-open --launch TerminalEmulator).
-    xfce.exo
+    xfce4-exo
   ];
 
   # Thunar 的自定义动作 "Open Terminal Here" 执行的是:

@@ -27,10 +27,11 @@ let
     #      };
     #    };
     x86_64-linux = {
-      version = "4.1.1.8";
+      version = "4.1.13";
       src = fetchurl {
         url = "https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.AppImage";
-        hash = "sha256-RSYYC8qYASh5FZmvEi/0eVACpXFaUQ9qZUgOK+aHQkQ=";
+        # hash = "sha256-RSYYC8qYASh5FZmvEi/0eVACpXFaUQ9qZUgOK+aHQkQ=";
+        hash = "sha256-ZbFSuutgutjU8bjlq/gAse/WHkKUUh1pQFgQFos/wsM=";
       };
     };
   };
@@ -42,7 +43,20 @@ let
   appimageContents = appimageTools.extract {
     inherit pname version src;
     postExtract = ''
-      patchelf --replace-needed libtiff.so.5 libtiff.so $out/opt/wechat/wechat
+            # Newer WeChat AppImages ship an installer AppRun plus a wechat-payload.tar
+            # instead of directly containing opt/wechat. Unpack the payload and replace
+            # AppRun so the wrapped app starts the binary directly (no pkexec/AppArmor
+            # install step).
+            mkdir -p $out/opt/wechat
+            tar -xf $out/wechat-payload.tar -C $out/opt/wechat
+            rm -f $out/wechat-payload.tar $out/install-apparmor.sh $out/wechat-payload.sha256
+            cat > $out/AppRun <<'EOF'
+      #!/bin/sh
+      APPDIR="$(dirname "$(readlink -f "$0")")"
+      export APPDIR
+      exec "$APPDIR/opt/wechat/wechat" "$@"
+      EOF
+            chmod +x $out/AppRun
     '';
   };
 in

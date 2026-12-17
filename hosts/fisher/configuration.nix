@@ -119,6 +119,9 @@
     flake = "/etc/nixos";
   };
 
+  # nh.clean already handles garbage collection; avoid a second nix.gc timer.
+  nix.gc.automatic = false;
+
   # services.displayManager.gdm.enable = true;
   # services.desktopManager.gnome.enable = true;
 

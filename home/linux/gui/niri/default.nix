@@ -9,11 +9,6 @@ let
   cfg = config.modules.desktop.niri;
 in
 {
-  imports = [
-    # provides `services.pyclipsync.enable`
-    pyclipsync.homeModules.default
-  ];
-
   options.modules.desktop.niri = {
     enable = lib.mkEnableOption "niri compositor";
   };
@@ -64,7 +59,23 @@ in
         # cannot see each other's clipboard. This daemon mirrors the X11
         # CLIPBOARD and the Wayland data device both directions (see the
         # pyclipsync repo for details).
-        services.pyclipsync.enable = true;
+        #
+        # Inlined from pyclipsync.homeModules.default (which still uses the
+        # deprecated pkgs.system alias) and updated to stdenv.hostPlatform.system.
+        systemd.user.services.pyclipsync = {
+          Unit = {
+            Description = "Wayland <-> X11 clipboard sync (pyclipsync)";
+            After = [ "graphical-session.target" ];
+            PartOf = [ "graphical-session.target" ];
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+          Service = {
+            ExecStart = "${pyclipsync.packages.${pkgs.stdenv.hostPlatform.system}.pyclipsync}/bin/pyclipsync";
+            Restart = "on-failure";
+            RestartSec = 1;
+            TimeoutStopSec = 5;
+          };
+        };
 
         # NOTE: this executable is used by greetd to start a wayland session when system boot up
         # with such a vendor-no-locking script, we can switch to another wayland compositor without modifying greetd's config in NixOS module
