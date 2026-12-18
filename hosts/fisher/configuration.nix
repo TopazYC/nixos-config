@@ -11,7 +11,7 @@
   mylib,
   pkgs,
   nixpkgs-unstable,
-  inputs,
+  llm-agents,
   sops-nix,
   ...
 }:
@@ -94,6 +94,22 @@
     alacritty # Terminal Emulator
     microsoft-edge
   ];
+
+  environment.etc."codex/config.toml".text =
+    let
+      ccusage = llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.ccusage;
+    in
+    ''
+      [features]
+      tui_extensions_statusline = true
+
+      [mcp_servers.ccusage]
+      command = "${lib.getExe ccusage}"
+      args = ["codex", "statusline", "--mcp"]
+
+      [tui]
+      status_line_provider = { server = "ccusage", tool = "ccusage_codex_statusline" }
+    '';
 
   services.openssh = {
     enable = true;
