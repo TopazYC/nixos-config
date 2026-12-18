@@ -34,6 +34,7 @@ in
             "niri/windowrules.kdl".source = mkSymlink "${confPath}/windowrules.kdl";
             "niri/libinput.kdl".source = mkSymlink "${confPath}/libinput.kdl";
             "niri/toggle-touchpad.nu".source = mkSymlink "${confPath}/toggle-touchpad.nu";
+            "niri/command-menu.sh".source = mkSymlink "${confPath}/command-menu.sh";
           };
 
         systemd.user.services.niri-flake-polkit = {

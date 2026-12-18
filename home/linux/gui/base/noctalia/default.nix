@@ -19,7 +19,7 @@
   # volatile runtime data (wallpaper rotation, widget geometry) out of the repo.
   # Host-specific tweaks are separate config-layer files (~/.config/noctalia/host-<host>.toml).
   xdg.configFile."noctalia/config.toml".source =
-    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos-config/home/linux/gui/base/noctalia/config/config.toml";
+    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos-config/home/linux/gui/base/noctalia/config.toml";
 
   # Noctalia v5 is started by niri's spawn-at-startup (see the niri conf), so
   # app2unit is still used to launch desktop entries as systemd user units.
