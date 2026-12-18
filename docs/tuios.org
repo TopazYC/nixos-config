@@ -1,0 +1,37 @@
+#+title: Fisher 上的 TUIOS 速查
+#+startup: overview
+
+* 日常操作
+
+| 操作 | 快捷键 |
+|------+--------|
+| 切换窗格 | =Alt+H/L= 左右换列，=Alt+J/K= 在同一列上下换窗格 |
+| 移动一列 | =Alt+Esc= 进入窗口管理模式，再按 =Shift+H/L=，每次与相邻列交换 |
+| 调整列宽 | 滚动平铺下按 =Alt+R=，在 33%、50%、67% 之间循环 |
+| 放大和恢复 | =Alt+F= |
+| 新建窗格 | =Ctrl+B= → =c= |
+| 重命名和关闭窗格 | =Ctrl+B= → =r= 重命名，=Alt+Q= 或 =Ctrl+B= → =x= 关闭 |
+| 最小化和恢复 | =Ctrl+B= → =m= → 小写 =m= 最小化，或大写 =M= 恢复全部 |
+| 切换布局 | =Alt+Shift+S= 滚动平铺，=Alt+Shift+B= BSP |
+| 显示或隐藏侧边栏 | =Ctrl+B= → 小写 =b= |
+| 打开滚动历史浏览器 | =Ctrl+B= → 大写 =Y= |
+
+在窗口管理模式按 =i= 回到终端输入。BSP 下要指定新窗格开在哪边，可以用
+=tuios split-window right=，也可以指定 =left=、=up= 或 =down=。
+
+* 工作区和会话
+
+- 用一个会话放一个项目。用工作区分开编辑、构建和日志。
+- =Alt+1= 到 =Alt+9= 切工作区。进入窗口管理模式后，=Ctrl+Alt+数字= 只发送窗格，
+  =Alt+Shift+数字= 发送后跟过去。
+- =Ctrl+B= → =w= → =r= 重命名当前工作区。右键底栏工作区标签可重命名或关闭它。
+- =Alt+S= 打开会话选择器。输入名字筛选，按回车切换。原来的 =Ctrl+B= → 大写 =S= 也能用。
+- =Ctrl+B= → 小写 =s= → =r= 重命名当前会话。在选择器里按 =Ctrl+R= 可重命名选中的会话。
+- =tuios new nixos= 创建名为 =nixos= 的会话。要把当前窗格移进去，可以运行
+  =tuios move-window --to-session nixos=。加上 =--follow= 就跟过去。
+- 在会话选择器里选中其他会话，按 =Ctrl+D= 并确认即可关闭。关闭当前会话用 =Ctrl+B= → 大写 =X=。
+
+关闭工作区或会话会结束其中窗格的程序。如果要让任务继续跑，用 =Ctrl+B= → =d= 脱离，
+之后用 =tuios attach nixos= 接回。侧边栏适合临时打开查看会话、窗格和任务状态。
+
+[[https://tuios.dev/docs/default-keys][TUIOS 快捷键]] · [[https://tuios.dev/docs/layout-modes][平铺布局]] · [[https://tuios.dev/docs/sessions][会话]]

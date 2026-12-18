@@ -252,6 +252,7 @@ binds {
     // Aliases live in command-menu.sh.
     Mod+P { spawn "sh" "/home/Topaz/.config/niri/command-menu.sh"; }
 
+    Mod+T { spawn "noctalia" "msg" "panel-toggle" "launcher" "/win"; }
     Mod+V { spawn "noctalia" "msg" "panel-toggle" "clipboard"; }
     Mod+C { spawn "noctalia" "msg" "panel-toggle" "launcher" "/calc"; }
 

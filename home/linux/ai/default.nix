@@ -16,6 +16,10 @@
     linuxFeatures = [ "linux-performance-workarounds" ];
   };
 
+  home.activation.installTuiosCodexIntegration = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run ${lib.getExe pkgs.tuios} integration install codex --mcp
+  '';
+
   home.packages = with pkgs; [
     bubblewrap
     nodejs_latest
