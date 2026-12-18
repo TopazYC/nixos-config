@@ -1,0 +1,86 @@
+#+title: ChatGPT Community performance on Fisher
+
+* Runtime
+
+The desktop flake follows Fisher's nixpkgs so the glibc used by the application
+can load the Mesa driver from /run/opengl-driver. The previous pin used glibc
+2.42. On 2026-12-18, Mesa 26.3.2 required GLIBC_2.43 and Chromium fell back
+to software compositing on Wayland. The aligned package uses glibc 2.44.
+
+The Home Manager linux-performance-workarounds feature reduces sidebar, tab
+layout and streaming Markdown animations. For 26.1212.42035 the rebuilt
+webview matched the upstream transformations in two scripts and 66 stylesheets.
+It does not change the chat history structure.
+
+* Reproduce
+
+From the repository root, run an isolated synthetic scroll with the installed
+package or replace codex-desktop with an absolute path to another build.
+
+#+begin_src sh
+node home/linux/ai/chatgpt-perf.mjs codex-desktop --demo
+#+end_src
+
+The demo opens a temporary profile, renders 500 formatted rows in a fixed
+720 × 720 viewport at 1.5 scale and scrolls for 30 seconds. Keep it visible.
+It closes only the demo instance. Do not sign in there. This checks renderer
+behavior without fetching conversation history. It does not benchmark real
+Chat navigation, streaming or network latency.
+
+For an interactive sample, finish running local tasks and quit ChatGPT
+completely first. The diagnostic launcher needs to start the main process.
+It uses a private Chromium debugging pipe. No debugging port is opened.
+The script prints aggregate measurements to the terminal. Normal desktop
+profile and network behavior still apply.
+
+#+begin_src sh
+node home/linux/ai/chatgpt-perf.mjs
+#+end_src
+
+Open a populated Chat with only one app window. Press Enter in the terminal,
+return within four seconds and keep the app visible for 30 seconds. Repeat
+with the same monitor, window, chats and order for each build. Quit the app
+when finished. The ordinary desktop launcher does not run the sampler.
+
+- Scroll through a long conversation containing code and formulas. Compare
+  animation frame intervals and the percentage above 33.33 ms. Frame callbacks
+  approximate responsiveness and do not directly measure presented frames.
+- Switch between short chats 20 times, then alternate short and long chats
+  20 times in a separate sample. Wait for each chat to display before clicking
+  again. Use a longer series of samples if necessary. The switch estimate ends
+  when a new first mounted turn has layout. Discard runs with missing clicks,
+  unmatched turns, a hidden window or unequal viewport sizes.
+- Compare DOM and heap counts before and after repeated samples. Garbage
+  collection and detached documents affect these counts. Check that search,
+  copy, jumps, streaming, Dot, Scheduled and Memory still work.
+- Compare XWayland only if needed with
+  =env -u NIXOS_OZONE_WL CODEX_OZONE_PLATFORM=x11 node home/linux/ai/chatgpt-perf.mjs=.
+  Check the printed backend and GPU status before comparing results.
+
+* Rollback
+
+Remove linux-performance-workarounds from the Home Manager list to restore
+the default animations while retaining GPU compatibility. To undo the runtime
+change as well, remove the desktop nixpkgs follows line and run =nix flake lock=.
+Evaluate and build with =just eval-host Fisher= and =just build-host Fisher=.
+Activate with =just local= and fully quit and reopen ChatGPT. Restarting the
+application is required even when the system switch succeeds.
+
+* Fisher smoke test, 2026-12-18
+
+One 30-second synthetic run per build on the internal 60 Hz display. Both
+used native Wayland, a 720 × 720 CSS viewport at 1.5 scale and version
+26.1212.42035. The new build combined the dependency and animation changes.
+
+| Metric                          | Original | Updated |
+|---------------------------------+----------+---------|
+| GPU compositing and raster      | software | AMD GPU |
+| Animation frame intervals       |     1697 |    1756 |
+| P95 interval (ms)               |     16.8 |    16.8 |
+| Intervals over 33.33 ms (%)     |     0.18 |    0.28 |
+| Long tasks during scroll        |        3 |       4 |
+| Renderer task time (ms)         |     2912 |    2461 |
+
+The GPU fallback was resolved. These single runs do not establish a reduction
+in slow frames. Task time includes fixture setup. Real signed-in navigation
+and long-thread performance remain unmeasured.

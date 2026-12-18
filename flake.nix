@@ -69,6 +69,8 @@
 
     # Unofficial Nix packaging of the official ChatGPT/Codex Linux desktop app
     codex-desktop-linux.url = "github:ilysenko/codex-desktop-linux";
+    # The host Mesa driver loaded by EGL must be compatible with the app's glibc.
+    codex-desktop-linux.inputs.nixpkgs.follows = "nixpkgs";
 
     mysecrets = {
       url = "git+ssh://git@github.com/TopazYC/secrets.git?shallow=1";

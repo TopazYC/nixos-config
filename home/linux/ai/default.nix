@@ -12,8 +12,8 @@
 
   programs.codexDesktopLinux = {
     enable = true;
-    # Linux-only community features, all disabled by default.
-    # linuxFeatures = [ "read-aloud" "ui-tweaks" ];
+    # Reduce sidebar, tab layout and streaming Markdown animation overhead.
+    linuxFeatures = [ "linux-performance-workarounds" ];
   };
 
   home.packages = with pkgs; [
