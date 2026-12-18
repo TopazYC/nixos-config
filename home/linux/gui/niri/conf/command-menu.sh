@@ -11,6 +11,7 @@ set -u
 menu() {
 	cat <<'EOF'
 kw	结束微信 (pkill -f wechat)
+rw	重启微信 (restart WeChat)
 EOF
 }
 
@@ -22,5 +23,18 @@ key=${choice%%[[:space:]]*}
 
 case "$key" in
 	kw) pkill -f wechat || true ;;
+	rw)
+		pkill -x wechat || true
+		remaining=50
+		while pgrep -x wechat >/dev/null; do
+			if [ "$remaining" -eq 0 ]; then
+				notify-send "重启微信失败" "微信未能在 5 秒内退出"
+				exit 1
+			fi
+			sleep 0.1
+			remaining=$((remaining - 1))
+		done
+		exec wechat
+		;;
 	*) notify-send "Command palette" "Unknown alias: $key" ;;
 esac
