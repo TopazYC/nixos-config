@@ -13,6 +13,8 @@ in
 
   home.stateVersion = "25.11";
 
+  home.sessionVariables.BROWSER = "microsoft-edge";
+
   home.packages = with pkgs; [
     ssh-to-age
   ];

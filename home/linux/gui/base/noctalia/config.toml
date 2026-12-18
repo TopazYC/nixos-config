@@ -40,17 +40,16 @@ enable_builtin_templates = false
 enable_community_templates = false
 
 [wallpaper]
-directory = "/home/ryan/Pictures/Wallpapers"
+directory = "/home/Topaz/Pictures/Wallpapers"
 
 [wallpaper.automation]
-enabled = true
-interval_seconds = 600
+enabled = false
 
 [wallpaper.default]
-path = "/home/ryan/Pictures/Wallpapers/rolling-girls_lalala.png"
+path = "/home/Topaz/Pictures/Wallpapers/68936009_p0.jpg"
 
 [location]
-address = "Changsha"
+address = "Beijing"
 
 [weather]
 enabled = true
@@ -63,12 +62,12 @@ force = true
 [bar.main]
 # Too transparent and dark wallpapers show through the light-mode surface,
 # making the dark light-mode text unreadable; keep enough fill for contrast.
-background_opacity = 0.61
+background_opacity = 0.95
 # Text-only bump; `scale` would enlarge glyphs and spacing too.
 font_scale = 1.1
 # Widen the bar body so the centered clock clears the end-lane media widget: the
 # default 100 left too little room once the sysmon widgets and dated clock landed.
-margin_ends = 20
+margin_ends = 15
 # Keep the default sections and append resource/network monitors after the
 # workspaces, mirroring the old v4 SystemMonitor widget.
 start = [ "launcher", "wallpaper", "workspaces", "cpu", "ram", "disk", "net_rx", "net_tx" ]
@@ -79,7 +78,7 @@ start = [ "launcher", "wallpaper", "workspaces", "cpu", "ram", "disk", "net_rx",
 type = "clock"
 format = "{:%Y-%m-%d %A %H:%M}"
 
-# Media: hide when idle instead of showing the "Nothing Playing" placeholder.
+# Keep the media widget visible when nothing is playing.
 [widget.media]
 hide_when_no_media = true
 

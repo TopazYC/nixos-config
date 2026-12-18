@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   myvars,
   ...
 }:
@@ -24,7 +25,7 @@ rec {
     # XAUTHORITY = "$XDG_RUNTIME_DIR/Xauthority";
 
     # set default applications
-    BROWSER = "firefox";
+    BROWSER = lib.mkDefault "firefox";
 
     # enable scrolling in git diff
     DELTA_PAGER = "less -R";
