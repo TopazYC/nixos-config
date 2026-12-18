@@ -24,6 +24,8 @@
     llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.codex
     # ACP adapter so Emacs agent-shell can talk to Codex (ChatGPT login).
     llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.codex-acp
+    llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.ccusage
     llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.dsh
+    llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.tokscale
   ];
 }
