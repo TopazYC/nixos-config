@@ -27,6 +27,7 @@
     scroll_cycle_width = ["alt+r"]
     prefix_fullscreen = ["alt+f"]
     close_window = ["alt+q"]
+    new_window = ["alt+t"]
 
     [keybindings.prefix_mode]
     prefix_scrollback = ["Y"]

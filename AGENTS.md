@@ -4,6 +4,15 @@
 
 - use nix flake and nix shell rather than installing things by nix profile.
 
+## Project Memory
+
+- 开始任务前，按需读取 docs/ 中与当前任务相关的文档。
+- 不要无差别扫描整个工程或读取全部历史文档。
+- 完成有实质性变更的任务后，检查是否需要更新相关文档。
+- 记录重要设计决策、用户偏好、已验证的解决方案和已知问题。
+- 不记录无价值的试错过程和临时日志。
+- 以实际源码为准，及时修正过时的文档。
+
 
 ## Project Structure
 
