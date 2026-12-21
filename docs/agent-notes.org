@@ -12,6 +12,13 @@
 本文件记录一些"代码里看不出来"的决策和坑，目的是让新开的 agent 会话读一遍
 就能恢复上下文，不必翻几 MB 的 transcript。
 
+* Fisher 触摸板开关
+内置 =CUST0001:00 06CB:CE44= 同时提供 =Touchpad= 和 =Mouse= 两个输入接口。
+=Mod+Shift+T= 修改 =libinput.kdl= 中的 =touchpad.off=，Niri 只会关闭 =Touchpad= 接口。
+=hosts/fisher/configuration.nix= 通过 udev 让 libinput 忽略这个设备的 =Mouse= 接口。
+规则在 libinput 初始化设备时生效。更新系统后，重新登录 Niri 并测试开关、滑动和点击。
+[[file:fisher-touchpad-input.org][Fisher 的触摸板如何把输入交给 Niri]] 记录了两个 HID 接口和 Linux 输入链路。
+
 * greetd + tuigreet 取代 GDM
 ** 结论
 =hosts/fisher/configuration.nix= 里的 GDM 已关闭，改用 greetd + tuigreet 做登录器。

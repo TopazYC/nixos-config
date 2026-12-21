@@ -35,6 +35,12 @@
   };
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
+  # The internal touchpad also exposes a relative mouse interface that bypasses Niri's touchpad toggle.
+  services.udev.extraRules = ''
+    ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event[0-9]*", \
+      ATTRS{name}=="CUST0001:00 06CB:CE44 Mouse", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+  '';
+
   networking.networkmanager.enable = true;
 
   time.timeZone = "Asia/Shanghai";

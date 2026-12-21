@@ -1,0 +1,74 @@
+#+title: Fisher 的触摸板如何把输入交给 Niri
+#+startup: overview
+
+按下 =Cmd+Shift+T= 后，Niri 显示触摸板已关闭，光标却还能随手指移动。
+Fisher 的内置触摸板 =CUST0001:00 06CB:CE44= 在 Linux 里有两个输入接口。
+快捷键切换的是 =Touchpad= 接口，Niri 当时还打开着同一块硬件的 =Mouse= 接口。
+
+* 一块触摸板，两个输入接口
+
+这块触摸板的 HID 报告描述符声明了两种上报方式。=Mouse= 模式兼容只懂普通鼠标的系统，
+例如部分旧 BIOS。=Touchpad= 模式能把每个触点的数据交给支持多点触控的系统。
+
+| 接口 | 上报的数据 | 系统怎样使用 |
+|------+------------+--------------|
+| =Mouse= | 水平和垂直的相对位移，以及左右键状态 | 移动光标和处理点击 |
+| =Touchpad= | 各触点在触摸板表面的绝对坐标、触点 ID、接触状态和按键状态 | 根据触点轨迹计算光标移动、轻触点击、双指滚动和多指手势 |
+
+绝对坐标是手指在触摸板表面的位置。比如两个触点一起向下移动，libinput 可以识别为双指滚动。
+两个设备节点可以同时存在。HID 规范由主机选择硬件当前使用哪种上报模式。
+[[https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-mouse-collection][HID 鼠标接口]] ·
+[[https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-configuration-collection][HID 输入模式]] ·
+[[https://docs.kernel.org/input/multi-touch-protocol.html][Linux 多点触控协议]]
+
+* 从开机到手指滑动
+
+1. *内核注册设备。* 在 Fisher 上，=i2c_hid_acpi= 负责通过 I²C 跟触摸板通信，并把它注册为 HID 设备。
+   内核匹配驱动时会调用驱动的 =probe()= 进行初始化。排查时的启动日志显示，开机约 3.36 秒时
+   =hid-generic= 先接手，约 3.44 秒时 =hid-multitouch= 接手并注册了两个输入接口。
+   当时它们对应 =/dev/input/event10= 和 =/dev/input/event11=，编号可能随设备发现顺序变化。
+   [[https://docs.kernel.org/driver-api/driver-model/binding.html][Linux 驱动绑定]]
+2. *udev 处理设备通知。* =systemd-udevd= 是 systemd 项目提供的独立服务。
+   它收到内核发来的设备添加、移除和变化通知后，按规则设置设备属性、权限或符号链接。
+   这些设备属性供 libinput 等用户空间组件读取。[[https://www.freedesktop.org/software/systemd/man/latest/udev.html][udev 手册]]
+3. *libinput 接入设备。* Niri 启动本地图形会话时初始化进程内的 libinput。
+   libinput 根据 udev 的信息枚举会话的输入设备，读取对应的 =/dev/input/event*=，
+   把原始数据解释成移动、点击、滚动和手势。[[https://github.com/niri-wm/niri/blob/v26.04/src/backend/tty.rs#L388-L421][Niri 输入后端]] ·
+   [[https://wayland.freedesktop.org/libinput/doc/latest/what-is-libinput.html#libinput-and-wayland][libinput 与 Wayland]]
+4. *Niri 分发输入。* 作为 Wayland 合成器，Niri 决定哪些输入触发桌面快捷键或工作区操作，
+   哪些输入按焦点交给应用。
+
+手指每次滑动的数据经过内核的 =evdev= 接口，直接进入 Niri 进程里的 libinput。
+udev 在设备被发现或状态变化时提供接入所需的信息。
+
+* Fisher 的开关为什么需要一条 udev 规则
+
+[[file:../home/linux/gui/niri/conf/keybindings.kdl][Niri 快捷键配置]]把 =Mod+Shift+T= 绑定到
+[[file:../home/linux/gui/niri/conf/toggle-touchpad.nu][切换脚本]]。脚本修改
+[[file:../home/linux/gui/niri/conf/libinput.kdl][libinput.kdl]] 的 =touchpad.off=，Niri 重载后关闭或启用 =Touchpad= 接口。
+排查时观察到，关闭后 Niri 已释放 =Touchpad= 的设备文件，但仍打开着同一块硬件的 =Mouse=。
+
+[[file:../hosts/fisher/configuration.nix][Fisher 的 NixOS 配置]]安装了下面的规则。
+
+#+begin_src conf
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event[0-9]*", \
+  ATTRS{name}=="CUST0001:00 06CB:CE44 Mouse", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+#+end_src
+
+- =ACTION!="remove"= 跳过移除通知。=SUBSYSTEM=="input"= 和 =KERNEL=="event[0-9]*"= 将匹配范围限定为输入子系统的 =event*= 设备。
+- =ATTRS{name}= 沿 =/sys= 的设备树向上查找名称。=event10= 的父设备叫 =CUST0001:00 06CB:CE44 Mouse=，因此只匹配这块硬件的 Mouse 接口。规则无需依赖 =event10= 这个编号。
+- =ENV{LIBINPUT_IGNORE_DEVICE}="1"= 给匹配的设备设置 udev 属性。libinput 发现该属性时跳过设备初始化。内核仍保留设备文件，有权限的程序仍可读取它。[[https://wayland.freedesktop.org/libinput/doc/latest/ignoring-devices.html][libinput 忽略设备的规则]]
+
+* 如何查看和验证
+
+下面两条命令可以查看内核暴露的设备和 udev 属性。先从第一条命令的 =Handlers= 行确认当前编号，
+再把第二条命令中的 =event10= 换成当时的 Mouse 接口编号。
+
+#+begin_src sh
+rg -A9 'Name="CUST0001:00 06CB:CE44' /proc/bus/input/devices
+udevadm info --query=property --name=/dev/input/event10
+#+end_src
+
+排查时，=udevadm test= 确认规则只匹配内置的 =Mouse= 接口，=Touchpad= 和外接鼠标均未匹配。
+Fisher 的系统配置评估和构建通过。应用规则并重新登录 Niri 后，仍需实测触摸板在开启时能滑动和点击，关闭时停止响应。
+如果开启后也无法滑动，可以检查硬件是否仍在鼠标兼容模式，只通过被忽略的接口发事件。
