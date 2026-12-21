@@ -1,0 +1,16 @@
+#+title: Fisher 的 Lean 开发环境
+
+启用 =home.modules.lean.enable= 后，Nushell 提供两个命令。两者从当前目录
+向上查找最近的 =lean-toolchain= ，使用同一份 =lean4-nix= 模板。
+
+- =lean-shell= 在当前目录启动临时 Nu，输入 =exit= 返回。临时 flake 和锁文件
+  放在系统临时目录，退出后清理。工具链由 Nix store 管理。
+- =lean-init-flake= 在 =lean-toolchain= 旁创建 =flake.nix= ，遇到已有文件时停止。
+  在 Git 项目中先让 Git 跟踪这两个文件，再从项目根目录运行 =nix develop -c nu= 。
+  将生成的 =flake.lock= 一起提交，便于其他人复现环境。
+
+在环境中用 =which lean lake= 和 =lean --version= 检查实际路径和版本。
+
+版本格式示例为 =leanprover/lean4:v4.17.0= 。升级版本后重新进入环境。
+若项目锁定的 =lean4-nix= 缺少新版本，可检查
+[[https://github.com/lenianiva/lean4-nix/tree/main/manifests][上游版本清单]]，确认收录后在项目根目录执行 =nix flake update lean4-nix= 。

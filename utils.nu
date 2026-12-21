@@ -18,11 +18,10 @@ export def nixos-switch [
 
     print $"nixos-switch '($name)' in '($mode)' mode with '($verbosity)' verbosity..."
     print (repeat-str "=" 50)
-    if $verbosity == "debug" {
-        # show details via nix-output-monitor
-        nom build $".#nixosConfigurations.($name).config.system.build.toplevel" --accept-flake-config --show-trace --verbose
-        nixos-rebuild $mode --sudo --flake $".#($name)" --accept-flake-config --show-trace --verbose
+    let debug_args = if $verbosity == "debug" {
+        ["--show-trace" "--verbose" "--print-build-logs"]
     } else {
-        nixos-rebuild $mode --sudo --flake $".#($name)" --accept-flake-config
+        []
     }
+    ^nh os $mode . --hostname $name --accept-flake-config ...$debug_args
 }

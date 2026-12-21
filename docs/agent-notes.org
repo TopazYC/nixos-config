@@ -178,11 +178,16 @@ niri 的 =.desktop= 也通过 =programs.niri.enable= 注册了。旧脚本唯一
 
 * 常用验证命令
 
+Fisher 的 =programs.nh.flake= 指向 =/home/Topaz/nixos-config= ，仅设置
+=nh= 的默认 flake，不会创建 =/etc/nixos= 映射。=just local= 通过
+=utils.nu= 调用 =nh os= ，显式使用 justfile 所在仓库和本机主机名。
+
 #+begin_src shell
 just eval-host Fisher      # 只 eval
 just build-host Fisher     # 只构建
 just local boot            # 生成新代并设为下次启动
 just local switch          # 立即切换
+just local boot debug      # 显示跟踪和构建日志，设为下次启动
 #+end_src
 
 * agent-shell / dsh 会话记录（顺带记一下）

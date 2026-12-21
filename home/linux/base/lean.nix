@@ -9,13 +9,15 @@ let
 in
 {
   options.home.modules.lean = {
-    enable = lib.mkEnableOption "lean4";
+    enable = lib.mkEnableOption "Lean development shells with Nix";
   };
 
   # remember to enable :lang lean in Doom Emacs
   config = lib.mkIf cfg.enable {
-    home.packages = with pkgs; [
-      lean4
-    ];
+    # home.packages = [ pkgs.elan ];
+    xdg.configFile."nushell/lean".source = ../lean;
+    programs.nushell.extraConfig = ''
+      use ./lean/commands.nu *
+    '';
   };
 }

@@ -132,7 +132,7 @@
     enable = true;
     clean.enable = true;
     clean.extraArgs = "--keep-since 7d --keep 15";
-    flake = "/etc/nixos";
+    flake = "/home/Topaz/nixos-config";
   };
 
   # nh.clean already handles garbage collection; avoid a second nix.gc timer.

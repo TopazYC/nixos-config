@@ -29,6 +29,10 @@
     close_window = ["alt+q"]
     new_window = ["alt+t"]
 
+    [keybindings.lists]
+    list_down = ["down", "ctrl+n", "j", "ctrl+j"]
+    list_up = ["up", "ctrl+p", "k", "ctrl+k"]
+
     [keybindings.prefix_mode]
     prefix_scrollback = ["Y"]
     "open_menu:current-session" = ["s"]

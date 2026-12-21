@@ -19,6 +19,8 @@ in
     ssh-to-age
   ];
 
+  home.modules.lean.enable = true;
+
   programs.microsoft-edge = {
     enable = true;
   };

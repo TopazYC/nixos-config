@@ -83,10 +83,11 @@ in
       # :lang latex & :lang org (latex previews)
       # texliveMedium (scheme-medium) doesn't include collection-pictures,
       # so add tikz-cd explicitly for the LaTeX_HEADER in my org setupfile.
-      (texliveMedium.withPackages (ps: [
-        ps.mylatexformat
-        ps."tikz-cd"
-      ]))
+      # (texliveMedium.withPackages (ps: [
+      #   ps.mylatexformat
+      #   ps."tikz-cd"
+      # ]))
+      texliveFull
       # :lang nix
       age
       # :lang python
