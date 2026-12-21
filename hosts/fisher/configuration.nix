@@ -135,6 +135,11 @@
     flake = "/home/Topaz/nixos-config";
   };
 
+  # Preserve any existing /etc/nixos directory until it has been backed up.
+  systemd.tmpfiles.rules = [
+    "L /etc/nixos - - - - ${config.programs.nh.flake}"
+  ];
+
   # nh.clean already handles garbage collection; avoid a second nix.gc timer.
   nix.gc.automatic = false;
 

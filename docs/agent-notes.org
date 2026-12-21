@@ -178,9 +178,19 @@ niri 的 =.desktop= 也通过 =programs.niri.enable= 注册了。旧脚本唯一
 
 * 常用验证命令
 
-Fisher 的 =programs.nh.flake= 指向 =/home/Topaz/nixos-config= ，仅设置
-=nh= 的默认 flake，不会创建 =/etc/nixos= 映射。=just local= 通过
-=utils.nu= 调用 =nh os= ，显式使用 justfile 所在仓库和本机主机名。
+Fisher 的 =programs.nh.flake= 指向 =/home/Topaz/nixos-config= 。
+=systemd.tmpfiles= 用同一个路径创建 =/etc/nixos= 软链接，并保留已存在的目录。
+首次迁移时，先备份旧目录再激活配置。在仓库根目录运行：
+
+#+begin_src sh
+sudo mv -nT /etc/nixos /etc/nixos.pre-flake
+just local switch
+readlink /etc/nixos
+#+end_src
+
+如果备份路径已存在，=mv -nT= 会保留原目录，应先另选备份路径。
+链接应解析到 =/home/Topaz/nixos-config= 。=just local= 通过 =utils.nu=
+调用 =nh os= ，显式使用 justfile 所在仓库和本机主机名。
 
 #+begin_src shell
 just eval-host Fisher      # 只 eval

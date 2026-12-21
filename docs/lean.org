@@ -1,7 +1,11 @@
 #+title: Fisher 的 Lean 开发环境
 
-启用 =home.modules.lean.enable= 后，Nushell 提供两个命令。两者从当前目录
-向上查找最近的 =lean-toolchain= ，使用同一份 =lean4-nix= 模板。
+启用 =home.modules.lean.enable= 后，Fisher 的用户环境提供 =pkgs.lean4= 中的
+=lean= 和 =lake= ，版本随系统 flake 锁定的 Nixpkgs 更新。
+
+Nushell 还提供两个项目环境命令。两者从当前目录向上查找最近的
+=lean-toolchain= ，使用同一份 =lean4-nix= 模板。进入项目环境后，优先使用
+项目指定的工具链。
 
 - =lean-shell= 在当前目录启动临时 Nu，输入 =exit= 返回。临时 flake 和锁文件
   放在系统临时目录，退出后清理。工具链由 Nix store 管理。
