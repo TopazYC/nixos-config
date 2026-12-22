@@ -72,3 +72,31 @@ udevadm info --query=property --name=/dev/input/event10
 排查时，=udevadm test= 确认规则只匹配内置的 =Mouse= 接口，=Touchpad= 和外接鼠标均未匹配。
 Fisher 的系统配置评估和构建通过。应用规则并重新登录 Niri 后，仍需实测触摸板在开启时能滑动和点击，关闭时停止响应。
 如果开启后也无法滑动，可以检查硬件是否仍在鼠标兼容模式，只通过被忽略的接口发事件。
+
+* 睡眠唤醒后完全无响应
+
+2026-12-22，Fisher 从 =s2idle= 唤醒时，内核报告 =i2c_hid_acpi i2c-CUST0001:00=
+=failed to change power setting= 和 =failed to resume async: error -121=。
+解锁后快捷键仍能切换配置，Niri 也打开了 =Touchpad= 设备文件。此时要检查的是触摸板的
+I²C HID 驱动是否恢复，配置重载本身不会重新初始化硬件。
+
+解锁后，可以在 =Mod+P= 命令面板选择以下命令。面板会打开终端显示日志或接收 =sudo= 密码。
+应用 Home Manager 配置后，在终端运行 =desk= 可以通过 fzf 选择同一批命令，=desk list= 会列出命令和别名。
+=desk wechat restart= 和旧别名 =desk rw= 都可以重启微信。
+
+#+begin_src sh
+desk touchpad check
+desk touchpad restore
+#+end_src
+
+在 Nushell 里也可以省略 =desk=。
+
+#+begin_src nu
+touchpad check
+touchpad restore
+#+end_src
+
+先用 =touchpad check= 查看本次启动的触摸板和睡眠日志。如果看到上述错误，再用
+=touchpad restore= 重新绑定这块触摸板。命令定义在
+[[file:../home/linux/gui/niri/conf/command.nu][command.nu]]。
+现场执行后，内核重新注册了 =Mouse= 和 =Touchpad= 两个接口，实际验证了滑动和点击恢复。

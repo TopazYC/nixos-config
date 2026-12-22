@@ -36,3 +36,30 @@
 之后用 =tuios attach nixos= 接回。侧边栏适合临时打开查看会话、窗格和任务状态。
 
 [[https://tuios.dev/docs/default-keys][TUIOS 快捷键]] · [[https://tuios.dev/docs/layout-modes][平铺布局]] · [[https://tuios.dev/docs/sessions][会话]]
+
+* 在右侧阅读 Codex 问答
+
+Fisher 的 Home Manager 提供 =codex-markless=。在 Codex 对话中让它执行
+=codex-markless --split= 即可在右侧打开 Markless，焦点留在原窗格。
+如果沙箱禁止访问 tuios 套接字，需要允许这次命令在沙箱外运行。
+
+普通终端通常没有 =CODEX_THREAD_ID=。从 Codex 的 =/status= 复制会话 UUID，
+在终端执行以下命令之一（将 THREAD_UUID 换成实际值）。
+
+#+begin_src sh
+codex-markless THREAD_UUID
+codex-markless --split THREAD_UUID
+#+end_src
+
+- 不带 =--split= 时直接在当前终端阅读。显式 UUID 优先于 =CODEX_THREAD_ID=。
+- 程序从 =CODEX_HOME=（默认 =~/.codex=）的 =sessions/= 下匹配唯一的 rollout，
+  先加载历史，再每 300 毫秒读取新增的完整记录。只显示 =item_completed= 中的
+  =UserMessage= 和 =AgentMessage= 的 =final_answer=，不逐字更新。
+  缺少这些事件的旧日志无法显示。Markless 自动重载时可能保留原阅读位置。
+- 每个预览在 =XDG_RUNTIME_DIR=（未设置时用系统临时目录）中生成独立私有副本。
+  用 =q= 正常退出会清理副本。直接关闭窗格或强制终止可能留下临时文件。
+  预览仅供阅读，编辑不会写回 Codex。
+
+验证时打开分屏，追加一次问答，确认右侧出现最终答案且没有工具日志。
+解析回归测试可在仓库根目录运行
+=nix shell --inputs-from . nixpkgs#python3 -c python3 home/linux/ai/test_codex_markless.py=。

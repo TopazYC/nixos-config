@@ -21,6 +21,17 @@
   '';
 
   home.packages = with pkgs; [
+    (writeShellApplication {
+      name = "codex-markless";
+      runtimeInputs = [
+        markless
+        tuios
+      ];
+      text = ''
+        export CODEX_MARKLESS_BIN="$0"
+        exec ${lib.getExe python3} ${./codex-markless.py} "$@"
+      '';
+    })
     bubblewrap
     nodejs_latest
     pnpm

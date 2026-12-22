@@ -7,6 +7,7 @@
 }@args:
 let
   cfg = config.modules.desktop.niri;
+  confPath = "${config.home.homeDirectory}/nixos-config/home/linux/gui/niri/conf";
 in
 {
   options.modules.desktop.niri = {
@@ -19,12 +20,14 @@ in
         home.packages = with pkgs; [
           # Niri v25.08 will create X11 sockets on disk, export $DISPLAY, and spawn `xwayland-satellite` on-demand when an X11 client connects
           xwayland-satellite
+          (writeShellScriptBin "desk" ''
+            exec ${lib.getExe config.programs.nushell.package} --no-config-file ${lib.escapeShellArg "${confPath}/command.nu"} "$@"
+          '')
         ];
 
         xdg.configFile =
           let
             mkSymlink = config.lib.file.mkOutOfStoreSymlink;
-            confPath = "${config.home.homeDirectory}/nixos-config/home/linux/gui/niri/conf";
           in
           {
             "niri/config.kdl".source = mkSymlink "${confPath}/config.kdl";
@@ -35,7 +38,12 @@ in
             "niri/libinput.kdl".source = mkSymlink "${confPath}/libinput.kdl";
             "niri/toggle-touchpad.nu".source = mkSymlink "${confPath}/toggle-touchpad.nu";
             "niri/command-menu.sh".source = mkSymlink "${confPath}/command-menu.sh";
+            "niri/command.nu".source = mkSymlink "${confPath}/command.nu";
           };
+
+        programs.nushell.extraConfig = ''
+          use ../niri/command.nu *
+        '';
 
         systemd.user.services.niri-flake-polkit = {
           Unit = {

@@ -248,8 +248,7 @@ binds {
     Mod+Shift+P { power-off-monitors; }
 
     // Utility shortcuts
-    // Command palette: type a short alias (e.g. kw) and press Enter.
-    // Aliases live in command-menu.sh.
+    // Search desk commands by name, description or alias (e.g. kw).
     Mod+P { spawn "sh" "/home/Topaz/.config/niri/command-menu.sh"; }
 
     Mod+T { spawn "noctalia" "msg" "panel-toggle" "launcher" "/win"; }
