@@ -7,6 +7,7 @@
   imports = [
     ../linux/gui.nix
     ../linux/ai
+    ./seed-config.nix
   ];
 
   home.homeDirectory = "/home/${config.home.username}";

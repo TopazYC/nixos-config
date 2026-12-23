@@ -103,6 +103,28 @@ class SideChatTest(unittest.TestCase):
 
     @patch("subprocess.call", return_value=0)
     @patch("subprocess.check_output")
+    def test_shell_split_resolves_pane_without_client_environment(self, query, split):
+        side = self.create("tui_side_chat", self.parent)
+        agent = {"window_id": "target", "session": "other", "harness_id": "codex",
+                 "agent_session_id": str(self.parent)}
+        query.return_value = json.dumps({"agents": [agent]})
+        env = dict(CODEX_HOME=str(self.sessions.parent), CODEX_MARKLESS_BIN="codex-markless",
+                   CODEX_THREAD_ID=str(side))
+        args = ["codex-markless", "--split"]
+        with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", args):
+            self.assertEqual(module["main"](), 0)
+        query.assert_called_once_with(["tuios", "list-agents", "--all-sessions", "--json"])
+        command = split.call_args.args[0]
+        self.assertEqual(command[:7], ["tuios", "split-window", "right", "-w", "target", "-s", "other"])
+        self.assertEqual(command[-1], str(side))
+
+        other = dict(agent, window_id="duplicate", session="test")
+        query.return_value = json.dumps({"agents": [agent, other]})
+        with self.assertRaisesRegex(ValueError, "found 2"):
+            module["thread_pane"](self.sessions, side)
+
+    @patch("subprocess.call", return_value=0)
+    @patch("subprocess.check_output")
     def test_history_shortcut_without_hook(self, query, split):
         env = dict(CODEX_HOME=str(self.sessions.parent), TUIOS_ACTIVE_PANE_ID="pane",
                    TUIOS_SESSION="test", CODEX_MARKLESS_BIN="codex-markless",

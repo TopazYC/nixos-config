@@ -1,5 +1,4 @@
 {
-  disko,
   myvars,
   lib,
   pkgs,
@@ -20,7 +19,7 @@ let
 in
 {
   imports = [
-    disko.nixosModules.default
+    ../../modules/nixos/partlabel-btrfs.nix
     ./configuration.nix
     ./clash-subscriptions.nix
     ./syncthing.nix

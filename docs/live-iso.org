@@ -76,6 +76,19 @@ Ventoy 1.1.18、GParted 1.8.1 验证。=just eval-host Fisher= 通过，
 nix develop .#disk-tools -c nu -c 'for tool in [ventoy ventoy-gui gparted parted mkfs.fat mkfs.exfat ntfs-3g] { which $tool | get path.0 | print }'
 #+end_src
 
+* Fisher Live 内置 Coral
+
+=.#Fisher= 的 [[file:../outputs/x86_64-linux/src/fisher.nix][Live 模块]]通过安装器引用
+=nixosConfigurations.Coral.config.system.build.toplevel=。整个运行时闭包随
+Live 系统一起打包到 SquashFS，共用的 store 路径只存一份。
+仅在这份镜像中，=sudo nixos-install --system coral --no-channel= 可以在
+手动分区后完成格式化、挂载、离线安装和写入引导。
+双入口版另提供 =sudo install-coral --auto-hardware=，现场扫描并在 Live store
+构建 Coral。镜像保留常用的 flake 输入，但未预装全部构建依赖。自动入口可按需联网。
+可用 =nix build .#Fisher --out-link result-fisher-dual-iso= 与旧镜像分开保存。
+分区要求和确认步骤见
+[[file:coral.org::*用 Fisher Live 离线安装][Coral 安装说明]]。普通 Fisher 和 =.#live-iso= 使用原版安装器。
+
 * Ventoy 双镜像启动盘
 
 =.#Fisher= 构建带 Fisher 系统软件和 Home Manager 配置的 Live ISO。镜像从

@@ -25,43 +25,4 @@
       exit 1
     fi
   '';
-
-  # Windows shares the drive. Only reference existing Linux partitions, never the GPT.
-  disko.devices.disk = {
-    esp = {
-      type = "disk";
-      device = "/dev/disk/by-partlabel/NixOS-EFI";
-      destroy = false;
-      content = {
-        type = "filesystem";
-        format = "vfat";
-        mountpoint = "/boot";
-        mountOptions = [ "umask=0077" ];
-      };
-    };
-
-    nixos = {
-      type = "disk";
-      device = "/dev/disk/by-partlabel/NixOS";
-      destroy = false;
-      content = {
-        type = "btrfs";
-        subvolumes =
-          builtins.mapAttrs
-            (_: mountpoint: {
-              inherit mountpoint;
-              mountOptions = [ "compress=zstd:3" ];
-            })
-            {
-              "@root" = "/";
-              "@nix" = "/nix";
-              "@tmp" = "/tmp";
-              "@swap" = "/swap";
-              "@persistent" = "/persistent";
-              "@snapshots" = "/snapshots";
-              "@home" = "/home";
-            };
-      };
-    };
-  };
 }

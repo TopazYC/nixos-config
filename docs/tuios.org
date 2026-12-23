@@ -51,6 +51,21 @@ TUIOS 将窗格的 =SHELL= 设为 Nushell 的 Nix store 路径。=pkexec= 会在
 =nix develop -c= 会另外设置子进程的 =SHELL=，可用 =nix develop .#disk-tools -c printenv SHELL= 核对。
 Ventoy 的处理方式见 [[file:live-iso.org::*临时磁盘工具][临时磁盘工具]]。
 
+* 小屏使用 Codex 侧聊
+
+=Alt+F= 放大整个 tuios 窗格。要在 Codex 内单独放大侧聊，先用 =/side=
+进入侧聊，等输入框出现后按 =Ctrl+X= 再按小写 =z=，重复可恢复分栏。
+=Ctrl+X= 后按 =h= 或 =l= 在左右栏间切换，按 =s= 隐藏或恢复右栏。
+如果侧边栏显示的是 tuios 会话列表，用 =Ctrl+B= 再按 =b= 切换。
+
+2026-12-23 在 Fisher 用 Codex CLI 0.177.3、临时 =CODEX_HOME= 和
+=--no-daemon= 验证。用 148×44 的伪终端恢复模拟主会话，
+将 =tui.sidebar_width_percent= 设为 32 时，侧聊输入框横线从 47 列放大到 148 列。
+侧聊内 =/status= 的 Session 页显示了与主会话不同的 ID。
+另用 =codex --no-daemon resume SIDE_UUID= 打开模拟的已保存侧聊
+（=thread_source= 为 =tui_side_chat=，=forked_from_id= 指向主会话），
+可在全宽界面看到侧聊记录并输入草稿。未验证共享服务下的并发写入或发消息后与原侧栏的同步。
+
 * 在右侧阅读 Codex 问答
 
 在 Fisher 的 tuios 中，将光标放在 Codex 的空输入框，按 =Alt+C= 填入
@@ -78,11 +93,19 @@ Ventoy 的处理方式见 [[file:live-iso.org::*临时磁盘工具][临时磁盘
 标题优先使用 =session_index.jsonl= 的会话名，缺失时用首条提问。
 此入口只用窗格 ID 定位分屏，不依赖 hook 或 =CODEX_THREAD_ID=。
 
-如果 tuios 尚未识别 Codex 会话，也可在 Codex 内执行 =!codex-markless --split=。
+在 Codex 内执行 =!codex-markless --split= 与 =!cm= 等效。
 该命令按运行时环境中的 =CODEX_THREAD_ID= 原样打开对应记录，
-用 =TUIOS_PANE_ID= 定位分屏，不查询 =list-agents=。未验证只读恢复时 Codex 给
-=!= 命令传入的 ID 是否始终跟随界面焦点。
-如果沙箱禁止访问 tuios 套接字，需要允许这次命令在沙箱外运行。
+优先用 =TUIOS_PANE_ID= 定位分屏。缺少窗格 ID 时，用
+=tuios list-agents --all-sessions --json= 查找唯一上报该对话的 Codex 窗格。
+侧聊也可用主对话的会话 ID 定位窗格，分屏仍阅读该侧聊。没有唯一匹配时命令会报错；
+此时可用 =Ctrl+Alt+M= 从历史记录选择。未验证只读恢复时 Codex 给 =!= 命令传入的
+ID 是否始终跟随界面焦点。
+
+2026-12-23 在 Fisher 的 Codex CLI 0.177.3 和 tuios 0.13.3 中验证：
+在不带 =TUIOS_PANE_ID= 的环境启动独立的共享 app-server，再从带该变量的客户端
+执行 =!printenv TUIOS_PANE_ID=，命令读不到该变量。此时直接执行 =!cm=
+原先会报 =--split requires a tuios pane=。跨会话定位可用
+=python3 -m unittest discover -s home/linux/ai -p test_codex_markless.py= 复验。
 
 普通终端通常没有 =CODEX_THREAD_ID=。从 Codex 的 =/status= 复制会话 UUID，
 在终端执行以下命令之一（将 THREAD_UUID 换成实际值）。

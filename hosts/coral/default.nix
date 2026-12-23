@@ -7,7 +7,14 @@
   ...
 }:
 {
-  imports = [ ./hardware-configuration.nix ];
+  # The installer can replace the hardware scan without changing the disk layout.
+  imports = [
+    ../../modules/nixos/partlabel-btrfs.nix
+    ./hardware-configuration.nix
+  ];
+
+  boot.loader.systemd-boot.enable = true;
+  boot.loader.efi.canTouchEfiVariables = true;
 
   networking.hostName = "Coral";
   networking.networkmanager.enable = true;

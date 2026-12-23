@@ -6,6 +6,7 @@ in
   imports = [
     ../linux/gui.nix
     ../linux/ai
+    ./seed-config.nix
   ];
 
   home.username = "Topaz";

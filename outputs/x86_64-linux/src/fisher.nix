@@ -17,19 +17,27 @@ let
   liveIso =
     { pkgs, ... }:
     let
-      repo = ../../..;
-      homeFiles = lib.fileset.toSource {
-        root = repo;
-        fileset = lib.fileset.unions (
-          map mylib.relativeToRoot [
-            "home/base/tui/shell/modules"
-            "home/base/tui/shell/modules.nu"
-            "home/linux/gui/base/noctalia/config.toml"
-            "home/linux/gui/niri/conf"
-            "home/linux/gui/niri/reorder-workspaces.sh"
-            "hosts/fisher/niri-hardware.kdl"
-          ]
-        );
+      coral = inputs.self.nixosConfigurations.Coral.config;
+      disks = coral.disko.devices.disk;
+      installCoral = pkgs.writeShellApplication {
+        name = "install-coral";
+        runtimeInputs = with pkgs; [
+          coral.system.build.formatMount
+          coreutils
+          util-linux
+          gawk
+          systemd
+          rsync
+          git
+        ];
+        runtimeEnv = {
+          esp = disks.esp.device;
+          root = disks.nixos.device;
+          configSource = mylib.configSource;
+          staticSystem = coral.system.build.toplevel;
+          installer = lib.getExe pkgs.nixos-install;
+        };
+        text = builtins.readFile ../../../hosts/fisher/install-coral.sh;
       };
     in
     {
@@ -48,18 +56,32 @@ let
       isoImage.makeUsbBootable = true;
       isoImage.squashfsCompression = "zstd -Xcompression-level 6";
 
-      # Keep the live-editable config links working in the fresh home directory.
-      home-manager.users.${myvars.username} =
-        { lib, ... }:
-        {
-          home.activation.seedFisherConfig =
-            lib.hm.dag.entryBetween [ "installTuiosCodexIntegration" ] [ "writeBoundary" ]
-              ''
-                run ${pkgs.coreutils}/bin/mkdir -m 0700 -p "$HOME/.codex"
-                run ${pkgs.rsync}/bin/rsync --recursive --perms --chmod=u+rwX --ignore-existing \
-                  ${homeFiles}/ "$HOME/nixos-config/"
-              '';
-        };
+      # Keep Coral's runtime closure via installCoral, plus common evaluation
+      # inputs for the hardware-specific build. Never archive mysecrets.
+      isoImage.storeContents = map (input: input.outPath) (
+        with inputs;
+        [
+          nixpkgs
+          home-manager
+          haumea
+          disko
+          llm-agents
+          codex-desktop-linux
+          emacs-overlay
+          pyclipsync
+          wallpapers
+        ]
+      );
+
+      environment.systemPackages = [ installCoral ];
+      system.build.nixos-install = lib.mkForce (
+        pkgs.writeShellScriptBin "nixos-install" ''
+          if [[ $# == 3 && $1 == --system && $2 == coral && ( $3 == --no-channel || $3 == --no-channel-copy ) ]]; then
+            exec ${lib.getExe installCoral} --static
+          fi
+          exec ${lib.getExe pkgs.nixos-install} "$@"
+        ''
+      );
     };
   base-modules = {
     nixos-modules =

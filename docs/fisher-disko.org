@@ -2,7 +2,7 @@
 
 * 管理范围
 
-[[file:../hosts/fisher/disko.nix][Fisher 的 disko 模块]] 按 PARTLABEL 引用已有的 p5（NixOS-EFI）和 p6（NixOS）。
+[[file:../modules/nixos/partlabel-btrfs.nix][Fisher 和 Coral 共用的 disko 布局]]按 PARTLABEL 引用已有的 p5（NixOS-EFI）和 p6（NixOS）。
 GPT、Windows EFI 和 NTFS 分区由用户单独维护。Windows 启动项仍由
 [[file:../hosts/fisher/configuration.nix][systemd-boot 配置]] 定义。保留 [[file:../hosts/fisher/hardware-configuration.nix][硬件配置]] 中的 10 GiB swapfile。
 重新生成硬件配置时避免引入重复的 fileSystems 定义。

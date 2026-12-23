@@ -6,9 +6,73 @@ Coral 是以 Fisher 为基础的 =x86_64-linux= 主机，复用仓库里的 =Top
 SSH 沿用 =35555/tcp=。两台主机可使用各自的 SSH 别名和地址，Coral 应生成自己的
 SSH 主机密钥。首次部署时，在 Coral 的 =Topaz= 账号上配置客户端公钥。
 
-[[file:../hosts/coral/hardware-configuration.nix][硬件配置]]目前是占位文件。
-用 Coral 实际生成的硬件配置替换，按机器选择引导方式，并确认根分区、EFI（如适用）和交换空间。
+[[file:../hosts/coral/default.nix][主机模块]]固定 UEFI、systemd-boot 和分区布局，允许写入 EFI 启动项。
+[[file:../hosts/coral/hardware-configuration.nix][硬件模块]]默认支持常见存储控制器，自动安装时可替换为实机扫描结果。
+与 Fisher 共用[[file:../modules/nixos/partlabel-btrfs.nix][按 GPT 分区名挂载的 disko 布局]]。七个 Btrfs 子卷均使用
+=compress=zstd:3=。保留 =@swap= 子卷，未配置 Fisher 的交换文件或 Windows 引导项。
 主机保留 Fisher 的 NixOS 和 Home Manager =stateVersion=（=25.11=）。
+
+* 用 Fisher Live 离线安装
+
+在构建机运行 =nix build .#Fisher --out-link result-fisher-dual-iso=，
+按[[file:live-iso.org][启动盘说明]]用新镜像以 UEFI 模式启动。安装使用镜像构建时的 Coral 系统，
+静态入口无需联网、外部仓库、私有输入或 channel。修改 Coral 后要重建 ISO 才会带上新版本。
+
+在同一块目标盘上手动创建两个 GPT 分区，设置下表的 *分区名* （PARTLABEL）。
+保留未格式化状态，不用挂载、创建子卷或手动运行 =nixos-generate-config=。
+
+| PARTLABEL | GPT 类型 | 建议容量 | 安装时自动完成 |
+|-----------+----------+----------+----------------|
+| NixOS-EFI | EFI System Partition | 1 GiB 或更多 | FAT32，挂载到 /boot |
+| NixOS | Linux filesystem | 48 GiB 或更多 | Btrfs，创建并挂载七个子卷 |
+
+#+begin_src sh
+lsblk -o PATH,SIZE,MODEL,PARTLABEL,PARTUUID,FSTYPE,MOUNTPOINTS
+#+end_src
+
+选择下面一个入口，只运行一次。硬件未知且能联网时建议使用自动入口。
+
+| 入口 | 命令 |
+|------+------|
+| 根据实机扫描构建 | =sudo install-coral --auto-hardware= |
+| 直接安装通用闭包 | =sudo nixos-install --system coral --no-channel= |
+
+自动入口在临时目录复制镜像自带的配置，运行
+=nixos-generate-config --show-hardware-config --no-filesystems= 替换副本中的
+=hosts/coral/hardware-configuration.nix=。由 NixOS 模块系统与主机配置合并。
+不读取 Live 用户可编辑的工作区。=nix build --no-update-lock-file= 在 Live store
+中复用相同路径，允许获取缺少的输入、二进制缓存或构建依赖。需要足够的 Live
+临时空间和内存。若构建失败，分区尚未格式化；可排查网络，或确认通用硬件配置
+适用后改用静态入口。两个入口最终都只从本地 store 安装。
+
+核对列出的路径、容量、分区名和 PARTUUID，确认无误才输入 =Coral=。
+该命令会格式化这两个分区，写入系统和引导程序，不修改分区表。
+分区名必须在已连接的所有磁盘上唯一。不要同时连接另一块使用相同分区名的盘。
+[[file:../hosts/fisher/install-coral.sh][安装前检查]]会拒绝已有文件系统签名、已挂载的目标或已挂载的 =/mnt=。
+只适用于新装。如果格式化后安装中断，先检查目标和挂载情况，避免为了重试而清除数据。
+安装成功后重启，移除启动盘，使用配置中的 =Topaz= 账户登录。
+
+* Coral 和 Fisher 的仓库初始化
+
+[[file:../home/hosts/seed-config.nix][Home Manager 激活模块]]在缺少 Git 工作区时用[[file:../lib/default.nix][配置快照]]补齐
+=~/nixos-config= 下缺失的 flake 文件、模块和桌面配置，保留已有文件。
+自动安装的快照包含本机硬件扫描结果。已有 Git 工作区和符号链接目录会跳过。
+快照不带 Git 历史、私有 =mysecrets= 输入或仓库中的 =passwd.file=。
+单靠快照无法保证日后离线重建任意配置。
+
+安装后的 Coral 和 Fisher 在用户管理器启动约 30 秒后尝试克隆仓库。
+先试 HTTPS，失败后试 SSH；SSH 需要可用的 GitHub 密钥和已信任的主机记录。
+成功后从临时克隆补齐缺失文件和 Git 历史，origin 沿用 SSH 地址。
+快照比远端新时，工作区会有本地差异。仅对快照文件使用 =git add -N=，
+使新增的模块也能被 Git flake 发现。保留本地编辑，不自动提交、推送或拉取。
+无网或授权失败时约 15 分钟后重试。Live 会话不启动定时器。
+
+#+begin_src sh
+systemctl --user status bootstrap-nixos-config.timer
+journalctl --user -u bootstrap-nixos-config.service
+systemctl --user start bootstrap-nixos-config.service
+git -C ~/nixos-config status --short
+#+end_src
 
 * 模块盘点
 
@@ -63,5 +127,57 @@ Moonlight 加入系统包列表，Sunshine 启用。Fisher 的设备、文件夹
 及防火墙开关均与拆分前一致，保留 Moonlight 客户端，Sunshine 仍关闭。
 两台主机的系统闭包均构建通过，Coral 使用同一临时硬件配置，未激活。
 
-补齐真实硬件配置后运行 =just eval-host Coral= 和 =just build-host Coral=。
+改动硬件配置后运行 =just eval-host Coral= 和 =just build-host Coral=。
 首次部署后用 =systemctl status sshd= 核对服务，从另一台机器用 =ssh -p 35555 Topaz@<Coral 地址>= 验证公钥登录。
+
+** Fisher Live 离线安装验证（2026-12-23）
+
+Nix 2.35.6、nixpkgs =0e38b80e8995=、disko =2e99380b326b=、QEMU 11.1.2、
+OVMF 202611。=just eval-host= 和 =just build-host= 对 Coral、Fisher 均通过。
+=nix build .#Fisher --out-link result-fisher-iso= 生成 15,688,488,960 字节的 ISO。
+=xorriso -report_el_torito plain= 显示 BIOS 和 UEFI 引导项。
+
+KVM 禁用网络（=-nic none=），以镜像的 kernel、initrd 和 GRUB 启动参数引导，
+另加串口调试参数。VirtIO 空盘 52 GiB，按上表建立 1 GiB ESP，剩余空间给 NixOS。
+在 Live 的 root shell 运行 =nixos-install --system coral --no-channel= 并输入 =Coral=，
+成功创建七个子卷，安装器返回 0，systemd-boot 写入 EFI 启动项和备用引导文件。
+再次运行安装命令时，检查拒绝已挂载分区。安装后在 Live 环境核对挂载和闭包：
+
+#+begin_src sh
+findmnt -R /mnt -o TARGET,SOURCE,FSTYPE
+system=$(readlink -f /mnt/nix/var/nix/profiles/system)
+nix-store --store /mnt -qR "$system" | wc -l
+#+end_src
+
+system 与构建的 Coral toplevel 一致，目标 store 返回 2,582 个路径。
+单用 =--no-channel-copy= 仍触发二进制缓存的 DNS 重试。快捷命令传入
+=--substituters ""=，保留上游安装器追加的 Live 本地 store，
+最终断网安装日志中没有远程 URL 或下载警告。此设置限于本次安装。
+
+移除 ISO 后由 OVMF 从虚拟盘独立引导（仅在测试盘启动项追加串口调试参数）。
+=bootctl status= 显示 systemd-boot 262.2，主机名为 Coral，=/run/current-system=
+与安装时的 toplevel 一致。七个子卷及 ESP 均正常挂载，
+=systemctl is-active home-manager-Topaz greetd sshd= 均返回 active，
+=systemctl --failed= 为空，Niri、Noctalia 和 Nushell 的配置链接均可读。
+尚未验证 Coral 实机的存储控制器、图形登录或实体 U 盘引导。
+
+
+** 双入口和首次部署验证（2026-12-23）
+
+Nix 2.35.6，nixpkgs =0e38b80e8995=，Git 2.56.1。Coral 与 Fisher 的
+=just eval-host= 和 =just build-host= 均通过。在本机已有的 Nix 缓存下，
+复制配置快照到临时目录，用模拟 QEMU 硬件模块替换硬件文件，运行
+=nix build --offline --no-update-lock-file "path:$PWD/source#nixosConfigurations.Coral.config.system.build.toplevel"=。
+与通用系统比较，initrd 改变，=etc/fstab= 逐字节一致，安装后的配置快照中保留该硬件模块。
+此检查不能证明现场动态构建无需网络。
+
+以替身模拟磁盘操作，验证静态入口跳过构建、自动入口先构建后格式化、
+构建失败和取消确认均未调用格式化。用临时本地 Git 仓库测试首次补齐和重复执行，
+确认硬件文件及本地编辑保留、缺失文件补齐、未暂存修改，未跟踪无关文件。
+未实测 GitHub 认证或在实体机安装。
+
+双入口 ISO 为 15,695,226,880 字节，和旧版使用相同文件名，复制到 Ventoy
+分区时建议另存为 =Fisher-Dual.iso=。用 =xorriso -report_el_torito plain=
+确认 UEFI 入口，按 =xorriso -find /nix-store.squashfs -exec report_lba --=
+返回的首段偏移用 =unsquashfs -o= 读取安装脚本、Coral 主机模块和系统 init，
+与构建结果逐字节一致。未对双入口版重新做整盘引导测试。

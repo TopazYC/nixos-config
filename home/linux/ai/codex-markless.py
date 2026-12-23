@@ -239,6 +239,18 @@ def active_thread(session, pane):
     return UUID(matches[0])
 
 
+def thread_pane(sessions, thread):
+    result = subprocess.check_output(["tuios", "list-agents", "--all-sessions", "--json"])
+    agents = [agent for agent in json.loads(result)["agents"] if agent.get("harness_id") == "codex"]
+    matches = [agent for agent in agents if agent.get("agent_session_id") == str(thread)]
+    if not matches:
+        parent = main_thread(sessions, thread)
+        matches = [agent for agent in agents if agent.get("agent_session_id") == str(parent)]
+    if len(matches) != 1:
+        raise ValueError(f"expected one tuios pane for Codex thread {thread}, found {len(matches)}")
+    return matches[0]["window_id"], matches[0]["session"]
+
+
 def main():
     parser = argparse.ArgumentParser(prog="codex-markless", description=__doc__)
     parser.add_argument("thread", nargs="?", type=UUID,
@@ -253,6 +265,7 @@ def main():
     args = parser.parse_args()
     pane = os.getenv("TUIOS_PANE_ID")
     session = os.getenv("TUIOS_SESSION")
+    env_thread = os.getenv("CODEX_THREAD_ID") if not args.thread else None
     if args.history and (args.thread or args.side_chats):
         parser.error("--history takes no thread or --side-chats")
     if args.active_pane:
@@ -264,9 +277,9 @@ def main():
                 args.thread = active_thread(session, pane)
             except (ValueError, subprocess.CalledProcessError) as error:
                 parser.error(str(error))
-    elif not args.history and not args.thread and os.getenv("CODEX_THREAD_ID"):
+    elif not args.history and env_thread:
         try:
-            args.thread = UUID(os.environ["CODEX_THREAD_ID"])
+            args.thread = UUID(env_thread)
         except ValueError:
             parser.error("invalid CODEX_THREAD_ID")
     if not args.history and not args.thread:
@@ -276,6 +289,11 @@ def main():
     if not args.history and (args.active_pane or args.side_chats):
         args.thread = main_thread(sessions, args.thread)
     if args.split or args.active_pane:
+        if not pane and env_thread and not args.history:
+            try:
+                pane, session = thread_pane(sessions, args.thread)
+            except (ValueError, subprocess.CalledProcessError) as error:
+                parser.error(str(error))
         if not pane:
             parser.error("--split requires a tuios pane")
         if not args.history:
