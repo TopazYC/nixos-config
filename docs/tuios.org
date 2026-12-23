@@ -47,7 +47,9 @@ TUIOS 将窗格的 =SHELL= 设为 Nushell 的 Nix store 路径。=pkexec= 会在
 部署后可在 Nushell 窗格运行 =^rg -Fx -- $env.SHELL /etc/shells= 核对。
 
 按 Fisher 的系统日期 2026-12-23，使用 Nix 2.35.6 和 Nushell 0.117.0 求值验证。
-生成的 =environment.etc.shells.text= 包含当前窗格的完整 =SHELL= 路径。尚未切换系统或重新启动 Ventoy。
+生成的 =environment.etc.shells.text= 和切换后的 =/etc/shells= 均包含当前窗格的完整 =SHELL= 路径。
+=nix develop -c= 会另外设置子进程的 =SHELL=，可用 =nix develop .#disk-tools -c printenv SHELL= 核对。
+Ventoy 的处理方式见 [[file:live-iso.org::*临时磁盘工具][临时磁盘工具]]。
 
 * 在右侧阅读 Codex 问答
 

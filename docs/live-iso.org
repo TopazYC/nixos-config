@@ -62,6 +62,8 @@ Niri 注册了 Virtual-1，Foot 和 Emacs 均在运行。未目视验证窗口�
 
 [[file:../shells/default.nix][shells/default.nix]] 显式注册环境。[[file:../shells/disk-tools.nix][disk-tools.nix]] 通过
 =defaultGuiType = "gtk3"= 同时提供 Ventoy 命令行和图形入口。
+=nix develop -c= 会将 =SHELL= 设为 Nix 使用的 Bash 路径，该路径可能不在宿主机的
+=/etc/shells= 中。=ventoy-gui= 入口移除这个可选环境变量，Ventoy 请求提权时仍由 Polkit 检查授权。
 因[[https://github.com/NixOS/nixpkgs/issues/404663][上游二进制文件的可信度问题]]，仅在该环境内允许非自由包 =ventoy-gtk3=
 并按版本放行安全检查，升级时需重新评估。当前固定 [[https://github.com/ventoy/Ventoy/releases/tag/v1.1.19][Ventoy 1.1.19]] 的发布包和
 SHA-256，以使用该版本针对 NixOS 26.05 及更新版本的启动修复。
@@ -100,6 +102,10 @@ nix develop .#disk-tools -c ventoy-gui
 
 2026-12-23 使用 Nix 2.35.6、nixpkgs 0e38b80 重新构建临时工具环境，
 =nix develop .#disk-tools -c ventoy -h= 显示 1.1.19，并确认原有七个命令均存在。
+
+在同一环境中用临时 =pkexec= 替身验证图形入口。修复前，Ventoy 传入 Nix 的 Bash
+store 路径。移除该变量后，Ventoy 的提权调用收到 Fisher 的登录 shell 路径
+=/run/current-system/sw/bin/bash=，与 =/etc/shells= 完全匹配。此测试未请求真实授权或写盘。
 
 同日构建的 Fisher ISO 为 15,657,871,360 字节，=xorriso -report_el_torito plain=
 确认两份 ISO 都有 BIOS 和 UEFI 启动项。使用 QEMU 11.1.2 和 KVM，不挂载硬盘
