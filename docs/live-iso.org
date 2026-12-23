@@ -52,3 +52,23 @@ Niri 注册了 Virtual-1，Foot 和 Emacs 均在运行。未目视验证窗口�
 普通 =-vga virtio= 在本次无 3D 加速的测试中只能使用 tty，Niri 虽启动但没有
 可用输出。镜像面向原生 Wayland 程序，未提供 xwayland-satellite。日志提示
 缺少部分默认光标图标，未验证光标外观。
+
+* 临时磁盘工具
+
+在仓库根目录运行 =nix develop .#disk-tools -c nu= ，用 =exit= 退出。
+可直接运行 =nix develop .#disk-tools -c ventoy-gui= 或
+=nix develop .#disk-tools -c gparted= 。环境不改变 Fisher 或 Live ISO 的
+软件列表。退出不会撤销磁盘写入，操作前请核对设备并备份。
+
+[[file:../shells/default.nix][shells/default.nix]] 显式注册环境。[[file:../shells/disk-tools.nix][disk-tools.nix]] 通过
+=defaultGuiType = "gtk3"= 同时提供 Ventoy 命令行和图形入口。
+因[[https://github.com/NixOS/nixpkgs/issues/404663][上游二进制文件的可信度问题]]，仅在该环境内允许非自由包 =ventoy-gtk3=
+并放行 =ventoy-gtk3-1.1.18= 的安全检查，升级时需重新评估。
+
+2026-12-23 在 x86_64-linux 上使用 Nix 2.35.6、nixpkgs 0e38b80、
+Ventoy 1.1.18、GParted 1.8.1 验证。=just eval-host Fisher= 通过，
+以下命令构建环境并找到全部七个程序。未验证图形窗口、提权或实际写盘。
+
+#+begin_src sh
+nix develop .#disk-tools -c nu -c 'for tool in [ventoy ventoy-gui gparted parted mkfs.fat mkfs.exfat ntfs-3g] { which $tool | get path.0 | print }'
+#+end_src

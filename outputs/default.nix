@@ -143,6 +143,8 @@ in
   # Packages
   packages = forAllSystems (system: allSystems.${system}.packages or { });
 
+  devShells = forAllSystems (system: import ../shells { inherit nixpkgs system; });
+
   # Colmena - remote deployment via SSH
   #  colmena = {
   #    meta =
@@ -219,34 +221,6 @@ in
   #      };
   #    };
   #  });
-  #
-  #  # Development Shells
-  #  devShells = forAllSystems (
-  #    system:
-  #    let
-  #      pkgs = nixpkgs.legacyPackages.${system};
-  #    in
-  #    {
-  #      default = pkgs.mkShell {
-  #        packages = with pkgs; [
-  #          # fix https://discourse.nixos.org/t/non-interactive-bash-errors-from-flake-nix-mkshell/33310
-  #          bashInteractive
-  #          # fix `cc` replaced by clang, which causes nvim-treesitter compilation error
-  #          gcc
-  #          # Nix-related
-  #          nixfmt
-  #          deadnix
-  #          statix
-  #          # spell checker
-  #          typos
-  #          # code formatter
-  #          prettier
-  #        ];
-  #        name = "dots";
-  #        inherit (self.checks.${system}.pre-commit-check) shellHook;
-  #      };
-  #    }
-  #  );
   #
   #  # Format the nix code in this flake
   #  formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt);
