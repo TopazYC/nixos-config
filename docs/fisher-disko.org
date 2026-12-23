@@ -17,6 +17,32 @@ GPT、Windows EFI 和 NTFS 分区由用户单独维护。Windows 启动项仍由
 首次挂载时就要启用。压缩适用于符合条件的新写入，已有数据不会自动重压缩。
 =/swap/swapfile= 保持 NOCOW 和无压缩。
 
+* 重压缩已有文件
+
+在仓库根目录执行 =just btrfs-recompress '/home/Topaz/实际目录'=，将路径换成要处理的小目录或单个文件。
+任务通过 Nix shell 提供 =compsize=，并用 =sudo= 读取数据块和执行 =zstd:3= 原地重压缩。
+前后的 =compsize= 报告保存在命令显示的临时目录中，用 =TOTAL= 中的 =Disk Usage= 比较目标占用，
+用两次 =df= 的 =Available= 比较整卷可用空间。重压缩会打破数据块共享，旧块仍被快照或 reflink 引用时会继续占用空间。
+选择目标路径时避开正在使用的交换文件。
+
+=just btrfs-compression-stats= 临时只读挂载 Btrfs 顶层，对整个卷的文件数据块统计一次，
+包括交换文件和快照。=TOTAL= 的 =Perc= 是实际占用除以未压缩大小，=zstd= 行给出
+Zstd 数据块的同一比值。挂载参数显示新写入的默认级别，=compsize= 无法区分既有块的 Zstd 级别。
+
+=just btrfs-recompress-all= 通过临时可写挂载依次处理 Fisher 的 =@home=、=@persistent=、
+=@root=、=@nix/var=、=@snapshots= 中的普通文件和 =@nix/store=。加 =include-tmp=
+会在 =@nix/var= 之后处理 =@tmp=，并把报告写入会话运行目录。整卷任务跳过 =@swap= 和嵌套快照，
+有一步失败就停止，退出时卸载临时挂载。需要单独处理时，可以用 =just btrfs-recompress-tmp=
+或 =just btrfs-recompress-store=。直接递归处理 =/nix= 会进入同设备的只读 =/nix/store= 绑定挂载，
+单独处理其余文件时用 =just btrfs-recompress /nix/var=。运行 store 任务时避开正在进行的
+Nix 构建、更新和垃圾回收。
+
+2026-12-23，使用 Nushell 0.117.0 和 just 1.59.0，通过模拟磁盘命令验证了含空格和中文的路径、
+报告有变化和无变化两种结果，以及重压缩失败或目标为非 Btrfs 时的退出行为。
+同日模拟验证了 =/tmp= 报告目录，以及 store 任务在挂载失败、压缩失败和卸载失败时的处理。
+整卷任务用模拟挂载和命令验证了只读统计、默认跳过 =@tmp=、按需加入 =@tmp=、
+缺少目标时停止、压缩失败时停止并卸载，以及跳过没有已分配数据块的目录。未实际执行整卷重压缩。
+
 * 从 UUID 迁移到 PARTLABEL
 
 从仍按 UUID 挂载的旧代升级时，在仓库根目录执行 =just local boot=（即 =nh os boot= 模式）。

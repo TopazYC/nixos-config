@@ -11,6 +11,7 @@
   imports = [
     ../../modules/nixos/partlabel-btrfs.nix
     ./hardware-configuration.nix
+    ./pku.nix
   ];
 
   boot.loader.systemd-boot.enable = true;

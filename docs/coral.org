@@ -74,6 +74,59 @@ systemctl --user start bootstrap-nixos-config.service
 git -C ~/nixos-config status --short
 #+end_src
 
+* 北大校园网
+
+[[file:../hosts/coral/pku.nix][Coral 服务]]随主机系统构建。已有安装盘需要重新构建才能包含这项改动。
+在 Coral 本机首次配置或更新校园网密码时，运行：
+
+#+begin_src sh
+sudo coral-pku-setup
+systemctl status coral-pku.service
+sudo journalctl -u coral-pku.service -f
+#+end_src
+
+学工号和密码保存在本机 =/var/lib/coral-pku/credentials.json=，仅 root 可读。
+服务通过 systemd LoadCredential 读取。不要把这个文件放到仓库或镜像里。
+未提供凭据时跳过登录服务。要暂停本次开机期间的自动登录，可运行
+=sudo systemctl stop coral-pku.service=，恢复用 =sudo systemctl start coral-pku.service=。
+
+[[file:../hosts/coral/pku.py][客户端]]在登录桌面前即可运行。有线通过 NetworkManager 自动获取地址，开机最多等约 16 秒。
+按网卡单独检查 IPv4 校外 HTTPS 访问，正常每轮结束后等待 10 秒。失效时通过
+[[https://its.pku.edu.cn/download_ipgwclient.jsp][北大官方命令行接口]]尝试登录，每个接口失败后隔 60 秒再登录。明确的账号密码错误会暂停登录，
+修正凭据后重新配置。拔线后在下一轮启用无线，有线仍连接时须连续两轮未通过检测。
+先试 [[https://its.pku.edu.cn/setting_6.jsp][PKU Secure]]，使用 PEAP/MSCHAPv2、系统 CA 和 =secure.pku.edu.cn= 域名校验，
+激活失败再试开放式 PKU。两份无线配置都禁用自动连接。无线接管时使用较低的路由度量值，
+在有线能访问外网后注销并断开备用无线。独立创建的无线配置不由此服务关闭。
+正常停止会尝试注销最后可用的接口。意外拔线时原会话可能暂时保留，切换时也可能短暂占用两个名额。
+
+** 席位与恢复
+
+Coral 可用性优先。同一账号的其他设备可能被断网。仅在网关两次明确返回连接数超限、
+[[https://its.pku.edu.cn/][官网]]在线列表能识别出四个其他 IPv4 地址且 Coral 没有可用网络时，允许释放席位。
+优先尝试注销最近 24 小时内记下的 Coral 上次成功登录 IP；IP 可能因 DHCP 重新分配。
+仍然满额且复查通过时，调用官网的 =disconnectall= 后重试登录。
+恢复尝试写入本地时间标记，30 分钟内不重复清理。无法识别网关响应或连接列表时保留已有连接。
+
+** 验证记录（2026-12-23）
+
+Nix 2.35.6、nixpkgs 0e38b80、NetworkManager 1.58.1、curl 8.23.0。
+只读查询发现旧资料的 =ITSClient getconnections= 调用返回参数错误。官网当前使用
+=ITSweb select= 和同一会话的 =myConn.jsp=，网页脚本提供 =disconnect= 与
+=disconnectall=。本次取得列表页面，未识别到可核实的在线连接行，未实测满额报文、
+断开操作或办公室网线切换。真实页面格式变化时需复核解析逻辑。
+
+#+begin_src sh
+nix shell nixpkgs#python3 nixpkgs#networkmanager -c python3 -B -m unittest discover -s hosts/coral -v
+just eval-host Coral
+just build-host Coral
+#+end_src
+
+[[file:../hosts/coral/test_pku.py][14 项测试]]覆盖模拟拔线、有线失效与恢复、凭据失败、满额保护和冷却等。
+Coral 求值和闭包构建通过，用构建产物的 Python 3.14.10 复跑测试通过。核对了
+=multi-user.target= 对服务的依赖，用 =nmcli --offline= 解析了有线和两份无线配置。
+现场验收时用 =nmcli connection show --active=
+和服务日志核对拔线前后路由与连接，再到官网检查席位。
+
 * 模块盘点
 
 | 分组 | Coral 当前配置 |

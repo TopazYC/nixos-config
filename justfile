@@ -159,6 +159,36 @@ trace-access app *args:
 penvof pid:
   sudo cat $"/proc/($pid)/environ" | tr '\0' '\n'
 
+# Recompress existing Btrfs data with zstd:3 and compare disk usage.
+[linux]
+[group('common')]
+btrfs-recompress $target:
+  ^nix shell nixpkgs#compsize -c nu shell/btrfs-recompress.nu $env.target
+
+# Optionally recompress /tmp and keep the reports outside it.
+[linux]
+[group('common')]
+btrfs-recompress-tmp:
+  with-env { TMPDIR: $env.XDG_RUNTIME_DIR } { ^just btrfs-recompress /tmp }
+
+# Recompress the Nix store through a temporary writable mount.
+[linux]
+[group('common')]
+btrfs-recompress-store:
+  ^bash shell/btrfs-volume.sh store
+
+# Report compression of file extents across the Btrfs volume.
+[linux]
+[group('common')]
+btrfs-compression-stats:
+  ^nix shell nixpkgs#compsize -c bash shell/btrfs-volume.sh stats
+
+# Recompress Fisher's writable data subvolumes, skipping swap.
+[linux]
+[group('common')]
+btrfs-recompress-all $tmp_mode="skip-tmp":
+  ^bash shell/btrfs-volume.sh all $env.tmp_mode
+
 # Remove all reflog entries and prune unreachable objects
 [group('git')]
 ggc:
