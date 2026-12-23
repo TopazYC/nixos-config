@@ -23,6 +23,7 @@ in
     disko.nixosModules.default
     ./configuration.nix
     ./clash-subscriptions.nix
+    ./syncthing.nix
 
     ./disko.nix
 
@@ -58,7 +59,12 @@ in
   #    maxPoolPercent = 10;
   #  };
 
-  #  services.sunshine.enable = true;
+  modules.desktop.math.enable = true;
+  modules.desktop.remote-desktop = {
+    enable = true;
+    sunshine.enable = false;
+  };
+
   #  services.tuned.ppdSettings.main.default = lib.mkForce "performance";
 
   # modules.btrbk.enable = true;

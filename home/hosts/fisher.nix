@@ -19,14 +19,13 @@ in
     ssh-to-age
   ];
 
-  home.modules.lean.enable = true;
-
   programs.microsoft-edge = {
     enable = true;
   };
 
   modules.desktop.camera.enable = true;
   modules.desktop.gaming.enable = true;
+  modules.desktop.music.enable = true;
   modules.desktop.niri.enable = true;
   modules.desktop.office.enable = true;
 

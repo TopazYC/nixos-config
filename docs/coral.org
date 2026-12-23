@@ -1,0 +1,67 @@
+#+title: Coral 服务器配置
+
+* 主机和部署
+
+Coral 是以 Fisher 为基础的 =x86_64-linux= 主机，复用仓库里的 =Topaz= 用户，
+SSH 沿用 =35555/tcp=。两台主机可使用各自的 SSH 别名和地址，Coral 应生成自己的
+SSH 主机密钥。首次部署时，在 Coral 的 =Topaz= 账号上配置客户端公钥。
+
+[[file:../hosts/coral/hardware-configuration.nix][硬件配置]]目前是占位文件。
+用 Coral 实际生成的硬件配置替换，按机器选择引导方式，并确认根分区、EFI（如适用）和交换空间。
+主机保留 Fisher 的 NixOS 和 Home Manager =stateVersion=（=25.11=）。
+
+* 模块盘点
+
+| 分组 | Coral 当前配置 |
+|------+----------------|
+| 系统基础 | NetworkManager、SSH、防火墙、Nix 镜像和 nh 自动清理 |
+| 容器与虚拟化 | Podman（含 Docker 命令兼容）、QEMU/KVM、Flatpak |
+| 网络 | Tailscale（接收路由）、Avahi、Clash Verge、Wireshark |
+| 开发和终端 | Doom Emacs、Neovim、Nushell、Git、Yazi、TUIOS、Codex CLI 和桌面客户端 |
+| 桌面 | Niri、Noctalia、greetd、Fcitx5/Rime、浏览器、文件管理器、PipeWire、蓝牙、打印 |
+| 媒体和远程访问 | OBS、mpv、Remmina（RDP 客户端） |
+| 电源 | TLP 和 UPower |
+
+| Coral 关闭的功能 | 开关 | 涵盖内容 |
+|-----------------+------+----------|
+| Office | Home Manager 的 =modules.desktop.office.enable= | LibreOffice、ONLYOFFICE |
+| Math | NixOS 的 =modules.desktop.math.enable= | Zotero Translation Server、Inkscape、Lean |
+| 相机 | Home Manager 的 =modules.desktop.camera.enable= | Darktable、RawTherapee、RapidRAW |
+| 音乐 | Home Manager 的 =modules.desktop.music.enable= | Go MusicFox |
+| 串流远程桌面 | NixOS 的 =modules.desktop.remote-desktop.enable= | Moonlight 客户端、Sunshine 服务，默认关闭 |
+| 其他 | | 游戏套件、Doom Emacs 的 TeX Live、微信、QQ |
+
+饥荒开服用的 =38271/udp= 和 =38272/udp= 随 Fisher 的主机配置留在 Fisher。
+
+Fisher 的 SOPS 密钥文件和 Clash 订阅配置留在 Fisher。Coral 的 Git 默认保留用户名、邮箱和分支设置，
+签名及 GitHub SSH 身份需由 Coral 单独配置。共享的 SSH 客户端设置为 GitHub 指定了 =~/.ssh/github_id=。
+
+* Syncthing
+
+[[file:../modules/nixos/desktop/networking/syncthing.nix][公共模块]]定义运行用户、配置目录、管理界面和防火墙规则。
+[[file:../hosts/fisher/syncthing.nix][Fisher 的主机模块]]定义手机对端及 =RimeSync= 共享。Coral 暂时关闭 Syncthing，等待单独配置共享关系。
+
+每台主机首次启动时生成自己的证书和设备 ID。保存本机的 =cert.pem= 和 =key.pem= 可在重装时延续该设备的身份。
+三台机器做全互联时，共用一套 Nix 模板和对端 ID 清单即可，每台只把另外两台填进
+=services.syncthing.settings.devices=。同一个共享在三台上使用同一个文件夹 ID，
+各自可以填写不同的本地路径，并在 =folders.<name>.devices= 中指定该共享的对端。
+参见 [[https://docs.syncthing.net/intro/getting-started.html][Syncthing 配对指南]]和
+[[https://docs.syncthing.net/users/config.html#folder-element][文件夹配置文档]]。
+
+* 验证
+
+2026-12-23，Nix 2.35.6，nixpkgs =0e38b80e8995=。
+在仓库的临时副本为 Coral 配置占位 ext4 根分区并关闭 GRUB，两台主机的系统 derivation 均成功求值。
+对比系统和 Topaz 的包列表，Coral 无 Steam、TeX Live、微信和 QQ，Emacs 保留，Fisher 原有软件仍在。
+Coral 系统闭包构建通过。核对了用户名、主目录以及构建产物中的 SSH 登录白名单、密码登录开关和端口。
+共享模块仍有 Nushell 默认值变化、Avahi 和 PipeWire 选项弃用，以及 TLP 手册页重复的警告。
+临时配置用于求值和构建，未激活或验证硬件启动。
+
+拆分功能开关后再次比较两台主机。Coral 的 Office、Math、相机、Go MusicFox、Moonlight 和
+Sunshine 均关闭，Syncthing 无 systemd 服务、托盘或同步端口；单独打开远程串流开关后，
+Moonlight 加入系统包列表，Sunshine 启用。Fisher 的设备、文件夹、配置目录、管理界面地址
+及防火墙开关均与拆分前一致，保留 Moonlight 客户端，Sunshine 仍关闭。
+两台主机的系统闭包均构建通过，Coral 使用同一临时硬件配置，未激活。
+
+补齐真实硬件配置后运行 =just eval-host Coral= 和 =just build-host Coral=。
+首次部署后用 =systemctl status sshd= 核对服务，从另一台机器用 =ssh -p 35555 Topaz@<Coral 地址>= 验证公钥登录。

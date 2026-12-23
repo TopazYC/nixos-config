@@ -1,35 +1,43 @@
 {
+  config,
+  lib,
   pkgs,
   ...
 }:
 {
-  home.packages = with pkgs; [
-    # GUI apps
-    # e-book viewer(.epub/.mobi/...)
-    # do not support .pdf
-    foliate
+  options.modules.desktop = {
+    music.enable = lib.mkEnableOption "the Go MusicFox music player";
+    tencentChat.enable = lib.mkEnableOption "sandboxed WeChat and QQ" // {
+      default = true;
+    };
+  };
 
-    # KDE 归档管理器: 不解压就能浏览压缩包内容, 也可以只解压选中的文件.
-    # NOTE: 必须用 kdePackages.ark; 顶层的 pkgs.ark 是 Posit 的 R kernel,
-    # 名字相同但完全是另一个程序(装错会让 thunar-archive-plugin 失效).
-    kdePackages.ark
+  config = {
+    home.packages =
+      with pkgs;
+      [
+        # GUI apps
+        # e-book viewer(.epub/.mobi/...)
+        # do not support .pdf
+        foliate
 
-    # remote desktop(rdp connect)
-    remmina
-    freerdp # required by remmina
+        # KDE 归档管理器: 不解压就能浏览压缩包内容, 也可以只解压选中的文件.
+        # NOTE: 必须用 kdePackages.ark; 顶层的 pkgs.ark 是 Posit 的 R kernel,
+        # 名字相同但完全是另一个程序(装错会让 thunar-archive-plugin 失效).
+        kdePackages.ark
 
-    ##netease-cloud-music-gtk
-    go-musicfox
-    # my custom hardened packages
-    nixpaks.qq
-    # nixpaks.telegram-desktop
-    # qqmusic
-    bwraps.wechat
-    # discord # update too frequently, use the web version instead
-  ];
+        # remote desktop(rdp connect)
+        remmina
+        freerdp # required by remmina
+      ]
+      ++ lib.optional config.modules.desktop.music.enable go-musicfox
+      ++ lib.optionals config.modules.desktop.tencentChat.enable [
+        nixpaks.qq
+        bwraps.wechat
+      ];
 
-  # allow fontconfig to discover fonts and configurations installed through home.packages
-  # Install fonts at system-level, not user-level
-  fonts.fontconfig.enable = false;
-
+    # allow fontconfig to discover fonts and configurations installed through home.packages
+    # Install fonts at system-level, not user-level
+    fonts.fontconfig.enable = false;
+  };
 }

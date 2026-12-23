@@ -120,7 +120,7 @@ rime_dict_manager --sync
 
 ** 声明式配置
 
-=modules/nixos/desktop/networking/syncthing.nix= 里已经用
+=hosts/fisher/syncthing.nix= 里用
 =services.syncthing.settings= 声明了设备和文件夹。要点：
 
 - =overrideDevices= / =overrideFolders= 默认是 =true=；
@@ -436,7 +436,8 @@ systemctl --user start fcitx5-daemon.service
 主题等配置不在 =rime_dict_manager= 的职责里；如果也要跨设备同步，需要
 另外复制文件或使用专门的配置管理，不要误以为 =RimeSync= 会自动处理。
 * 相关文件
-- =modules/nixos/desktop/networking/syncthing.nix=：Syncthing 声明式配置
+- =hosts/fisher/syncthing.nix=：Fisher 的 Syncthing 对端和共享
+- =modules/nixos/desktop/networking/syncthing.nix=：Syncthing 服务的公共模块
 - =home/linux/gui/base/rime-sync.nix=：登录时 Rime sync 的 systemd unit
 - =home/linux/gui/base/fcitx5/default.nix=：fcitx5 / fcitx5-rime 安装
 - =docs/rime-sync.org=：本文件

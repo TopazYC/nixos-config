@@ -25,6 +25,9 @@ in
 {
   options.modules.editors.emacs = {
     enable = mkEnableOption "emacs";
+    latex.enable = mkEnableOption "TeX Live for Doom Emacs and Org previews" // {
+      default = true;
+    };
   };
 
   config = mkIf cfg.enable {
@@ -87,7 +90,7 @@ in
       #   ps.mylatexformat
       #   ps."tikz-cd"
       # ]))
-      texliveFull
+      (mkIf cfg.latex.enable texliveFull)
       # :lang nix
       age
       # :lang python
