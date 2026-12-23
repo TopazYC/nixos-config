@@ -20,13 +20,10 @@ let
 in
 {
   imports = [
-    #    disko.nixosModules.default
+    disko.nixosModules.default
     ./configuration.nix
 
-    # disks
-    #  ./disko-fs.nix
-    #  ./disko-fs-data.nix
-    #  ./netdev-mount.nix
+    ./disko.nix
 
     # Include the results of the hardware scan.
     ./hardware-configuration.nix

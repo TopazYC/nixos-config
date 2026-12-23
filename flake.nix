@@ -14,6 +14,8 @@
     sops-nix.inputs.nixpkgs.follows = "nixpkgs";
 
     # Extras (imported directly by modules/hosts that need them)
+    disko.url = "github:nix-community/disko";
+    disko.inputs.nixpkgs.follows = "nixpkgs";
     dms.url = "github:AvengeMedia/DankMaterialShell";
     dms.inputs.nixpkgs.follows = "nixpkgs";
     emacs-overlay.url = "github:nix-community/emacs-overlay";
