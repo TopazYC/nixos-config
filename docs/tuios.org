@@ -39,6 +39,16 @@
 
 [[https://tuios.dev/docs/default-keys][TUIOS 快捷键]] · [[https://tuios.dev/docs/layout-modes][平铺布局]] · [[https://tuios.dev/docs/sessions][会话]]
 
+* 窗格里的 Polkit 提权
+
+TUIOS 将窗格的 =SHELL= 设为 Nushell 的 Nix store 路径。=pkexec= 会在请求授权前
+用 =/etc/shells= 逐行匹配这个值。即使指向同一个程序，Nix store 路径和系统 profile
+链接也是两个不同的字符串。[[file:../modules/nixos/desktop/misc.nix][NixOS 桌面配置]]登记了与 =SHELL= 一致的完整路径。
+部署后可在 Nushell 窗格运行 =^rg -Fx -- $env.SHELL /etc/shells= 核对。
+
+按 Fisher 的系统日期 2026-12-23，使用 Nix 2.35.6 和 Nushell 0.117.0 求值验证。
+生成的 =environment.etc.shells.text= 包含当前窗格的完整 =SHELL= 路径。尚未切换系统或重新启动 Ventoy。
+
 * 在右侧阅读 Codex 问答
 
 在 Fisher 的 tuios 中，将光标放在 Codex 的空输入框，按 =Alt+C= 填入

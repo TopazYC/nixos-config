@@ -13,6 +13,10 @@ GPT、Windows EFI 和 NTFS 分区由用户单独维护。Windows 启动项仍由
 保留 PARTLABEL 的原地扩容无需修改模块。分区和 Btrfs 扩容仍需单独操作，
 七个子卷共享空间。p6 后紧邻 p7，p4 与 p6 之间还有 p5，不能假设有连续空闲空间。
 
+七个 Btrfs 挂载项统一使用 =compress=zstd:3=，因为同一文件系统共享压缩选项，
+首次挂载时就要启用。压缩适用于符合条件的新写入，已有数据不会自动重压缩。
+=/swap/swapfile= 保持 NOCOW 和无压缩。
+
 * 验证
 
 2026-12-23，Nix 2.35.6，disko 2e99380b326b（见 flake.lock）。
@@ -37,3 +41,6 @@ PARTUUID 未变。系统盘使用中，sfdisk 报告内核无法重新读取整�
 本次使用 util-linux 2.42.4。将 lsblk 输出与改名前的 sfdisk --dump 备份对比，
 七个分区起始扇区、大小和 PARTUUID 一致。切换到 PARTLABEL 后求值和构建通过，
 产物 fstab 中 /boot 使用 NixOS-EFI，七个 Btrfs 挂载点使用 NixOS。未激活或重启。
+
+同日启用 =compress=zstd:3= 后，Fisher 整机求值通过，=config.fileSystems= 中七个
+Btrfs 挂载项均包含该参数。实际挂载参数和交换文件状态待启动新配置后核对。

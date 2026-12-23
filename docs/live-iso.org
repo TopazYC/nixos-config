@@ -63,7 +63,8 @@ Niri 注册了 Virtual-1，Foot 和 Emacs 均在运行。未目视验证窗口�
 [[file:../shells/default.nix][shells/default.nix]] 显式注册环境。[[file:../shells/disk-tools.nix][disk-tools.nix]] 通过
 =defaultGuiType = "gtk3"= 同时提供 Ventoy 命令行和图形入口。
 因[[https://github.com/NixOS/nixpkgs/issues/404663][上游二进制文件的可信度问题]]，仅在该环境内允许非自由包 =ventoy-gtk3=
-并放行 =ventoy-gtk3-1.1.18= 的安全检查，升级时需重新评估。
+并按版本放行安全检查，升级时需重新评估。当前固定 [[https://github.com/ventoy/Ventoy/releases/tag/v1.1.19][Ventoy 1.1.19]] 的发布包和
+SHA-256，以使用该版本针对 NixOS 26.05 及更新版本的启动修复。
 
 2026-12-23 在 x86_64-linux 上使用 Nix 2.35.6、nixpkgs 0e38b80、
 Ventoy 1.1.18、GParted 1.8.1 验证。=just eval-host Fisher= 通过，
@@ -72,3 +73,36 @@ Ventoy 1.1.18、GParted 1.8.1 验证。=just eval-host Fisher= 通过，
 #+begin_src sh
 nix develop .#disk-tools -c nu -c 'for tool in [ventoy ventoy-gui gparted parted mkfs.fat mkfs.exfat ntfs-3g] { which $tool | get path.0 | print }'
 #+end_src
+
+* Ventoy 双镜像启动盘
+
+=.#Fisher= 构建带 Fisher 系统软件和 Home Manager 配置的 Live ISO。镜像从
+临时文件系统启动。它关闭已安装 Fisher 的分区挂载、交换文件和 EFI 变量写入，
+并用仓库中的 Niri、Noctalia 和 Nushell 配置初始化临时家目录。镜像不包含现有
+家目录的数据、SSH 主机私钥或依赖该私钥解密的 SOPS 配置和 Clash 订阅。
+普通 Fisher 主机配置仍按自己的模块挂载和启动。
+
+Live 配置在 Home Manager 运行 Tuios 的 Codex 集成前创建空的 =~/.codex=
+目录。该集成要求目录已经存在，直接在空家目录中运行会中断首次激活。
+
+#+begin_src sh
+nix build .#Fisher --out-link result-fisher-iso
+nix build .#live-iso --out-link result-live-iso
+nix develop .#disk-tools -c ventoy-gui
+#+end_src
+
+首次安装 Ventoy 会清空目标 U 盘。先备份、卸载已挂载的分区，并按型号和容量核对整盘设备，
+然后在 Ventoy 界面选择 U 盘并安装。将两个构建结果的 =iso/= 目录下的 ISO
+文件复制到 Ventoy 大数据分区，可以分别命名为 =Fisher-Live.iso= 和
+=Niri-Rescue.iso= 。安全弹出后，从固件启动菜单选择这只 U 盘，再从 Ventoy
+菜单选择镜像。以后更新镜像只需替换相应的 ISO 文件。两个 Live 会话的临时
+改动都会在重启后丢弃。
+
+2026-12-23 使用 Nix 2.35.6、nixpkgs 0e38b80 重新构建临时工具环境，
+=nix develop .#disk-tools -c ventoy -h= 显示 1.1.19，并确认原有七个命令均存在。
+
+同日构建的 Fisher ISO 为 15,657,871,360 字节，=xorriso -report_el_torito plain=
+确认两份 ISO 都有 BIOS 和 UEFI 启动项。使用 QEMU 11.1.2 和 KVM，不挂载硬盘
+或配置网络，以 ISO 内的内核和 initrd 启动 Fisher，确认 greetd 运行、Home Manager
+首次激活成功、Niri 配置有效，以及根文件系统为 tmpfs。另检查镜像系统的 fstab
+只引用 Live 挂载点。未通过 Ventoy 或实体 U 盘试启动。

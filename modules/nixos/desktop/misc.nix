@@ -10,6 +10,8 @@
   environment.shells = with pkgs; [
     bashInteractive
     fish
+    # Match the exact Nushell store path that TUIOS exports as SHELL.
+    (lib.getExe nushell)
   ];
   # set user's default shell system-wide
   users.defaultUserShell = pkgs.bashInteractive;

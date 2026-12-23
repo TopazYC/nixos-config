@@ -19,15 +19,21 @@
       destroy = false;
       content = {
         type = "btrfs";
-        subvolumes = {
-          "@root".mountpoint = "/";
-          "@nix".mountpoint = "/nix";
-          "@tmp".mountpoint = "/tmp";
-          "@swap".mountpoint = "/swap";
-          "@persistent".mountpoint = "/persistent";
-          "@snapshots".mountpoint = "/snapshots";
-          "@home".mountpoint = "/home";
-        };
+        subvolumes =
+          builtins.mapAttrs
+            (_: mountpoint: {
+              inherit mountpoint;
+              mountOptions = [ "compress=zstd:3" ];
+            })
+            {
+              "@root" = "/";
+              "@nix" = "/nix";
+              "@tmp" = "/tmp";
+              "@swap" = "/swap";
+              "@persistent" = "/persistent";
+              "@snapshots" = "/snapshots";
+              "@home" = "/home";
+            };
       };
     };
   };

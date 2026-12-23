@@ -14,6 +14,53 @@
 let
   name = "fisher";
   hostname = "Fisher";
+  liveIso =
+    { pkgs, ... }:
+    let
+      repo = ../../..;
+      homeFiles = lib.fileset.toSource {
+        root = repo;
+        fileset = lib.fileset.unions (
+          map mylib.relativeToRoot [
+            "home/base/tui/shell/modules"
+            "home/base/tui/shell/modules.nu"
+            "home/linux/gui/base/noctalia/config.toml"
+            "home/linux/gui/niri/conf"
+            "home/linux/gui/niri/reorder-workspaces.sh"
+            "hosts/fisher/niri-hardware.kdl"
+          ]
+        );
+      };
+    in
+    {
+      # A live boot has neither Fisher's installed partitions nor its SSH host key.
+      disabledModules = map mylib.relativeToRoot [
+        "secrets/default.nix"
+        "hosts/fisher/clash-subscriptions.nix"
+      ];
+      disko.enableConfig = false;
+      swapDevices = lib.mkForce [ ];
+      boot.loader.systemd-boot.enable = lib.mkForce false;
+      boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
+
+      isoImage.edition = "fisher";
+      isoImage.makeEfiBootable = true;
+      isoImage.makeUsbBootable = true;
+      isoImage.squashfsCompression = "zstd -Xcompression-level 6";
+
+      # Keep the live-editable config links working in the fresh home directory.
+      home-manager.users.${myvars.username} =
+        { lib, ... }:
+        {
+          home.activation.seedFisherConfig =
+            lib.hm.dag.entryBetween [ "installTuiosCodexIntegration" ] [ "writeBoundary" ]
+              ''
+                run ${pkgs.coreutils}/bin/mkdir -m 0700 -p "$HOME/.codex"
+                run ${pkgs.rsync}/bin/rsync --recursive --perms --chmod=u+rwX --ignore-existing \
+                  ${homeFiles}/ "$HOME/nixos-config/"
+              '';
+        };
+    };
   base-modules = {
     nixos-modules =
       (map mylib.relativeToRoot [
@@ -30,6 +77,7 @@ let
       ])
       ++ [
         {
+          image.modules.iso = liveIso;
           modules.desktop.fonts.enable = true;
           modules.desktop.wayland.enable = true;
           #  modules.secrets.desktop.enable = true;
