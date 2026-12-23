@@ -8,6 +8,8 @@
 | 切换窗格 | =Alt+H/L= 左右换列，=Alt+J/K= 在同一列上下换窗格 |
 | 移动一列 | =Alt+Esc= 进入窗口管理模式，再按 =Shift+H/L=，每次与相邻列交换 |
 | 调整列宽 | 滚动平铺下按 =Alt+R=，在 33%、50%、67% 之间循环 |
+| 在右侧打开 Codex 主对话 | =Alt+M=，焦点留在 Codex |
+| 在右侧选择 Codex 侧聊 | =Alt+Shift+M=，输入关键词筛选，=Enter= 打开，=Esc= 取消 |
 | 放大和恢复 | =Alt+F= |
 | 新建窗格 | =Alt+T= 或 =Ctrl+B= → =c= |
 | 重命名和关闭窗格 | =Ctrl+B= → =r= 重命名，=Alt+Q= 或 =Ctrl+B= → =x= 关闭 |
@@ -39,19 +41,49 @@
 
 * 在右侧阅读 Codex 问答
 
-Fisher 的 Home Manager 提供 =codex-markless=。在 Codex 对话中让它执行
-=codex-markless --split= 即可在右侧打开 Markless，焦点留在原窗格。
+在 Fisher 的 tuios 中，将光标放在 Codex 的空输入框，按 =Alt+C= 填入
+=!codex-markless --split=，按 Enter 执行。也可以直接输入 =!cm= 后回车。
+=Alt+C= 是 tuios 全局键，会在当前窗格光标处插入文字，不清空草稿，不发送回车。
+=cm= 是 Home Manager 提供的短命令，转发参数给 =codex-markless --split=。
+
+2026-12-23 在 Fisher 的 tuios 0.13.3 中验证：用临时窗格的原始模式 PTY
+接收 =send-text -s "$TUIOS_SESSION" -w "$TUIOS_ACTIVE_PANE_ID"= 的文本，
+与 =printf %s '!codex-markless --split'= 的输出逐字节比较，一致且无换行。
+此检查只覆盖文字传输，不覆盖 Codex CLI 0.177.3 的输入框状态或命令执行权限。
+
+按 =Alt+M= 可通过 tuios 报告的会话编号直接阅读主对话。
+按 =Alt+Shift+M= 会聚焦右侧的新窗格，用 fzf 选择该主对话下的侧聊。
+列表显示本地时间和首条提问，按最近一次提问或最终回答的时间倒序排列。
+如果窗格上报的会话没有可读侧聊，快捷键会显示同一 =cwd= 下其他主对话的侧聊，
+在每行标注主对话 ID 前缀，需手动选择。显式传入 UUID 时只查询该主对话。
+选择后在同一窗格持续同步该侧聊。按 =q= 退出阅读。
+
+=Alt+M= 和 =Alt+Shift+M= 收到 =tui_side_chat= 时，先用 =forked_from_id= 找到主对话。
+原因见下方的侧聊焦点实验。
+
+只读旧会话时可按 =Ctrl+Alt+M= 打开跨目录的历史主对话列表。
+输入项目目录名或标题筛选，按 Enter 阅读主对话，按 Tab 选择其侧聊。
+标题优先使用 =session_index.jsonl= 的会话名，缺失时用首条提问。
+此入口只用窗格 ID 定位分屏，不依赖 hook 或 =CODEX_THREAD_ID=。
+
+如果 tuios 尚未识别 Codex 会话，也可在 Codex 内执行 =!codex-markless --split=。
+该命令按运行时环境中的 =CODEX_THREAD_ID= 原样打开对应记录，
+用 =TUIOS_PANE_ID= 定位分屏，不查询 =list-agents=。未验证只读恢复时 Codex 给
+=!= 命令传入的 ID 是否始终跟随界面焦点。
 如果沙箱禁止访问 tuios 套接字，需要允许这次命令在沙箱外运行。
 
 普通终端通常没有 =CODEX_THREAD_ID=。从 Codex 的 =/status= 复制会话 UUID，
 在终端执行以下命令之一（将 THREAD_UUID 换成实际值）。
 
 #+begin_src sh
+codex-markless --history
 codex-markless THREAD_UUID
 codex-markless --split THREAD_UUID
+codex-markless --side-chats THREAD_UUID
 #+end_src
 
 - 不带 =--split= 时直接在当前终端阅读。显式 UUID 优先于 =CODEX_THREAD_ID=。
+  直接传入侧聊 UUID 可以单独阅读该侧聊。加 =--side-chats= 则列出同一主对话的侧聊。
 - 程序从 =CODEX_HOME=（默认 =~/.codex=）的 =sessions/= 下匹配唯一的 rollout，
   先加载历史，再每 300 毫秒读取新增的完整记录。只显示 =item_completed= 中的
   =UserMessage= 和 =AgentMessage= 的 =final_answer=，不逐字更新。
@@ -63,3 +95,38 @@ codex-markless --split THREAD_UUID
 验证时打开分屏，追加一次问答，确认右侧出现最终答案且没有工具日志。
 解析回归测试可在仓库根目录运行
 =nix shell --inputs-from . nixpkgs#python3 -c python3 home/linux/ai/test_codex_markless.py=。
+
+** 侧聊焦点实验：为什么不能用 agent_session_id 判断当前阅读位置
+
+2026-12-22 在 Fisher 上验证。使用 tuios 0.13.3（pure-Go）和 Codex CLI 0.177.3，
+启用 =tuios agent-hook codex= 集成。主对话和已保存的 Side Chat 共用一个终端窗格。
+
+每约 0.75 秒从 =tuios list-agents --json= 读取该窗格的 =agent_session_id=，
+对照主对话和侧聊各自的 JSONL 事件时间。两轮观察如下。
+
+| 场景 | 观察结果 |
+|------+----------|
+| 在侧聊发送消息并等待回答 | ID 从主对话切到侧聊，回答完成后仍为侧聊 ID |
+| 主对话后台工具执行结束 | 同期 ID 切回主对话，比用户在主对话发消息确认返回早约 9 秒 |
+| 暂停主对话的其他工具操作，进入同一侧聊只读约 10 秒再返回 | 采样期间一直是主对话 ID |
+
+因此该字段能帮助定位关联会话，但不能可靠判断用户正在阅读哪条对话。
+采样无法排除短暂变化。若升级后 Codex 或 tuios 新增焦点事件，可按上述场景复验。
+上面的 Python 回归测试覆盖父会话解析与选择器逻辑，实际焦点行为需在终端中验证。
+
+** 恢复会话后的侧聊选择器
+
+2026-12-23 在 Fisher 上用 tuios 0.13.3、Codex CLI 0.177.3 和 fzf 0.76.0 验证。
+在恢复过会话的窗格中，分别将只有 =session_meta= 的启动会话和有问答的主会话
+作为选择器输入，对照本机 JSONL 和交给 fzf 的候选列表。旧版对启动 ID 报空，
+新版快捷键对启动 ID 列出同目录的五条侧聊，正确的主会话 ID 只列出直属的两条。
+未采集到报错瞬间的 hook ID，不能据此断定每次恢复都会留下旧 ID。
+
+回退按 =session_meta.cwd= 字符串精确匹配，不跨目录，也不自动选择。
+没有已完成提问的侧聊不会列入。若窗格指向另一个本身有侧聊的会话，
+请从 =/status= 获取目标主会话 ID 并使用上面的显式命令。
+回归用例见 =home/linux/ai/test_codex_markless.py= 的 =test_resume_with_stale_startup_id=。
+
+同日用 fzf 0.76.0 在伪终端中读取实际历史，验证 Enter 返回所选主会话 ID，
+Tab 后按 Enter 返回该主会话最近活动的侧聊 ID。测试 =test_history_shortcut_without_hook=
+覆盖无 hook 且环境中有失效 ID 的分屏路径。历史列表只扫描 =sessions/=，不含归档。

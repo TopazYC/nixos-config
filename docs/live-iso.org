@@ -1,0 +1,54 @@
+#+title: Niri Live 启动盘
+
+* 构建与使用
+
+在仓库根目录运行以下命令。镜像输出独立于 =.#Fisher= ，不会切换当前系统。
+
+#+begin_src sh
+nix build .#live-iso --out-link result-live-iso
+ls -lh result-live-iso/iso/*.iso
+#+end_src
+
+将 ISO 作为磁盘镜像写入 U 盘会覆盖盘上内容，写入前确认目标和备份。
+也可以先用没有挂载硬盘的虚拟机试启动。
+
+#+begin_src sh
+qemu-system-x86_64 -enable-kvm -cpu host -m 4096 -smp 2 -device virtio-vga-gl -display gtk,gl=on -cdrom result-live-iso/iso/*.iso
+#+end_src
+
+入口在 [[file:../outputs/x86_64-linux/src/live-iso.nix][live-iso.nix]]。基于 x86_64-linux 的 Minimal 安装盘，保留
+=nixos-install= 和 =nixos-enter= ，不导入 Fisher 的硬件、密钥、Home Manager
+或 Doom 配置。Live 环境重启后丢弃临时改动，挂载后写入真实磁盘的内容会保留。
+安装 Fisher 仍需另行取得仓库及私有输入的访问权限。
+
+* 桌面
+
+tty1 自动登录 nixos 并运行 niri-session。退出 Niri 后可在终端再次运行
+=niri-session= 。图形环境异常时用 Ctrl+Alt+F2 切换到其他控制台。
+
+| 快捷键            | 功能                     |
+|-------------------+--------------------------|
+| Super+Space       | Foot 终端                |
+| Super+Enter       | Fuzzel 启动器            |
+| Super+E           | 图形 Emacs               |
+| Super+N           | nmtui 配网               |
+| Super+Shift+/     | 查看快捷键               |
+| Super+Q           | 关闭窗口                 |
+| Ctrl+Alt+Delete   | 退出 Niri                |
+
+终端可用 =emacs -nw= 、 =nu= 、 =just= 、 =rg= 、 =fd= 、 =fzf= 、
+=tmux= 和 =btop= 。包含中文字体，未预装中文输入法。
+
+* 验证记录（2026-12-23）
+
+Nix 2.35.6，nixpkgs 0e38b80，Niri 26.04，Emacs 31.1，QEMU 11.1.2。
+上述构建生成 2,621,161,472 字节的 ISO。用镜像系统的 =niri validate=
+校验了 =/etc/niri/config.kdl= 。在 KVM 下使用 =virtio-vga-gl= 和
+=egl-headless= 引导 ISO，发送 Super+E，切到 tty2，通过虚拟串口检查
+=journalctl --user -u niri= 和 =pgrep -a emacs= 、 =pgrep -a foot= 。
+Niri 注册了 Virtual-1，Foot 和 Emacs 均在运行。未目视验证窗口或测试实体 U 盘。
+上面供交互试用的命令改用 GTK 显示，要求宿主机支持 KVM 和 OpenGL。
+
+普通 =-vga virtio= 在本次无 3D 加速的测试中只能使用 tty，Niri 虽启动但没有
+可用输出。镜像面向原生 Wayland 程序，未提供 xwayland-satellite。日志提示
+缺少部分默认光标图标，未验证光标外观。

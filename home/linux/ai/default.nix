@@ -1,14 +1,15 @@
 {
-  config,
   lib,
   pkgs,
   llm-agents,
   codex-desktop-linux,
   ...
 }:
-
 {
-  imports = [ codex-desktop-linux.homeManagerModules.default ];
+  imports = [
+    codex-desktop-linux.homeManagerModules.default
+    ./codex-markless.nix
+  ];
 
   programs.codexDesktopLinux = {
     enable = true;
@@ -21,17 +22,6 @@
   '';
 
   home.packages = with pkgs; [
-    (writeShellApplication {
-      name = "codex-markless";
-      runtimeInputs = [
-        markless
-        tuios
-      ];
-      text = ''
-        export CODEX_MARKLESS_BIN="$0"
-        exec ${lib.getExe python3} ${./codex-markless.py} "$@"
-      '';
-    })
     bubblewrap
     nodejs_latest
     pnpm
