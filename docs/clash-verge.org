@@ -1,0 +1,32 @@
+#+title: Fisher 的 Clash Verge 订阅
+
+* 仅首次初始化
+=hosts/fisher/clash-subscriptions.nix= 使用 mysecrets 的 =secrets/topaz.yaml=。
+两个单行 URL 的 SOPS 键路径为 =clash_subscription/wallesspku_1/url= 和
+=clash_subscription/wallesspku_2/url=。Nix 构建模板时只写占位符，
+sops-nix 激活时解密并替换，生成 Topaz 拥有的 0600 文件
+=/run/secrets/rendered/clash-profiles.yaml=。
+
+图形登录时，Home Manager 为 =app-clash\x2dverge@autostart.service=
+配置的 ExecStartPre 创建 profiles 目录并用 =cp --update=none -T= 初始化
+=~/.local/share/io.github.clash-verge-rev.clash-verge-rev/profiles.yaml=。
+新配置默认选 wallesspku1，两项均每 720 分钟更新。直接手动启动不会执行此步骤。
+只要目标文件存在（包括空文件），就完全交给 GUI 管理，不追加或覆盖订阅。
+
+更新加密仓库后运行 =nix flake update mysecrets= 并重新部署 Fisher 可更新模板。
+已有配置需要在 GUI 里单独更新。模板、客户端副本和节点缓存含明文凭据，
+不要提交或附在日志中。
+
+* 验证记录（2026-12-23）
+Fisher，Clash Verge Rev 2.5.2。核对 src-tauri/src/core/timer.rs，
+启用自动更新且间隔为正时，updated 为 0 的条目启动即进入更新队列。
+升级后若首次下载失效，复核此逻辑和 XDG 生成的单元名。
+=just eval-host Fisher= 和 =just build-host Fisher= 均通过。用模拟 URL 替换构建模板中的
+占位符，以 yq 核对两条地址和默认选择。在临时目录验证首次复制权限为 0600，
+重复复制不覆盖 GUI 修改或已有空文件。未激活系统或请求真实订阅。
+
+激活并重新登录后可检查启动命令及文件权限，再在 GUI 确认订阅状态。
+#+begin_src sh
+systemctl --user show 'app-clash\x2dverge@autostart.service' -p DropInPaths -p ExecStartPre
+stat -Lc '%a %U %n' /run/secrets/rendered/clash-profiles.yaml ~/.local/share/io.github.clash-verge-rev.clash-verge-rev/profiles.yaml
+#+end_src

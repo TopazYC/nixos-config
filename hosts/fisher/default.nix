@@ -22,6 +22,7 @@ in
   imports = [
     disko.nixosModules.default
     ./configuration.nix
+    ./clash-subscriptions.nix
 
     ./disko.nix
 
