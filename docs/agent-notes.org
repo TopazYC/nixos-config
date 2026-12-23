@@ -4,13 +4,24 @@
 #+filetags: :agent:notes:
 #+startup: overview
 
-这个仓库只用 flake 构建 *Fisher* 一台主机，入口是
+本页主要记录 *Fisher* 的配置。它的 flake 入口是
 =outputs/x86_64-linux/src/fisher.nix= ，它会加载 =hosts/fisher= 和
 =modules/nixos/desktop.nix= 。=simple/configuration.nix= 不在 flake 输出里，
 除非单独用，否则改它没用。
 
 本文件记录一些"代码里看不出来"的决策和坑，目的是让新开的 agent 会话读一遍
 就能恢复上下文，不必翻几 MB 的 transcript。
+
+* Fisher 切换系统时退回 greetd
+若日志同时出现 =tmp.mount= 重启、系统 D-Bus 断开和 logind 无法创建会话，先核对
+新旧 fstab 的设备路径。[[file:fisher-disko.org][Fisher 磁盘管理]]记录了从 UUID 迁移到 PARTLABEL 时的启动和回退步骤。
+
+* Fisher 激活日志中的临时 age 密钥
+2026-12-23，sops-nix c60841d57ffe，age 1.4.0。Fisher 用 SSH 主机密钥解密。
+此前启用 =sops.age.generateKey= 却未设 =sops.age.keyFile=，生成的激活脚本以空路径
+调用 =age-keygen=，每次新生成的私钥都会写入 journal。避免直接分享完整激活日志。
+[[file:../secrets/default.nix][移除该开关]]后核对构建产物，=activate= 不再调用 =age-keygen=，
+用户和系统的两份 SOPS 清单路径均未变化。已有日志未清理。
 
 * Fisher 触摸板开关
 内置 =CUST0001:00 06CB:CE44= 同时提供 =Touchpad= 和 =Mouse= 两个输入接口。
