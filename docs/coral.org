@@ -88,10 +88,42 @@ systemctl status coral-pku.service
 sudo journalctl -u coral-pku.service -f
 #+end_src
 
-学工号和密码保存在本机 =/var/lib/coral-pku/credentials.json=，仅 root 可读。
-服务通过 systemd LoadCredential 读取。不要把这个文件放到仓库或镜像里。
+设置命令在 Coral 本机调用 [[https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html][systemd-creds]]，将学工号和密码加密保存到
+=/var/lib/coral-pku/credentials.cred= （root 所有，权限 0600）。终端会提示本次使用的密钥类型。
+服务启动时，systemd 通过 =LoadCredentialEncrypted= 解密并交付名为 =account= 的运行期凭据。
 未提供凭据时跳过登录服务。要暂停本次开机期间的自动登录，可运行
 =sudo systemctl stop coral-pku.service=，恢复用 =sudo systemctl start coral-pku.service=。
+
+** 加密、升级与恢复
+
+每次设置或从旧格式迁移时运行 [[https://www.freedesktop.org/software/systemd/man/latest/systemd-analyze.html#systemd-analyze%20has-tpm2][systemd-analyze has-tpm2]]，按首行结果选择密钥。
+
+| 检测结果 | 加密方式 | 使用条件 |
+|----------+----------+----------|
+| yes | host+tpm2 | 解密需要本机系统密钥和对应的 TPM2，清除 TPM 或更换主板后可能要重新录入。 |
+| no 或 partial | host | 单独复制密文无法直接使用。若整盘未加密，拿到整盘的人可能同时读到主机密钥。 |
+| 命令异常或结果无法识别 | 停止 | 检查检测命令及日志。TPM2 加密失败也会停止，不会自动降低保护。 |
+
+主机密钥通常在 =/var/lib/systemd/credential.secret= 。不要把它和凭据复制进仓库或 ISO。
+运行中的服务需要原密码登录网关，拥有 root 权限的人仍可取得密码。后来启用 TPM2 时，
+重新运行 =sudo coral-pku-setup= 才会用新的方式加密。现有密文在每次开机时沿用原来的密钥类型。
+
+旧系统升级后，登录服务启动前会先尝试运行 =coral-pku-migrate.service= 。仅有旧版
+=credentials.json= 时，程序加密、解密比对并成功写入密文后才删除旧文件。旧快照和备份仍可能保留明文。
+迁移失败会保留旧文件，登录服务不会再读取它。若两个文件同时存在，迁移程序会报错并保留两份，
+登录服务仍会尝试使用密文。遇到冲突或无法解密时，在 Coral 上重新运行 =sudo coral-pku-setup= 录入。
+回滚到只认 JSON 的旧系统后，已迁移的账号无法自动登录。
+
+以下检查不会显示凭据内容。迁移完成后应看到 =600 root:root= ，且旧文件不存在。
+
+#+begin_src sh
+systemd-analyze has-tpm2
+sudo stat -c '%a %U:%G' /var/lib/coral-pku/credentials.cred
+sudo test ! -e /var/lib/coral-pku/credentials.json && echo '旧明文文件已移除'
+sudo journalctl -u coral-pku-migrate.service -u coral-pku.service -b -n 30
+#+end_src
+
+** 网络切换
 
 [[file:../hosts/coral/pku.py][客户端]]在登录桌面前即可运行。有线通过 NetworkManager 自动获取地址，开机最多等约 16 秒。
 按网卡单独检查 IPv4 校外 HTTPS 访问，正常每轮结束后等待 10 秒。失效时通过
@@ -109,6 +141,14 @@ Coral 可用性优先。同一账号的其他设备可能被断网。仅在网�
 优先尝试注销最近 24 小时内记下的 Coral 上次成功登录 IP；IP 可能因 DHCP 重新分配。
 仍然满额且复查通过时，调用官网的 =disconnectall= 后重试登录。
 恢复尝试写入本地时间标记，30 分钟内不重复清理。无法识别网关响应或连接列表时保留已有连接。
+
+** 凭据验证记录（2026-12-24）
+
+systemd 262.2、Python 3.14.10。用下方 unittest 命令运行 20 项离线测试，其中 6 项模拟凭据流程。
+Coral 求值和构建通过。核对构建产物中的迁移顺序、路径和 =LoadCredentialEncrypted= 。
+在断网、无 TPM 的 QEMU 临时系统里，用假账号执行构建产物中的 =pku.py migrate= ，
+实际调用 systemd-creds 的 host 模式，确认旧文件被移除、密文权限为 0600、使用 account 解密得到原内容，
+使用其他凭据名解密失败。TPM2 路径只做了模拟测试，尚未验证实体机解密、完整服务启动及校园网登录。
 
 ** 验证记录（2026-12-23）
 

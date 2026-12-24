@@ -155,6 +155,8 @@ curl -4 -I https://www.baidu.com/
 #+end_src
 
 按提示输入学工号和密码。检查日志中的可用接口和校外网站响应。若找不到设置命令，确认镜像是否包含第二次提交。
+新版会显示 =Encrypting PKU credentials with host+tpm2.= 或 =Encrypting PKU credentials with host.= 。
+旧镜像只有明文保存功能。要确认当前版本，运行 =systemctl cat coral-pku.service= ，检查是否有 =LoadCredentialEncrypted= 。
 需要无线备用时，趁还在机器旁拔线测试，确认无线能访问外网，再插回网线确认切回有线。
 
 联网后用 =git -C ~/nixos-config status --short= 检查仓库。若还没有 .git，可用下面两条命令立即重试并查看结果。
@@ -739,16 +741,18 @@ Fisher 和 Coral 目前首次加入 Tailscale 时手动授权，将来需要无�
 [[file:../hosts/coral/default.nix][Coral 主机文件]] 的 imports 新增 =./pku.nix= ，所以 [[file:../hosts/coral/pku.nix][这个服务模块]] 随 Coral 构建。
 普通 Fisher 没有导入它。新版 Fisher Live 可携带含该模块的 Coral 系统，Live 会话自身不会因此去登录北大网关。
 
-pku.nix 第 3 至 23 行打包了一个内部命令 coral-pku 和一个用户可见的设置入口。
-依赖包括 NetworkManager 的 nmcli、curl、iproute2 的 ip、systemd 的 systemctl。
+这里和后面两章的行号以原提交为准。2026-12-24 更新了校园网凭据存储，阅读新版代码时可以直接搜索函数名。
+pku.nix 打包了一个内部命令 coral-pku 和一个用户可见的设置入口。
+依赖包括 NetworkManager 的 nmcli、curl、iproute2 的 ip，以及 systemd 的 systemctl、systemd-analyze 和 systemd-creds。
 =LC_ALL=C= 让工具输出采用统一语言环境。Python 用 =-I= 隔离用户环境的影响， =-u= 让输出尽快进入日志。
 执行同一个 [[file:../hosts/coral/pku.py][pku.py]] 时，最后传入的参数决定做什么。
 
 #+begin_example
 管理员在终端执行 coral-pku-setup
-    → coral-pku setup → setup() → 写凭据 → 重启服务
+    → coral-pku setup → setup() → 加密并核对 → 保存密文 → 重启服务
 
 系统启动时或服务重启时
+    → 如果有旧版 credentials.json，先尝试 coral-pku migrate
     → coral-pku run → 读 systemd 交付的 account → Manager.run() 循环
 #+end_example
 
@@ -763,13 +767,13 @@ pku.nix 第 25 至 36 行预置 =coral-wired= 。它是以太网连接配置，I
 
 ** systemd 的每组选项在解决什么
 
-| 第 38 至 65 行的选项 | 读成白话 |
+| 登录服务的选项 | 读成白话 |
 |----------------------+----------|
 | =wantedBy = [ "multi-user.target" ]= | 系统进入正常多用户阶段时尝试启动，不必等图形用户登录。 |
 | wants NetworkManager | 希望同时启动网络管理器。 |
 | after NetworkManager 和 ensure-profiles | 同一批启动时排在它们之后。排好了顺序仍可能没拿到 DHCP 地址。 |
 | ConditionPathExists | 本机还没提供账号文件时跳过此服务。有线 profile 仍由 NetworkManager 独立管理。 |
-| ExecStart、LoadCredential | 启动 run 模式，把指定文件以 account 这个名字交付给服务。 |
+| ExecStart、LoadCredentialEncrypted | systemd 解密磁盘上的凭据，以 account 这个名字交付给 run 模式。 |
 | StateDirectory、RuntimeDirectory | 分别准备持久状态目录和运行期目录，权限均为 0700。 |
 | UMask 0077 | 默认去掉组和其他人的文件访问权限。 |
 | Restart on-failure、RestartSec 20s | 进程异常退出后等 20 秒再启动。单轮网络探测失败通常由循环自行处理。 |
@@ -783,26 +787,31 @@ pku.nix 第 25 至 36 行预置 =coral-wired= 。它是以太网连接配置，I
 
 ** 凭据怎样从键盘到达程序
 
-=pku.py= 第 19 至 43 行定义目录、两份 Wi-Fi 配置的固定 UUID、停止事件以及 save 和 setup。
-末尾第 348 至 356 行选择 setup 或 run，其他参数会直接退出。
+原提交用 =LoadCredential= 传递本机明文 JSON。新版改成了 =LoadCredentialEncrypted= 。
+校园网客户端需要把原密码提交给网关，所以这里必须能解密。系统登录密码用的单向哈希无法拿来完成这一步。
 
 1. 设置命令要求 root 和交互式终端。账号去掉两端空白后必须是 ASCII 数字。密码由 getpass 隐藏输入，不能为空，不能含回车、换行或 NUL。
    这些是格式检查，密码是否正确还得等网关判断。
-2. 创建状态目录，在目标同一目录先写一个临时文件，关闭后用 =os.replace= 一次换成正式文件。
-   读取方较难看到写了一半的 JSON。其他几个状态文件也复用这个函数。
-3. 用 systemctl restart 让服务重新取得凭据。systemd 从 =/var/lib/coral-pku/credentials.json= 加载，
+2. =credential_key()= 在目标电脑上运行 =systemd-analyze has-tpm2= 。返回 yes 就同时使用系统密钥和 TPM2，
+   返回 no 或 partial 就使用系统密钥。这样同一个安装镜像可以用于硬件不同的电脑。
+3. =store_credentials()= 在内存里把账号和密码组成 JSON，通过管道交给 systemd-creds 加密，再解密比对。
+   加密时指定 =--name=account= ，让密文绑定到服务要读取的名字。验证通过后，程序在同一目录写入临时密文，
+   用 =os.replace= 一次换成正式文件。新的持久文件里只有密文。
+4. 用 systemctl restart 让服务重新取得凭据。systemd 从 =/var/lib/coral-pku/credentials.cred= 加载并解密，
    程序从环境变量 CREDENTIALS_DIRECTORY 指向的目录读取名为 account 的文件。参见 [[https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials][systemd 凭据机制]]。
-4. 程序解析 JSON 创建 Manager。此次启动里的计数器和密码错误标记会重置，磁盘上的恢复冷却记录仍在。
+5. 程序解析 JSON 创建 Manager。此次启动里的计数器和密码错误标记会重置，磁盘上的恢复冷却记录仍在。
 
 | 存放处 | 内容和寿命 |
 |--------+------------|
-| =/var/lib/coral-pku/credentials.json= | 本机持久保存的账号和密码，受权限保护，JSON 中的值可以还原为明文 |
+| =/var/lib/coral-pku/credentials.cred= | 本机持久保存的密文，权限为 0600 |
+| =$CREDENTIALS_DIRECTORY/account= | 服务启动时由 systemd 提供的只读明文，服务结束后移除 |
 | 同目录的 last-ip、last-recovery | 最近一次网关返回成功时记下的地址、最近一次尝试释放席位的标记，重启后仍可能有效 |
 | =/run/coral-pku/= | 短期的密码传递文件、网页会话 cookie 等，代码在临时上下文结束时清理 |
 | =/run/NetworkManager/system-connections/= | 两份运行期无线配置的存放位置。安全网络配置里有身份字段，密码单独传递。 |
 
-*LoadCredential 不会把原来的 JSON 文件自动加密。* 勿把它复制到仓库、ISO、聊天或排错日志。
-这里的设计把凭据留在目标机器上。程序还尽量避免把密码放到进程参数里，也不主动打印 HTTP 正文。
+旧版 JSON 由单独的 =coral-pku-migrate.service= 迁移。它要先于登录服务运行，因为 systemd 在启动登录程序前就要准备好凭据。
+仅使用 host 时，未加密的硬盘上可能同时有密文和解密密钥。两种模式都无法防止本机 root 获取运行中的密码。
+详见 [[file:coral.org::*加密、升级与恢复][如何核对迁移结果、何时需要重新录入]]。
 
 * 八、跟着一轮网络检查，看有线和无线怎么交接
 :PROPERTIES:
@@ -1177,6 +1186,12 @@ self.online.side_effect = [False, False, False, True]
 
 | 测试方法，省略 test_ 前缀 | 它要防止哪种错误 |
 |----------------------------+------------------|
+| setup_with_tpm | 检测到 TPM2 却选错密钥、密码出现在命令参数里、密文权限不正确 |
+| migrate_without_full_tpm | 无 TPM2 或只有部分支持时旧凭据无法迁移 |
+| probe_error_keeps_legacy | 把检测命令异常当作没有 TPM2 |
+| tpm_failure_does_not_downgrade | TPM2 加密失败后自动降级或覆盖旧密文 |
+| failed_verification_preserves_legacy | 解密结果不一致时仍删除旧文件 |
+| migration_never_replaces_existing_ciphertext | 同时存在两份文件时用旧账号覆盖已有密文 |
 | wired_only | 有线已通还重复登录或开无线 |
 | unplug | 拔线后仍无条件等满两轮 |
 | bad_wired_then_recover | 一次抖动就切网，或者恢复后忘记注销并断开无线 |
@@ -1283,7 +1298,7 @@ A 表示 =724f26c= ，B 表示 =862e209= 。链接打开当前工作区的文件
 | A | [[file:../home/linux/ai/test_codex_markless.py][home/linux/ai/test_codex_markless.py]] | 增加跨会话侧聊定位及歧义拒绝测试，第六章 |
 | B | [[file:../hosts/coral/pku.nix][hosts/coral/pku.nix]] | 打包命令、预置有线、声明系统服务，第七章 |
 | B | [[file:../hosts/coral/pku.py][hosts/coral/pku.py]] | 凭据、无线、外网探测、登录、席位恢复和状态循环，第七至九章 |
-| B | [[file:../hosts/coral/test_pku.py][hosts/coral/test_pku.py]] | 14 项离线测试，逐项说明在第十二章 |
+| B | [[file:../hosts/coral/test_pku.py][hosts/coral/test_pku.py]] | 原有 14 项离线测试和新增 6 项凭据测试，逐项说明在第十二章 |
 | B | [[file:../justfile][justfile]] | 新增五个命令入口和文件末尾换行，第十一章 |
 | B | [[file:../shell/btrfs-recompress.nu][shell/btrfs-recompress.nu]] | 单目标校验、两次测量、重写和报告比较，第十一章 |
 | B | [[file:../shell/btrfs-volume.sh][shell/btrfs-volume.sh]] | 卷定位、临时挂载、范围选择和退出清理，第十一章 |

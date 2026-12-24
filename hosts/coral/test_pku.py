@@ -9,6 +9,90 @@ from unittest.mock import call, patch
 import pku
 
 
+class Credentials(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.enterContext(patch.object(pku, "STATE", root))
+        self.legacy = root / "credentials.json"
+        self.encrypted = root / "credentials.cred"
+        self.account = dict(username="123456", password="test & + /")
+        self.data = json.dumps(self.account).encode()
+        self.run = self.enterContext(patch("pku.subprocess.run"))
+
+    def response(self, data, status=0):
+        return subprocess.CompletedProcess([], status, data)
+
+    def test_setup_with_tpm(self):
+        self.run.side_effect = [self.response(b"yes\n+firmware\n"),
+                                self.response(b"ciphertext\n"), self.response(self.data), None]
+        with (patch("pku.os.geteuid", return_value=0), patch("pku.sys.stdin.isatty", return_value=True),
+              patch("builtins.input", return_value=self.account["username"]),
+              patch("getpass.getpass", return_value=self.account["password"])):
+            pku.setup()
+        probe, encrypt, decrypt, restart = self.run.call_args_list
+        self.assertEqual(probe.args[0], ["systemd-analyze", "has-tpm2"])
+        self.assertIn("--with-key=host+tpm2", encrypt.args[0])
+        for command in (encrypt, decrypt):
+            self.assertIn("--name=account", command.args[0])
+            self.assertNotIn(self.account["password"], str(command.args))
+            self.assertTrue(command.kwargs["check"])
+        self.assertEqual(encrypt.kwargs["input"], self.data)
+        self.assertEqual(decrypt.kwargs["input"], b"ciphertext\n")
+        self.assertEqual(self.encrypted.read_bytes(), b"ciphertext\n")
+        self.assertEqual(self.encrypted.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(self.legacy.exists())
+        self.assertEqual(restart.args[0], ["systemctl", "restart", "coral-pku.service"])
+
+    def test_migrate_without_full_tpm(self):
+        for status, code in ((b"no\n", 7), (b"partial\n-firmware\n", 11)):
+            with self.subTest(status=status):
+                self.legacy.write_bytes(self.data)
+                self.run.side_effect = [self.response(status, code), self.response(b"encrypted"),
+                                        self.response(self.data)]
+                pku.migrate()
+                self.assertIn("--with-key=host", self.run.call_args_list[-2].args[0])
+                self.assertEqual(self.encrypted.read_bytes(), b"encrypted")
+                self.assertFalse(self.legacy.exists())
+                self.encrypted.unlink()
+
+    def test_probe_error_keeps_legacy(self):
+        self.legacy.write_bytes(self.data)
+        self.run.return_value = self.response(b"", 1)
+        with self.assertRaises(SystemExit):
+            pku.migrate()
+        self.run.assert_called_once()
+        self.assertEqual(self.legacy.read_bytes(), self.data)
+        self.assertFalse(self.encrypted.exists())
+
+    def test_tpm_failure_does_not_downgrade(self):
+        self.encrypted.write_bytes(b"previous")
+        self.run.side_effect = [self.response(b"yes\n"), subprocess.CalledProcessError(1, "encrypt")]
+        with self.assertRaises(subprocess.CalledProcessError):
+            pku.store_credentials(self.account["username"], self.account["password"])
+        self.assertEqual(self.run.call_count, 2)
+        self.assertEqual(self.encrypted.read_bytes(), b"previous")
+
+    def test_failed_verification_preserves_legacy(self):
+        self.legacy.write_bytes(self.data)
+        self.run.side_effect = [self.response(b"yes\n"), self.response(b"cipher"),
+                                self.response(b"mismatch")]
+        with self.assertRaises(SystemExit):
+            pku.migrate()
+        self.assertEqual(self.legacy.read_bytes(), self.data)
+        self.assertFalse(self.encrypted.exists())
+
+    def test_migration_never_replaces_existing_ciphertext(self):
+        self.legacy.write_bytes(self.data)
+        self.encrypted.write_bytes(b"previous")
+        with self.assertRaises(SystemExit):
+            pku.migrate()
+        self.run.assert_not_called()
+        self.assertEqual(self.encrypted.read_bytes(), b"previous")
+        self.assertEqual(self.legacy.read_bytes(), self.data)
+
+
 class Tests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

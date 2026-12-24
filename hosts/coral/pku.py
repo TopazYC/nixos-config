@@ -30,16 +30,53 @@ def save(path, content):
     os.replace(f.name, path)
 
 
+def credential_key():
+    result = subprocess.run(["systemd-analyze", "has-tpm2"], stdout=subprocess.PIPE)
+    status = result.stdout.splitlines()[:1]
+    if result.returncode == 0 and status == [b"yes"]:
+        return "host+tpm2"
+    if result.returncode > 0 and status in ([b"no"], [b"partial"]):
+        return "host"
+    sys.exit("Cannot determine TPM2 support. Credentials unchanged.")
+
+
+def store_credentials(user, password):
+    if (not isinstance(user, str) or not user.isascii() or not user.isdecimal()
+            or not isinstance(password, str) or not password
+            or any(c in password for c in "\r\n\0")):
+        sys.exit("Invalid credentials.")
+    key = credential_key()
+    print(f"Encrypting PKU credentials with {key}.")
+    data = json.dumps(dict(username=user, password=password)).encode()
+    # Bind the credential to its systemd ID, not the filename credentials.cred.
+    command = ["systemd-creds", "--name=account", "--no-ask-password"]
+    encrypted = subprocess.run(
+        [*command, "encrypt", f"--with-key={key}", "-", "-"],
+        input=data, stdout=subprocess.PIPE, check=True,
+    ).stdout
+    verified = subprocess.run(
+        [*command, "decrypt", "--newline=no", "-", "-"],
+        input=encrypted, stdout=subprocess.PIPE, check=True,
+    ).stdout
+    if not encrypted or verified != data:
+        sys.exit("Credential verification failed. Credentials unchanged.")
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    save(STATE / "credentials.cred", encrypted.decode("ascii"))
+    (STATE / "credentials.json").unlink(missing_ok=True)
+
+
+def migrate():
+    if (STATE / "credentials.cred").exists():
+        sys.exit("Both credential files exist. Run sudo coral-pku-setup to replace them.")
+    account = json.loads((STATE / "credentials.json").read_bytes())
+    store_credentials(account["username"], account["password"])
+
+
 def setup():
     if os.geteuid() or not sys.stdin.isatty():
         sys.exit("Run sudo coral-pku-setup in a terminal.")
     user = input("PKU student/staff ID: ").strip()
-    password = getpass.getpass("PKU password: ")
-    if (not user.isascii() or not user.isdecimal() or not password
-            or any(c in password for c in "\r\n\0")):
-        sys.exit("Invalid credentials.")
-    STATE.mkdir(mode=0o700, exist_ok=True)
-    save(STATE / "credentials.json", json.dumps(dict(username=user, password=password)))
+    store_credentials(user, getpass.getpass("PKU password: "))
     subprocess.run(["systemctl", "restart", "coral-pku.service"], check=True)
 
 
@@ -348,9 +385,11 @@ class Manager:
 if __name__ == "__main__":
     if sys.argv[1:] == ["setup"]:
         setup()
+    elif sys.argv[1:] == ["migrate"]:
+        migrate()
     elif sys.argv[1:] == ["run"]:
         signal.signal(signal.SIGTERM, lambda *_: STOP.set())
         credential = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "account"
         Manager(json.loads(credential.read_text())).run()
     else:
-        sys.exit("Expected setup or run")
+        sys.exit("Expected setup, migrate or run")

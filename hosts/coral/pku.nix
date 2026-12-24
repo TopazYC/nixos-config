@@ -13,7 +13,8 @@ let
       exec ${pkgs.python3}/bin/python3 -I -u ${./pku.py} "$@"
     '';
   };
-  credentials = "/var/lib/coral-pku/credentials.json";
+  credentials = "/var/lib/coral-pku/credentials.cred";
+  migrate = "coral-pku-migrate.service";
 in
 {
   environment.systemPackages = [
@@ -35,18 +36,34 @@ in
     ipv6.method = "auto";
   };
 
+  # Credentials must exist before systemd prepares the login service's sandbox.
+  systemd.services.coral-pku-migrate = {
+    description = "Encrypt legacy Coral PKU credentials";
+    unitConfig.ConditionPathExists = "/var/lib/coral-pku/credentials.json";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${client}/bin/coral-pku migrate";
+      UMask = "0077";
+      LimitCORE = 0;
+    };
+  };
+
   systemd.services.coral-pku = {
     description = "PKU wired gateway and standby Wi-Fi";
     wantedBy = [ "multi-user.target" ];
-    wants = [ "NetworkManager.service" ];
+    wants = [
+      "NetworkManager.service"
+      migrate
+    ];
     after = [
+      migrate
       "NetworkManager.service"
       "NetworkManager-ensure-profiles.service"
     ];
     unitConfig.ConditionPathExists = credentials;
     serviceConfig = {
       ExecStart = "${client}/bin/coral-pku run";
-      LoadCredential = "account:${credentials}";
+      LoadCredentialEncrypted = "account:${credentials}";
       StateDirectory = "coral-pku";
       StateDirectoryMode = "0700";
       RuntimeDirectory = "coral-pku";
