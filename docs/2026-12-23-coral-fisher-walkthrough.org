@@ -11,6 +11,9 @@
 :END:
 
 已经做好 Fisher Live 启动盘，准备给 Coral 新装系统？按下面七步走。只想了解原理可直接跳到 [[#start][教程目录]]。
+*新版补充（2026-12-24）* 使用带密钥交接的 ISO 时，出发前先在 Fisher [[file:coral-provision.org][制作独立凭据包]]。
+第 3 步前只读挂载 Ventoy 数据分区到 =/run/ventoy= ，先输临时口令再核对格式化提示。
+第 5 步用 Coral 独立密码登录，核对主机指纹并把公钥带回 Fisher。下文源码讲解对应原提交。
 建议在手机或 Fisher 上打开本页，方便重启时继续看。带上网线、备用手机热点、键盘和显示器，准备好 Topaz 的本机登录密码。
 
 *出发前确认镜像版本。* 这份教程在原来两次提交的基础上补充了 GParted。新版 Fisher Live 预装了图形分区工具，可以离线打开。
@@ -157,6 +160,7 @@ curl -4 -I https://www.baidu.com/
 按提示输入学工号和密码。检查日志中的可用接口和校外网站响应。若找不到设置命令，确认镜像是否包含第二次提交。
 新版会显示 =Encrypting PKU credentials with host+tpm2.= 或 =Encrypting PKU credentials with host.= 。
 旧镜像只有明文保存功能。要确认当前版本，运行 =systemctl cat coral-pku.service= ，检查是否有 =LoadCredentialEncrypted= 。
+如果是从旧版 Coral 升级，可以先[[#pku-migration][检查原账号是否已自动迁移]]，不必为了检查而重新输入密码或重启服务。
 需要无线备用时，趁还在机器旁拔线测试，确认无线能访问外网，再插回网线确认切回有线。
 
 联网后用 =git -C ~/nixos-config status --short= 检查仓库。若还没有 .git，可用下面两条命令立即重试并查看结果。
@@ -805,13 +809,65 @@ pku.nix 第 25 至 36 行预置 =coral-wired= 。它是以太网连接配置，I
 |--------+------------|
 | =/var/lib/coral-pku/credentials.cred= | 本机持久保存的密文，权限为 0600 |
 | =$CREDENTIALS_DIRECTORY/account= | 服务启动时由 systemd 提供的只读明文，服务结束后移除 |
-| 同目录的 last-ip、last-recovery | 最近一次网关返回成功时记下的地址、最近一次尝试释放席位的标记，重启后仍可能有效 |
+| =/var/lib/coral-pku/= 下的 last-ip、last-recovery | 最近一次网关返回成功时记下的地址、最近一次尝试释放席位的标记，重启后仍可能有效 |
 | =/run/coral-pku/= | 短期的密码传递文件、网页会话 cookie 等，代码在临时上下文结束时清理 |
 | =/run/NetworkManager/system-connections/= | 两份运行期无线配置的存放位置。安全网络配置里有身份字段，密码单独传递。 |
 
-旧版 JSON 由单独的 =coral-pku-migrate.service= 迁移。它要先于登录服务运行，因为 systemd 在启动登录程序前就要准备好凭据。
-仅使用 host 时，未加密的硬盘上可能同时有密文和解密密钥。两种模式都无法防止本机 root 获取运行中的密码。
-详见 [[file:coral.org::*加密、升级与恢复][如何核对迁移结果、何时需要重新录入]]。
+** host 和 host+tpm2 分别保护什么
+
+这部分对应后续提交 =0356da7= 。假设你在 Fisher 上做了安装盘，拿去给 Coral 装系统。
+生成安装盘时无需知道 Coral 有没有 TPM2，也无需输入校园网密码。真正选择密钥的时机是
+*在 Coral 上录入密码或迁移旧文件时* 。以后每次启动服务，systemd 都沿用密文原来的加密方式。
+
+| 在 Coral 上运行 =systemd-analyze has-tpm2= 的首行 | [[file:../hosts/coral/pku.py][credential_key()]] 的决定 |
+|--------------------------------------------------+------------------------------------|
+| =yes= 且命令成功 | 使用 =host+tpm2= 。解密同时需要本机系统密钥和这台机器的 TPM2。 |
+| =no= 或 =partial= 且命令返回非零状态 | 使用 =host= 。partial 表示只具备部分支持，当前无法确认整套 TPM2 功能可用。 |
+| 没有可识别的结果，或结果和退出状态矛盾 | 停止设置，保留原凭据。检测通过后如果 TPM2 加密失败，也不会自动改用 host 重试。 |
+
+=host= 用的系统密钥通常在 =/var/lib/systemd/credential.secret= 。只把 =credentials.cred= 复制到另一台电脑，
+那台电脑缺少解密所需的密钥。但如果有人拿走整块未加密的硬盘，就可能把密钥和密文一起读走。
+=host+tpm2= 还依赖原机器的 TPM2，单独拿走硬盘就少了这一项。两种模式下，本机 root 都可能读取服务运行时的明文。
+参见 [[https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html][systemd-creds 的密钥说明]]。
+
+举个例子，第一次设置时固件关闭了 TPM2，程序选择了 host。后来你在固件中启用 TPM2，
+检测结果变成 yes，原来的文件仍然用 host 加密。要让它也用上 TPM2，在 Coral 上重新执行
+=sudo coral-pku-setup= 即可。这个命令会重启登录服务，执行前请留意[[#quota][校园网席位的影响]]。
+
+** 升级后怎样确认旧密码已迁移
+:PROPERTIES:
+:CUSTOM_ID: pku-migration
+:END:
+
+看 [[file:../hosts/coral/pku.nix][pku.nix]] 时，你会发现多了一个只运行一次就退出的服务 =coral-pku-migrate.service= 。
+为什么不等登录程序自己迁移？因为 systemd 启动登录程序前就要准备好 =account= ，
+而登录服务发现缺少密文时会直接跳过，根本执行不到 Python 的 run 分支。
+因此登录服务用 =Wants= 把迁移服务一起拉起，用 =After= 等它结束，再检查密文是否存在。
+
+下表中的两个文件都位于 =/var/lib/coral-pku/= 。
+
+| 启动前有哪些文件 | 会发生什么 |
+|------------------+------------|
+| 都没有 | 新装系统还没录入账号，两个服务都会跳过。有线网络仍可自动获取 IP。 |
+| 只有 =credentials.json= | 读取旧账号，加密后再解密比对。成功写入密文后才删除旧文件。加密或核对失败会保留旧文件，登录服务跳过。 |
+| 只有 =credentials.cred= | 跳过迁移，systemd 尝试解密并启动登录程序。 |
+| 两个文件都有 | 迁移服务报错并保留两份，以免旧账号覆盖新账号。登录服务仍尝试使用已有密文，因为 Wants 允许所请求的服务失败。 |
+
+下面的命令只检查文件属性和服务状态，不会显示密码，也不会触发登录。
+
+#+begin_src sh
+sudo stat -c '%a %U:%G %n' /var/lib/coral-pku/credentials.cred
+sudo test ! -e /var/lib/coral-pku/credentials.json && echo '旧明文文件已移除'
+systemctl show coral-pku-migrate.service coral-pku.service -p Id -p ActiveState -p Result
+#+end_src
+
+迁移成功后，第一条应显示 =600 root:root= 和密文路径，第二条应提示旧文件已移除。
+迁移服务完成就退出，看到 =inactive= 很正常，结合文件状态判断即可。登录服务的 =active= 说明程序在运行，
+能否实际访问校外网站还要看第 6 步的联网检查。
+
+如果两个文件同时存在，或者更换主板、清除 TPM2 后无法解密，可以在 Coral 上重新运行
+=sudo coral-pku-setup= 录入。旧快照和备份可能仍有明文。回滚到只识别 JSON 的系统版本后，
+旧程序也无法直接使用新密文。排查步骤见[[file:coral.org::*加密、升级与恢复][部署说明]]。
 
 * 八、跟着一轮网络检查，看有线和无线怎么交接
 :PROPERTIES:
@@ -1254,6 +1310,7 @@ Bash 的 -n 做语法检查，正常时往往没有输出。nu-check 预期输�
 | [[file:coral.org::*Fisher Live 离线安装验证（2026-12-23）][早期静态入口]] | Nix 2.35.6、disko 2e99380b326b、QEMU 11.1.2、OVMF 202611，禁网，52 GiB 虚拟盘。安装后目标闭包有 2582 条路径，移除 ISO 后成功独立启动。 | 实体 U 盘、真实存储控制器和图形登录 |
 | [[file:coral.org::*双入口和首次部署验证（2026-12-23）][双入口版]] | 已有缓存下替换模拟硬件后 initrd 改变、fstab 相同。替身验证先构建后格式化，取消或构建失败不格式化。本地 Git 验证保留编辑。核对了双入口 ISO 中的脚本与系统文件。 | 没有对双入口新版再跑一轮完整引导，未证明任意机器可离线动态构建、GitHub 认证可用 |
 | [[file:coral.org::*北大校园网][校园网]] | Coral 求值与构建通过，单元依赖和配置格式已检查。只读网页查询拿到了页面。 | 未识别到可核实的真实连接行，未实测满额报文、全断、办公室拔插切换 |
+| [[file:coral.org::*凭据验证记录（2026-12-24）][校园网凭据加密（2026-12-24）]] | systemd 262.2、Python 3.14.10，20 项离线测试通过。无 TPM 的断网 QEMU 用假账号实测 host 迁移、权限、解密和凭据名校验。 | TPM2 分支仅做模拟测试，未在实体 Coral 上验证完整服务启动和登录。 |
 | [[file:fisher-disko.org::*重压缩已有文件][Btrfs 命令]] | Nushell 0.117.0、just 1.59.0，模拟磁盘命令覆盖含空格和中文的路径、空目标、失败退出与卸载等分支。 | 未实际做整卷重压缩，无法据此预测节省多少 |
 | [[file:tuios.org::*小屏使用 Codex 侧聊][侧聊和分屏]] | Codex CLI 0.177.3、tuios 0.13.3，模拟终端观察到放大效果，独立共享服务复现了缺少窗格变量。 | 共享服务下的并发同步和所有客户端焦点组合 |
 

@@ -12,6 +12,7 @@
     ../../modules/nixos/partlabel-btrfs.nix
     ./hardware-configuration.nix
     ./pku.nix
+    ./secrets.nix
   ];
 
   boot.loader.systemd-boot.enable = true;

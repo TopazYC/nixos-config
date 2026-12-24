@@ -1,5 +1,6 @@
 {
   config,
+  osConfig,
   pkgs,
   ...
 }:
@@ -13,6 +14,11 @@
   home.homeDirectory = "/home/${config.home.username}";
   home.sessionVariables.BROWSER = "microsoft-edge";
   home.packages = [ pkgs.ssh-to-age ];
+  # Let Home Manager create .ssh as the user, after sops-nix has installed the keys.
+  home.file.".ssh/github_id".source =
+    config.lib.file.mkOutOfStoreSymlink osConfig.sops.secrets.github_id.path;
+  home.file.".ssh/github_id.pub".source =
+    config.lib.file.mkOutOfStoreSymlink osConfig.sops.secrets.github_id_pub.path;
   programs.microsoft-edge.enable = true;
   modules.static.enable = false;
 

@@ -17,12 +17,13 @@ let
   liveIso =
     { pkgs, ... }:
     let
-      coral = inputs.self.nixosConfigurations.Coral.config;
+      coral = inputs.self.nixosConfigurations.CoralInstall.config;
       disks = coral.disko.devices.disk;
       installCoral = pkgs.writeShellApplication {
         name = "install-coral";
         runtimeInputs = with pkgs; [
           coral.system.build.formatMount
+          inputs.self.packages.${system}.coral-provision
           coreutils
           util-linux
           gawk
@@ -63,6 +64,7 @@ let
         [
           nixpkgs
           home-manager
+          sops-nix
           haumea
           disko
           llm-agents

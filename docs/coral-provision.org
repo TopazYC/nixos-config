@@ -1,0 +1,172 @@
+#+title: 用独立的 Ventoy 凭据包离线安装 Coral
+
+* 在 Fisher 上准备
+
+以下命令在 =nixos-config= 根目录的 Bash 中运行。=nix run= 提供本仓库的
+[[file:../hosts/coral/provision.py][coral-provision]] 和配套工具，无需安装到 profile。示例假定私有仓库的本地副本在
+=~/secrets=，Ventoy 数据分区已经挂载。先用 =lsblk -f= 核实挂载点，替换下方路径。
+私有仓库缺失时先单独克隆，在私有仓库外构建镜像。不要把凭据包放进任何 Git 工作区。
+
+#+begin_src bash
+nix build .#Fisher --out-link result-fisher-provision-iso
+usb=/run/media/Topaz/Ventoy
+mountpoint "$usb" && cp -i result-fisher-provision-iso/iso/*.iso "$usb/Fisher-Provision.iso"
+sourceFile="$HOME/secrets/secrets/coral.yaml"
+#+end_src
+
+首次制作且尚无 =coral.yaml= 时执行一次。已有符合下表的独立密文就跳过。
+
+#+begin_src bash
+nix run .#coral-provision -- init "$sourceFile"
+#+end_src
+
+按提示输入并确认 Coral 的 Topaz 和 root 密码，生成独立的 Ed25519 客户端密钥。
+只显示用于 GitHub 授权的公钥。需要时为这把公钥单独配置访问权限。
+此时草稿只授权给 Fisher。*先在本地保留，完成 enroll 后再提交和更新 flake.lock。*
+
+| =coral.yaml= 的四个字段 | 安装后用途 |
+|------------------------+------------|
+| =host_user_password_hash= 和 =host_root_password_hash= | yescrypt 哈希，sops-nix 在创建用户前交给 NixOS |
+| =github_id= 和 =github_id_pub= | 无口令的 Coral 专用 Ed25519 客户端密钥对，Home Manager 从 =~/.ssh/github_id= 和对应 .pub 链接到运行时文件 |
+
+不要复用 Fisher 的密钥。这里的客户端密钥和在目标机器上生成的 SSH 主机密钥用途不同。
+校园网、Tailscale 首次登录、SSH 入站授权、Git 签名仍按各自流程配置。
+额外字段会被拒绝，新增用途需要同步调整字段校验与 [[file:../hosts/coral/secrets.nix][Coral 模块]]。
+
+** 每次重装都生成新包
+
+#+begin_src bash
+mountpoint "$usb" && nix run .#coral-provision -- prepare "$sourceFile" "$usb/provision/coral"
+#+end_src
+
+Fisher 上读取主机私钥需要本机 sudo 授权。随后按 age 提示设置独立的高强度临时口令。
+命令不会覆盖已有目录。重装前先确认上一次交接已完成，移走旧包。
+本次安装包只含以下两个文件，安全弹出前确认写入完成。
+
+- =provision/coral/coral.yaml= 为用新数据密钥加密的副本，仅 Fisher 或本次 Installer 可解。
+- =provision/coral/installer.key.age= 为 =age -p= 加密的临时身份，附带密文 SHA-256 及 Fisher 公钥。
+  安装器在解密 SOPS 前核对摘要。不同包的文件不能混用。
+
+更新口令或重做凭据包无需重建 ISO。系统、安装器或字段约定变更时重新制作 ISO。
+只在可信的 Live 环境输入口令，保护启动介质免遭篡改。临时口令保护的是 Installer，
+不提供目标盘全盘加密，也不改变 Fisher Live 现有的登录设置。
+
+* 在 Coral 上安装
+
+以 UEFI 方式启动新 ISO，按[[file:coral.org::*用 Fisher Live 离线安装][分区说明]]准备两个未格式化分区。用 =lsblk -f= 查找
+Ventoy *数据分区* ，下例假定卷标唯一且为 Ventoy。已挂载就直接用实际目录。
+只读挂载，不要把凭据包挂到 =/mnt= 下。
+
+#+begin_src sh
+sudo mkdir -p /run/ventoy
+sudo mount -o ro,nosuid,nodev,noexec /dev/disk/by-label/Ventoy /run/ventoy
+sudo install-coral --static
+#+end_src
+
+默认读取 =/run/ventoy/provision/coral= 。挂载点不同时改用
+=sudo install-coral --static --provision /实际路径/provision/coral= 。
+原快捷命令 =sudo nixos-install --system coral --no-channel= 走同一静态流程。
+=sudo install-coral --auto-hardware= 同样支持 =--provision= ，会先扫描并构建，可能联网。
+
+1. 输入一次临时口令。[[file:../hosts/fisher/install-coral.sh][安装器]]在 =/run= 私有临时目录中解锁，检查密文、必需字段、哈希格式和客户端密钥配对。
+   失败时尚未格式化。口令输入后仍需核对磁盘并输入 =Coral= 才会格式化。
+2. 挂载成功后，直接在目标 =/mnt/etc/ssh/= 创建 Ed25519 主机密钥。全新加密到
+   =/mnt/var/lib/sops/coral.yaml= ，仅保留 Fisher 和 Coral。单独用 Coral 主机私钥解密比对，
+   成功后移除临时身份，再调用离线安装器。失败或取消时，退出清理临时目录。
+   若已格式化，保留现场检查 =findmnt -R /mnt= ，不要为重试而擦除分区。
+3. 记下安装器显示的主机指纹。安装完拔盘重启，使用刚设置的 Coral 密码登录。
+   下列检查只显示状态、公钥指纹和路径。只把 =ssh_host_ed25519_key.pub= 带回 Fisher，
+   指纹用可信渠道独立核对。
+
+#+begin_src sh
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+sudo stat -c '%a %U:%G' /etc/ssh/ssh_host_ed25519_key /var/lib/sops/coral.yaml
+readlink -f ~/.ssh/github_id
+ssh-keygen -lf ~/.ssh/github_id.pub
+systemctl is-active home-manager-Topaz sshd
+#+end_src
+
+* 在 Fisher 上登记并切换到正式配置
+
+在 Fisher 的 Bash 中重新设置 =sourceFile= ，指定取回的公钥和从 Coral 屏幕核对的完整指纹。
+不要仅从同一只 U 盘上的公钥重新计算预期指纹。
+
+#+begin_src bash
+sourceFile="$HOME/secrets/secrets/coral.yaml"
+nix run .#coral-provision -- enroll "$sourceFile" /path/to/ssh_host_ed25519_key.pub 'SHA256:替换为核对过的指纹'
+#+end_src
+
+命令校验指纹，用 Fisher 解密本地原件，仅授权 Fisher 和新 Coral，以新数据密钥重加密，
+再用 Fisher 解密核对后原子替换。把输出的规则复制到私有仓库 =.sops.yaml= 的
+=creation_rules:= 下，放在通用规则前。重装时替换原 Coral 规则，保留 Fisher 和 topaz 的规则。
+审核后仅向私有仓库提交并推送规则和正式密文。回到 =nixos-config= 运行以下命令。
+
+#+begin_src sh
+nix flake update mysecrets
+just eval-host Coral
+just build-host Coral
+#+end_src
+
+将更新后的锁文件同步给 Coral，保留实机扫描结果。按原流程部署，激活前先在 Coral 验证
+新密文能由本机解密。以下命令在 Coral 的 Bash 中运行，输出重定向不可省略。
+
+#+begin_src bash
+file=$(nix eval --raw .#nixosConfigurations.Coral.config.sops.defaultSopsFile)
+sudo env SOPS_AGE_SSH_PRIVATE_KEY_FILE=/etc/ssh/ssh_host_ed25519_key "$(command -v sops)" decrypt "$file" >/dev/null
+#+end_src
+
+=CoralInstall= 始终读取外部密文。日常 =Coral= 在锁定的私有输入缺少 =secrets/coral.yaml=
+时也沿用外部文件，存在时使用独立的 store 密文并启用构建校验。构建检查可排除单接收者草稿
+和带 Installer 的副本，不能代替核对主机指纹。重装后旧的正式密文仍授权给旧主机，
+登记新公钥并更新锁文件之前不要切换到旧的日常配置。保留外部密文供回滚到安装代使用。
+
+完成后移除 U 盘及备份里的安装包。一次性表示每次制作会换身份，旧副本仍可用旧口令解开。
+介质或口令可能泄露时，按风险更换实际密码、撤销旧 GitHub 密钥并重新签发。
+参见 [[https://getsops.io/docs/usage/key-management/][SOPS 密钥轮换]]、[[https://github.com/FiloSottile/age][age]] 和 [[https://github.com/Mic92/sops-nix#setting-a-users-password][sops-nix 用户密码]]。
+
+* 验证记录（2026-12-24）
+
+Nix 2.35.6、nixpkgs =0e38b80e8995=、sops-nix =c60841d57ffe=、SOPS 3.13.3、
+age 1.4.0、OpenSSH 10.6p2、mkpasswd 5.6.6、Python 3.14.10。
+在仓库根目录可重跑[[file:../tests/test_coral_provision.py][离线集成测试]]。测试生成临时 SSH 身份，在伪终端中给 age 输入测试口令，不读取真实主机私钥。
+
+#+begin_src sh
+nix shell nixpkgs#python3 nixpkgs#age nixpkgs#sops nixpkgs#openssh nixpkgs#mkpasswd -c python3 -B tests/test_coral_provision.py -v
+just eval-host CoralInstall
+just build-host Coral
+just build-host Fisher
+#+end_src
+
+三项测试通过。覆盖错误口令、调包、字段异常、公私钥不匹配、拒绝覆盖、主机指纹错误、
+每次制包更换 Installer 和旧身份退出。实测同一个旧包仍能由对应旧 Installer 解开。
+分别用临时 Fisher、Coral 私钥解密目标盘密文和登记后的正式文件，值一致。
+另用登记命令打印的 creation_rules 创建测试密文，两台模拟主机均可解密。
+
+Coral、CoralInstall 和 Fisher 求值与构建通过。用只含模拟双接收者密文的临时目录作为
+=--override-input mysecrets path:...= 构建日常 Coral，接收者检查通过，SOPS 清单引用单文件
+=/nix/store/...-coral.yaml=。安装版清单引用 =/var/lib/sops/coral.yaml=，在 users 前执行
+=setupSecretsForUsers=。将两份安装清单的路径改指临时目录并启用 userMode，调用该系统的
+=sops-install-secrets -ignore-passwd= 验证四个字段均与测试输入一致。
+
+=.#Fisher= 生成 15,711,967,232 字节 ISO。xorriso 检查 BIOS 和 UEFI 入口，
+unsquashfs 读取安装脚本与构建结果比对一致。检查 Live 的 closure-info，包含 CoralInstall、
+安装脚本和交接工具，未发现私有仓库输入、Coral 密文或安装密钥包。
+
+** 断网整机演练
+
+QEMU 11.1.2、KVM、QEMU 自带的 edk2-x86_64 固件，4 GiB 内存、=-nic none=。
+用镜像对应的内核、initrd 和 GRUB 参数启动，附加串口调试参数。
+52 GiB 空白 VirtIO 虚拟盘预建两个 GPT 分区，另把测试凭据包做成卷标 Ventoy 的
+只读数据光盘，挂载到 =/run/ventoy= 。未使用真实密码或实体盘。
+
+先给 =install-coral --static= 输入错误口令，确认两个分区仍无文件系统，临时目录已清除。
+再运行 =nixos-install --system coral --no-channel= 输入正确口令并确认格式化。
+两阶段 SOPS 解密完成，systemd-boot 安装成功，返回码 0。主机私钥和目标密文均为
+=0600 root= ，=/run/install-coral.*= 不再存在。
+
+只在测试盘的引导项追加 =console=ttyS0,115200= 。移除两张光盘后由 UEFI 引导虚拟盘，
+用测试 root 密码成功登录。核对主机公钥指纹和 toplevel 与安装时相同，两个账户的 shadow
+哈希分别与 =/run/secrets-for-users/= 的值相同。以 Topaz 身份从 GitHub 私钥导出公钥，
+与交付的公钥一致，两文件权限均为 =0400 Topaz= 。sshd、home-manager-Topaz 和 greetd
+均为 active，无失败单元。未实测 Ventoy 实体盘启动、图形登录、自动硬件扫描安装、
+Fisher 的真实 sudo 解密及远端 GitHub 授权。

@@ -14,9 +14,11 @@ SSH 主机密钥。首次部署时，在 Coral 的 =Topaz= 账号上配置客户
 
 * 用 Fisher Live 离线安装
 
-在构建机运行 =nix build .#Fisher --out-link result-fisher-dual-iso=，
-按[[file:live-iso.org][启动盘说明]]用新镜像以 UEFI 模式启动。安装使用镜像构建时的 Coral 系统，
-静态入口无需联网、外部仓库、私有输入或 channel。修改 Coral 后要重建 ISO 才会带上新版本。
+先按[[file:coral-provision.org][密钥交接说明]]在 Fisher 准备独立的 Ventoy 凭据包和临时口令。
+运行 =nix build .#Fisher --out-link result-fisher-provision-iso=，
+按[[file:live-iso.org][启动盘说明]]用新镜像以 UEFI 模式启动。两个入口都需要凭据包。
+静态入口使用预构建的 CoralInstall，无需联网、外部仓库、私有输入或 channel。
+修改系统后重建 ISO，单独更新安装凭据只需重做包。
 
 在同一块目标盘上手动创建两个 GPT 分区，设置下表的 *分区名* （PARTLABEL）。
 保留未格式化状态，不用挂载、创建子卷或手动运行 =nixos-generate-config=。
@@ -33,7 +35,8 @@ SSH 主机密钥。首次部署时，在 Coral 的 =Topaz= 账号上配置客户
 lsblk -o PATH,SIZE,MODEL,PARTLABEL,PARTTYPE,PARTUUID,FSTYPE,MOUNTPOINTS
 #+end_src
 
-选择下面一个入口，只运行一次。硬件未知且能联网时建议使用自动入口。
+按[[file:coral-provision.org::*在 Coral 上安装][挂载说明]]将 Ventoy 数据分区只读挂载到 =/run/ventoy= 。
+选择下面一个入口，只运行一次。硬件未知且能联网时可以使用自动入口。
 
 | 入口 | 命令 |
 |------+------|
@@ -48,12 +51,13 @@ lsblk -o PATH,SIZE,MODEL,PARTLABEL,PARTTYPE,PARTUUID,FSTYPE,MOUNTPOINTS
 临时空间和内存。若构建失败，分区尚未格式化；可排查网络，或确认通用硬件配置
 适用后改用静态入口。两个入口最终都只从本地 store 安装。
 
-核对列出的路径、容量、分区名和 PARTUUID，确认无误才输入 =Coral=。
+先输入临时口令。安装器解锁并验证成功后，核对路径、容量、分区名和 PARTUUID，确认无误才输入 =Coral=。
 该命令会格式化这两个分区，写入系统和引导程序，不修改分区表。
 分区名必须在已连接的所有磁盘上唯一。不要同时连接另一块使用相同分区名的盘。
 [[file:../hosts/fisher/install-coral.sh][安装前检查]]会拒绝已有文件系统签名、已挂载的目标或已挂载的 =/mnt=。
 只适用于新装。如果格式化后安装中断，先检查目标和挂载情况，避免为了重试而清除数据。
-安装成功后重启，移除启动盘，使用配置中的 =Topaz= 账户登录。
+安装成功后记下主机指纹，重启并移除启动盘。用 Coral 的 =Topaz= 密码登录，
+再[[file:coral-provision.org::*在 Fisher 上登记并切换到正式配置][将公钥带回 Fisher 登记]]。
 
 * Coral 和 Fisher 的仓库初始化
 
@@ -215,7 +219,8 @@ services.tailscale.authKeyFile = config.sops.secrets."tailscale-auth-key".path;
 饥荒开服用的 =38271/udp= 和 =38272/udp= 随 Fisher 的主机配置留在 Fisher。
 
 Fisher 的 SOPS 密钥文件和 Clash 订阅配置留在 Fisher。Coral 的 Git 默认保留用户名、邮箱和分支设置，
-签名及 GitHub SSH 身份需由 Coral 单独配置。共享的 SSH 客户端设置为 GitHub 指定了 =~/.ssh/github_id=。
+签名需单独配置。Coral 的独立 GitHub SSH 身份由 SOPS 交付到 =~/.ssh/github_id=，
+对应公钥仍需要在 GitHub 授权。
 
 * Syncthing
 
