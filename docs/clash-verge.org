@@ -1,6 +1,6 @@
-#+title: Fisher 的 Clash Verge 订阅
+#+title: Fisher 的 Clash Verge 订阅与 Tailscale DNS
 
-* 仅首次初始化
+* 仅首次初始化订阅
 =hosts/fisher/clash-subscriptions.nix= 使用 mysecrets 的 =secrets/topaz.yaml=。
 两个单行 URL 的 SOPS 键路径为 =clash_subscription/wallesspku_1/url= 和
 =clash_subscription/wallesspku_2/url=。Nix 构建模板时只写占位符，
@@ -29,4 +29,77 @@ Fisher，Clash Verge Rev 2.5.2。核对 src-tauri/src/core/timer.rs，
 #+begin_src sh
 systemctl --user show 'app-clash\x2dverge@autostart.service' -p DropInPaths -p ExecStartPre
 stat -Lc '%a %U %n' /run/secrets/rendered/clash-profiles.yaml ~/.local/share/io.github.clash-verge-rev.clash-verge-rev/profiles.yaml
+#+end_src
+
+* Tailscale 登录一直没有链接（2026-12-23）
+Fisher，Clash Verge Rev 2.5.2，Mihomo 1.19.34，Tailscale 1.106.5。
+开启 TUN、自动路由和 fake-ip 时，=tailscaled= 在 =/machine/register= 超时。
+控制服务器解析到 =198.18.0.0/16= 和 =fdfe:dcba:9876::/64= 内的虚拟地址。
+普通请求走 Mihomo，但带 =0x80000= 标记的连接优先查主路由表，走物理网卡。
+两种地址都在 =tailscaled.service= 下出现 SYN-SENT，单关 IPv6 仍有 IPv4 问题。
+
+#+begin_src sh
+getent ahosts controlplane.tailscale.com
+ss -ntoe state syn-sent | grep tailscaled.service
+addr=$(dig +short controlplane.tailscale.com A | head -1)
+ip route get "$addr"
+ip route get "$addr" mark 0x80000
+#+end_src
+
+** 保留 TUN 的修复
+在 Clash Verge 全局扩展配置
+=~/.local/share/io.github.clash-verge-rev.clash-verge-rev/profiles/Merge.yaml=
+中保留原有的 =profile.store-selected=，加入以下内容。当前订阅未定义过滤列表。
+#+begin_src yaml
+dns:
+  fake-ip-filter:
+    - '+.tailscale.com'
+#+end_src
+
+核对 2.5.2 的 =src-tauri/src/enhance/mod.rs= 和 =enhance/merge.rs=：
+每次生成运行配置时，先处理订阅、TUN 和 DNS 设置，再应用全局 Merge、全局脚本和
+订阅专属扩展。普通订阅刷新不会改写全局 Merge。后续扩展仍可覆盖此项。
+映射递归合并，列表整体替换，另有过滤条目时应一并保留并确认使用黑名单模式。
+不要直接编辑生成的 =clash-verge.yaml=。
+
+** Fisher 的启动配置（2026-12-23）
+=hosts/fisher/clash-subscriptions.nix= 在新建的订阅索引中注册 =Merge=。
+核对 2.5.2 的 =config/config.rs= 和 =config/profiles.rs=，缺少这条索引时，
+Clash Verge 首次启动会创建默认扩展并重写 =Merge.yaml=。已有索引仍由 GUI 管理。
+
+通过上述 systemd 用户服务启动时，=ExecStartPre= 每次运行 =clash-tailscale-dns=。
+文件不存在时先写入默认的 =profile.store-selected: true=，再补齐黑名单中的
+=+.tailscale.com=。GUI 仍可修改其他字段。已有此条目时不写文件，手动删除后
+下次启动服务会补回。白名单和规则模式会跳过并记录提示。直接启动应用不会执行该步骤。
+
+Nix 2.35.6、yq-go 4.54.1，=just eval-host Fisher= 与 =just build-host Fisher=
+通过。核对构建产物中的索引和启动命令，用构建出的脚本在临时目录验证首次创建、
+重复运行、保留其他域名和自定义设置、跳过 whitelist 和 rule 模式。现用文件的副本
+执行后逐字节不变。未切换系统。激活后可用以下命令复验，脚本只操作测试文件。
+#+begin_src bash
+dropin="$HOME/.config/systemd/user/app-clash\x2dverge@autostart.service.d/subscriptions.conf"
+helper=$(sed -n 's|^ExecStartPre=-\([^ ]*/bin/clash-tailscale-dns\) .*|\1|p' "$dropin")
+dir=$(mktemp -d)
+"$helper" "$dir/Merge.yaml"
+cp "$dir/Merge.yaml" "$dir/before"
+"$helper" "$dir/Merge.yaml"
+cmp "$dir/before" "$dir/Merge.yaml"
+yq '.dns.fake-ip-filter' "$dir/Merge.yaml"
+#+end_src
+
+** 连通性验证（2026-12-23）
+
+用独立 Mihomo 实例在 =127.0.0.1:28653= 验证，使用相同的 fake-ip 地址段、
+上述过滤规则和 =https://223.5.5.5/dns-query= 上游。
+=dig @127.0.0.1 -p 28653 controlplane.tailscale.com= 查询 A、AAAA 均得到公网地址，
+对照域名 example.org 仍返回虚拟地址。用 =curl --interface 'if!wlp1s0' --resolve=
+指定返回的 IPv4，访问控制服务器 =/key?v=152= 得到 HTTP 200。
+
+Fisher 实机重启用户服务后，TUN 和 fake-ip 保持开启。控制域名的 A、AAAA 均为
+公网地址，example.org 仍返回虚拟地址。物理网卡直连密钥端点返回 HTTP 200，
+=tailscaled= 自动重试收到注册响应并生成登录链接。未执行浏览器授权或强制刷新订阅。
+#+begin_src sh
+systemctl --user restart 'app-clash\x2dverge@autostart.service'
+yq '.dns."fake-ip-filter"' ~/.local/share/io.github.clash-verge-rev.clash-verge-rev/clash-verge.yaml
+tailscale status --json | jq '{BackendState, hasURL: ((.AuthURL // "") != "")}'
 #+end_src

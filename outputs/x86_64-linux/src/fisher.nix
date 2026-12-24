@@ -73,7 +73,10 @@ let
         ]
       );
 
-      environment.systemPackages = [ installCoral ];
+      environment.systemPackages = [
+        installCoral
+        pkgs.gparted
+      ];
       system.build.nixos-install = lib.mkForce (
         pkgs.writeShellScriptBin "nixos-install" ''
           if [[ $# == 3 && $1 == --system && $2 == coral && ( $3 == --no-channel || $3 == --no-channel-copy ) ]]; then

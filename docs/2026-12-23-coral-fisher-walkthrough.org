@@ -1,0 +1,1302 @@
+#+title: 从 Fisher 启动盘到 Coral 上网，再读懂 Btrfs 维护工具
+#+subtitle: 给第一次读这两次提交的人 · 724f26c 与 862e209
+#+language: zh-CN
+#+options: toc:2 num:nil ^:nil
+#+startup: showall
+#+property: header-args :eval never
+
+* 现场安装总览｜拿着 U 盘到 Coral 旁边，从这里开始
+:PROPERTIES:
+:CUSTOM_ID: quick-install
+:END:
+
+已经做好 Fisher Live 启动盘，准备给 Coral 新装系统？按下面七步走。只想了解原理可直接跳到 [[#start][教程目录]]。
+建议在手机或 Fisher 上打开本页，方便重启时继续看。带上网线、备用手机热点、键盘和显示器，准备好 Topaz 的本机登录密码。
+
+*出发前确认镜像版本。* 这份教程在原来两次提交的基础上补充了 GParted。新版 Fisher Live 预装了图形分区工具，可以离线打开。
+以前复制到 U 盘的 ISO 不会自动更新。制作新盘时在 Fisher 的仓库根目录运行以下命令，将生成的 ISO 文件复制到 Ventoy 数据分区。
+建议命名为 =Fisher-GParted.iso= ，方便在启动菜单里识别。已经有 Ventoy 的 U 盘直接复制文件即可。
+
+#+begin_src sh
+nix build .#Fisher --out-link result-fisher-dual-iso
+ls -lh result-fisher-dual-iso/iso/*.iso
+#+end_src
+
+*先备份重要数据。* 第 2 步写分区表，第 4 步确认后格式化。看不准目标盘就停下来，别靠猜测选设备。
+
+** 1. 从 U 盘启动，确认进对了系统
+
+插入 U 盘，开机进入启动菜单，选带 UEFI 字样的 U 盘入口。如果使用 Ventoy，选 *Fisher* 镜像，别选精简的 Niri 救援镜像。
+进入 Live 桌面后打开终端。桌面进不去时可试 Ctrl+Alt+F2 切到文字控制台。
+
+#+begin_src sh
+ls -d /sys/firmware/efi/efivars
+which install-coral
+which gparted
+lsblk -o PATH,SIZE,MODEL,TYPE,PARTLABEL,PARTUUID,FSTYPE,MOUNTPOINTS
+#+end_src
+
+第一条应显示目录，接着应找到安装器和 GParted。缺目录就检查 UEFI 启动方式，找不到安装器就检查 ISO 版本。
+如果仅缺少 GParted，或只能进文字控制台，可跳到 [[#partition-cli][命令行备用方案]]。
+看最后一条的型号和容量，分清内置硬盘与 U 盘。拔掉不需要的外接盘，尤其是也有同名分区的盘。
+
+** 2. 准备两个空分区，已有合格分区就跳到第 3 步
+
+两个分区必须在 *同一块 GPT 硬盘* 上。以下图形和命令行两种方法选一种即可。
+
+| GPT 分区名 | 分区类型 | 建议容量 | 现在的状态 |
+|------------+----------+----------+------------|
+| NixOS-EFI | EFI System | 1 GiB 或更大 | 未格式化、未挂载 |
+| NixOS | Linux filesystem | 48 GiB 或更大 | 未格式化、未挂载 |
+
+*如果盘里已有 Windows 或要保留的数据* ，不要新建分区表、删除已有分区或复用原来的 EFI 分区。
+只在已确认的未分配空间里新建上面两个分区。没有足够空闲区域就先停，文件管理器显示的剩余容量不等于未分配空间。
+
+*** 推荐用 GParted 图形界面
+:PROPERTIES:
+:CUSTOM_ID: partition-gui
+:END:
+
+1. 在 Fisher Live 桌面应用列表里搜索 GParted，或在图形终端运行 =gparted= ，按提示完成管理员授权。无需联网下载软件。
+2. 从窗口右上角选目标硬盘，逐项对照刚才 lsblk 显示的设备路径、型号和容量。打开“查看 → 设备信息”（View → Device Information），查看分区表类型。
+3. 已有 gpt 分区表就直接继续。 *仅对确定可清空、尚无分区表的全新空盘* ，选“设备 → 创建分区表”（Device → Create Partition Table），
+   选择 =gpt= 再点“应用”。这一步会直接写盘。已有分区且类型不是 gpt 时先停下，不要点创建。
+4. 在灰色“未分配”（unallocated）区域右键 → 新建（New），按下表第一行填写，点“添加”（Add）。
+   再右键剩余的未分配区域，按第二行添加。两次都保留 MiB 对齐。
+
+| 分区名称（Partition name） | 新大小（MiB） | 文件系统（File system） | 卷标（Label） |
+|----------------------------+---------------+-------------------------+---------------|
+| NixOS-EFI | 1024 | unformatted（未格式化） | 留空 |
+| NixOS | 用完预留给 Coral 的剩余空间，建议至少 49152 | unformatted（未格式化） | 留空 |
+
+*名字填在 Partition name 一栏。* 如果新建时没填上，选中新分区，用“分区 → 命名分区”（Partition → Name Partition）补上。
+不要选 FAT32、Btrfs 或其他文件系统，否则安装器会因发现已有文件系统签名而退出。
+
+5. [@5] 看窗口下方的待执行操作，确认只涉及目标盘上这两个新分区。若看到删除、移动或格式化其他分区，先撤销并重新核对。
+   确认后点击绿色对勾“应用所有操作”（Apply All Operations），等操作完成。
+6. 右键刚建的 1 GiB =NixOS-EFI= 分区 → “管理标志”（Manage Flags）→ 勾选 =esp= ，关闭对话框。
+   有时 boot 也会一起勾上。不要在大分区上勾 esp。若仍有待执行操作，核对后应用。
+7. 关闭 GParted，直接跳到 [[#check-partitions][第 3 步核对]] 。不要再运行下面的 cfdisk 或 parted。
+
+界面字段和菜单可对照 [[https://gparted.org/display-doc.php?name=help-manual][GParted 官方手册]]。如果操作已经部分完成，先核对磁盘现状，避免重复建分区。
+
+*** 命令行备用方案（cfdisk 和 parted）
+:PROPERTIES:
+:CUSTOM_ID: partition-cli
+:END:
+
+*全新空盘示例*  假设已按型号和容量确认内置整盘是 =/dev/nvme0n1= 。实际盘名不同就换成自己的。
+
+1. 运行 =sudo cfdisk /dev/nvme0n1= 。若提示选择分区表类型，选 gpt。
+2. 选 Free space → New，输入 =1G= 。选中新分区 → Type → EFI System。
+3. 选剩余 Free space → New。整盘都给 Coral 时可接受默认大小，类型选 Linux filesystem。
+4. 确认预览只改动预期分区，再选 Write，输入 =yes= ，然后 Quit。这里已经写入了分区表。
+5. 重跑第 1 步的 lsblk，查看新分区编号。例如 =nvme0n1p1= 和 =nvme0n1p2= 的编号是 1 和 2。
+   *仅当新建的 EFI 和 Linux 分区确实依次为 1、2 时* ，才按下面的示例命名。其他编号务必对应替换。
+
+#+begin_src sh
+sudo parted /dev/nvme0n1 name 1 NixOS-EFI
+sudo parted /dev/nvme0n1 name 2 NixOS
+#+end_src
+
+** 3. 最后核对硬盘，选择安装方式
+:PROPERTIES:
+:CUSTOM_ID: check-partitions
+:END:
+
+#+begin_src sh
+lsblk -o PATH,SIZE,MODEL,PARTLABEL,PARTTYPE,PARTUUID,FSTYPE,MOUNTPOINTS
+#+end_src
+
+确认两个名字在所有磁盘中各出现一次，父盘正确，两个目标的 FSTYPE 和 MOUNTPOINTS 均为空。
+看 =NixOS-EFI= 那一行，PARTTYPE 应为 =c12a7328-f81f-11d2-ba4b-00a0c93ec93b= ，这是 EFI 系统分区的类型标识。
+若类型不对，回到 GParted 检查 esp 标志。若有旧文件系统签名，先确认数据归属，不要直接擦除。
+记下两个分区的路径、大小和 PARTUUID，下一步要核对。无需自己格式化、挂载、建子卷、克隆仓库或生成硬件配置。
+
+下面的命令 *只选一条* ，在 Fisher Live 的终端执行。
+
+| 现场情况 | 执行命令 |
+|----------+----------|
+| 推荐。硬件还没扫描且有外网，可插网线或用 nmtui 连手机热点 | =sudo install-coral --auto-hardware= |
+| 没有外网，已确认 [[#disks][通用驱动]] 适用，直接装镜像里的系统 | =sudo nixos-install --system coral --no-channel= |
+
+自动模式会先扫描、构建，再等你确认。构建失败时，安装器还没格式化分区。可排查网络和临时空间，再决定是否改用离线入口。
+
+** 4. 核对确认提示，安装成功后拔掉 U 盘
+
+看到 =Type Coral to proceed:= 时，把屏幕上的两个设备与第 3 步逐项比对。全部一致且允许清空，才输入 =Coral= 并回车，首字母大写。
+之后安装器会格式化、创建七个子卷、安装系统并写入引导。保持供电，等待命令成功结束。
+
+- 成功后运行 =sudo reboot= ，重启时拔掉 U 盘，从内置硬盘启动。
+- 如果格式化后报错，先保留报错信息，运行 =findmnt -R /mnt= 和第 3 步的 lsblk 查看现状。不要为重试清除签名或重新分区。详见 [[#install][安装器检查与失败处理]]。
+
+** 5. 用 Topaz 登录新系统，检查启动结果
+
+#+begin_src sh
+hostname
+findmnt -t btrfs,vfat -o TARGET,SOURCE,OPTIONS
+systemctl is-active home-manager-Topaz greetd sshd
+systemctl --failed
+#+end_src
+
+主机名应为 =Coral= 。对照 [[#disks][挂载示意图]] 确认七个 Btrfs 挂载点和 /boot，三个服务都应返回 active。
+如果仍显示 Fisher，先确认是否又从 U 盘启动了。
+
+** 6. 在 Coral 配校园网，等 Git 仓库补齐
+
+插上网线。首次设置会立即重启登录服务。 *账号满额时，服务可能断开同一账号的其他设备* ，请先看 [[#quota][触发条件]]。
+
+#+begin_src sh
+sudo coral-pku-setup
+systemctl status coral-pku.service
+sudo journalctl -u coral-pku.service -n 30
+nmcli connection show --active
+curl -4 -I https://www.baidu.com/
+#+end_src
+
+按提示输入学工号和密码。检查日志中的可用接口和校外网站响应。若找不到设置命令，确认镜像是否包含第二次提交。
+需要无线备用时，趁还在机器旁拔线测试，确认无线能访问外网，再插回网线确认切回有线。
+
+联网后用 =git -C ~/nixos-config status --short= 检查仓库。若还没有 .git，可用下面两条命令立即重试并查看结果。
+
+#+begin_src sh
+systemctl --user start bootstrap-nixos-config.service
+journalctl --user -u bootstrap-nixos-config.service -n 30
+#+end_src
+
+自动安装留下的硬件配置可能显示为本地修改，请保留。Git 暂时拉取失败不需要重装系统。详见 [[#seed][首次启动与 Git 补齐]]。
+
+** 7. 准备远程管理，离开前再重启验收
+
+如果以后要从 Fisher 管理 Coral，请先在 Coral 的 Topaz 账户下准备 SSH 公钥登录。该主机禁用 SSH 密码登录。
+
+1. 在 Coral 上运行 =mkdir -p ~/.ssh= 和 =chmod 700 ~/.ssh= 。
+2. 用编辑器打开 =~/.ssh/authorized_keys= ，把 Fisher 用来登录的 *公钥* （.pub 文件内容）另起一行追加进去，保留原有内容。私钥留在 Fisher。
+3. 保存后运行 =chmod 600 ~/.ssh/authorized_keys= 。用 =ip -4 addr= 查看 Coral 有线网卡的 IPv4 地址。
+4. 在能访问该地址的 Fisher 上运行 =ssh -p 35555 Topaz@实际IP地址= ，替换末尾的地址。首次连接时核对主机指纹。登录后运行 =hostname= ，应显示 Coral。
+
+最后在 Coral 本机执行 =sudo reboot= 。保留显示器和键盘，确认以下项目后再离开。
+
+- [ ] 拔掉 U 盘后能从内置盘独立启动。
+- [ ] 无需手动登录桌面，校园网就能恢复。
+- [ ] 需要远程管理时，Fisher 能重新 SSH 登录 Coral。若连不上，先在本机检查地址是否变化，再查网络和 sshd。
+- [ ] 已检查挂载、图形登录和失败服务。需要无线备用时，也做过拔线和插回测试。
+
+* 教程目录与阅读说明
+:PROPERTIES:
+:CUSTOM_ID: start
+:END:
+
+假设你面前有两台电脑。Fisher 是平时用的电脑，Coral 是打算装系统的新机器。
+你带着一个 U 盘到 Coral 旁边，那里可能没有网，你也不确定它用什么硬盘控制器。
+装好后，它要自己接上校园网。另一个日常问题是，Fisher 已经开了磁盘压缩，旧文件到底省了多少空间？
+
+这就是这两次提交里大部分代码的来由。另有一处独立的 Codex 分屏修复，和装机没有依赖关系。
+*读完不需要执行任何安装、登录或重压缩命令。* 文中的机器名是这份仓库里的名字。
+
+| 读到哪一步 | 你要能回答的问题 |
+|------------+------------------|
+| [[#map][一、认清对象]] | 为什么同叫 Fisher，一条命令生成 ISO，另一条构建电脑上的系统？ |
+| [[#disks][二、磁盘和启动]] | 两台电脑的硬盘不同，怎么共用一份配置？ |
+| [[#iso][三、装进镜像]] | 为什么没网也能装？为什么换一种装法又可能要联网？ |
+| [[#install][四、运行安装器]] | 从按下回车到真正改盘，中间检查了什么？ |
+| [[#seed][五、初始化家目录]] | 为什么有配置却没有 Git 历史？扫描的硬件会被覆盖吗？ |
+| [[#pane][六、Codex 分屏]] | 侧聊和主聊共用一个窗格，如何打开正确的记录？ |
+| [[#service][七、校园网服务]] | 还没登录桌面，谁来接网线？密码从哪里来？ |
+| [[#network][八、网络切换]] | 插着网线却没外网时，程序如何判断和切换？ |
+| [[#quota][九、连接数满了]] | 什么情况下会把同一账号的其他设备踢下线？ |
+| [[#compression][十、压缩与统计]] | 压缩率变好，为什么剩余空间反而可能变少？ |
+| [[#scripts][十一、维护脚本]] | 五条 just 命令分别会碰哪些文件？ |
+| [[#verify][十二、验证和练习]] | 怎样在不动真盘、不登录账号的前提下读懂测试？ |
+| [[#files][附录、逐文件索引]] | 如何回到这两次提交的任意一处修改？ |
+
+在 Emacs 的 Org 模式中，把光标放在标题上按 Tab 展开，Shift+Tab 切换全篇折叠层级，链接上按 C-c C-o 跳转。
+第一次读可以先看一、四、八、十，再沿着自己感兴趣的流程回看源码。
+
+** 两次提交的时间顺序
+
+以 2026-12-23 本地 master 为准。这里说的“之前”从 =952b9ec= 算起，后续即使分支前进，也能用下表中的提交号复查。
+
+| 时间（北京时间） | 提交 | 相对上一版发生了什么 |
+|------------------+------+----------------------|
+| 20:43 | =724f26c= | 18 个文件，增加 496 行、删除 80 行。Coral 获得可安装布局，Fisher Live 带上安装器和系统，两个家目录都能补配置，另修复分屏。 |
+| 21:48 | =862e209= | 9 个文件，增加 827 行、删除 1 行。Coral 增加校园网服务和测试，仓库增加 Btrfs 维护命令。 |
+
+三个文件两次都改过，分别是 =hosts/coral/default.nix= 、 =docs/coral.org= 和 =docs/fisher-disko.org= 。
+所以合计是 24 个不同文件。想自己看原始证据，在仓库根目录运行以下只读命令。
+
+#+begin_src sh
+git show --stat 724f26c
+git show --stat 862e209
+git diff 952b9ec 724f26c -- hosts/coral/default.nix
+git diff 724f26c 862e209 -- hosts/coral/default.nix
+#+end_src
+
+最后两行特别适合入门。第一次增加磁盘模块和引导设置，第二次只往 imports 里加了 =./pku.nix= 。
+一行也能引入整套服务。读 diff 时，带减号的是旧内容，带加号的是新内容，空格开头的是帮助定位的上下文。
+下文把提交说明、代码能直接确定的行为、例子和历史实测分开写。没有明说的动机用代码能解决的问题来解释。
+
+** 三处需要停下来想一想的操作
+
+- *安装器会格式化分区。* 两台机器用相同分区名。先备份、核实物理盘，断开同名盘。不要在日常 Fisher 上试装。
+- *校园网服务可能让其他设备掉线。* 有条件地调用全账号断开。第一次运行 =sudo coral-pku-setup= 就会重启服务，不能当成只保存密码的练习。
+- *重压缩会实际重写数据。* 快照、共享块、空间不足都会影响结果。先看报告，保留备份和可用空间。安装时和重压缩时都没有自动回滚整次操作的机制。
+
+* 一、先分清源码、构建好的系统和正在运行的系统
+:PROPERTIES:
+:CUSTOM_ID: map
+:END:
+
+** 文件之间是怎样连起来的
+
+#+begin_example
+flake.nix + flake.lock                 声明外部依赖，固定依赖版本
+    ↓
+outputs/x86_64-linux/src/
+    ├─ coral.nix  → hosts/coral/  + home/hosts/coral.nix
+    │                  ↓
+    │             Coral 的系统产物 ← 含第二次提交里的校园网服务
+    │                  ↓ 被安装器引用
+    └─ fisher.nix → 普通 Fisher 的配置 + 仅构建 ISO 时应用的 liveIso
+                         ↓
+                    Fisher Live ISO → 启动临时环境 → 把 Coral 装入目标盘
+#+end_example
+
+打开 [[file:../outputs/x86_64-linux/src/coral.nix][Coral 入口]]和 [[file:../outputs/x86_64-linux/src/fisher.nix][Fisher 入口]]，先看 =nixosConfigurations= 和 =packages= 。
+前者给出按主机组织的系统配置，后者给出可以按包名构建的东西。
+在本仓库，Fisher 同时出现在这两个位置。 =.#= 中的点表示当前目录的 flake，井号后面选它的某个输出。
+
+| 在仓库根目录看到的命令 | 取的对象 | 结果 |
+|------------------------+----------+------|
+| =just eval-host Coral= | Coral 的 =toplevel.drvPath= | 求值，算出构建说明的路径。能发现模块冲突等问题。 |
+| =just build-host Fisher= | Fisher 的 =system.build.toplevel= | 构建已安装主机要用的系统。配方用了 =--no-link= ，不创建 result 链接。 |
+| =nix build .#Fisher --out-link result-fisher-dual-iso= | Fisher 的 =system.build.images.iso= | 构建可启动镜像，生成指向构建结果的链接。 |
+| =nix build .#live-iso= | 仓库另一份精简救援镜像 | 有自己的软件和安装器，缺少这里的 Coral 快捷入口。 |
+| =just local= | 本机的切换流程 | 会影响正在运行的系统，读本文无需执行。 |
+
+求值像检查一份配方能否成立。构建才是把结果准备出来，可能从缓存下载，也可能本地编译。
+激活会让系统用上配置，例如加载新的 systemd 服务。启动 ISO 则是从另一份临时系统开机。
+这几件事分开，就能解释“我已经改了 Git 里的代码，昨天做的 U 盘为什么没变”。
+
+** 本文反复出现的六个词
+
+1. *模块* 是一段为系统选项提供值的 Nix 文件。 =imports= 把模块带进来，NixOS 按选项规则合并各处定义。
+   例如一份模块给出磁盘挂载，另一份给出驱动，两者可以共同组成同一个系统。
+2. *Home Manager* 管用户家目录和用户服务。 =hosts/coral/default.nix= 管系统， =home/hosts/coral.nix= 管用户，注意目录层级。
+3. *store* 指 =/nix/store= 。构建好的程序、配置、脚本等各有带哈希的路径。在里面找到某样东西，不代表本次开机正在用它。
+4. *toplevel* 是一代 NixOS 系统的顶层输出目录。顺着里面的引用能找到启动、激活和运行所需的其他路径。
+5. *运行时闭包* 是从这个目录出发，连同它所引用的路径、那些路径的引用，一直找到不再增加为止的完整集合。
+   例如程序运行要用的库会跟着进来，曾经编译它的编译器未必会进来。
+6. *配置快照* 是从仓库挑出来的一份源码副本。本文另有 Btrfs 快照，后者是文件系统保留某一时刻子卷内容的机制，两者用途不同。
+
+** 看 Nix 和 Shell 时只需先认出这些写法
+
+| 写法 | 在本文中怎样读 |
+|------+----------------|
+| ={ pkgs, lib, ... }:= | 函数接收一组参数，只点名自己要用的包集合和工具库，其余也允许传入。 |
+| =let … in …= | 先给中间结果起名字，后面用这些名字组装结果。 |
+| =a.b.c= | 从 a 找到 b 再找到 c。赋值时可以用同样的路径设置嵌套选项。 |
+| =./pku.nix= | 相对当前 Nix 文件的路径。 |
+| =lib.mkIf= 和 =lib.mkForce= | 前者按条件启用定义，后者让这一份定义优先于普通定义。 |
+| =pkgs.writeShellApplication= | 把脚本文本和运行依赖打包为可执行命令。脚本里有些变量来自外面的 Nix。 |
+| =$1= 、 =$#= 、 ="$@"= | Shell 里的第一个参数、参数个数、逐个原样传递的全部参数。 |
+
+读安装脚本还会遇到 =检查条件 || die …= 。它表示条件失败就打印错误并退出。遇到这种行，问问“这里想阻止哪一种误操作”。
+
+* 二、同一份磁盘布局如何让两台机器各自启动
+:PROPERTIES:
+:CUSTOM_ID: disks
+:END:
+
+** 先把分区、文件系统、子卷、挂载点分开
+
+想象一块新盘已经手工分好两个区域。GPT 是记录各区域从哪里开始、到哪里结束的分区表。
+PARTLABEL 是一个区域在表里的名字。格式化会在这个区域里建立文件系统。挂载是让系统从某个目录访问它。
+Btrfs 还允许在一个文件系统里划分多个子卷，分别挂载、做快照，默认共享空间。
+
+#+begin_example
+同一块物理盘的 GPT
+  NixOS-EFI  → FAT32 → /boot               固件能找到引导文件
+  NixOS      → Btrfs
+                ├─ @root       → /          系统根目录
+                ├─ @nix        → /nix       store 和 Nix 状态
+                ├─ @tmp        → /tmp       临时文件
+                ├─ @swap       → /swap      给交换文件预留的位置
+                ├─ @persistent → /persistent 持久化数据的独立位置
+                ├─ @snapshots  → /snapshots 快照存放位置
+                └─ @home       → /home      用户数据
+#+end_example
+
+例如在已启动的机器上读 =/home/Topaz/a.txt= ，进入 =/home= 后就进入了 =@home= 子卷。
+换成安装期间，目标根目录暂时挂在 =/mnt= ，相同文件的位置就是 =/mnt/home/Topaz/a.txt= 。
+七个子卷没有各分到七分之一的容量。建好 =@snapshots= 本身也不会定期生成快照。
+
+| 名称 | 标识谁 | 这里用在哪里 |
+|------+--------+--------------|
+| 例如 =/dev/nvme0n1p6= | 本次枚举出来的具体设备 | 供人核对，换机器时编号可能变 |
+| PARTLABEL | GPT 分区名，格式化前就有 | 两台主机都按这个名字找分区 |
+| PARTUUID | GPT 分区的标识符 | 安装前打印，确认后再比对，降低中途换盘风险 |
+| UUID | 文件系统的标识符 | 已经装好后，维护脚本从 =/nix= 查出实际 Btrfs 卷 |
+| LABEL | 文件系统自己的卷标 | 给文件系统起这个名字代替 PARTLABEL，安装检查仍会失败 |
+
+** 第一次提交到底移动了什么
+
+以前 [[file:../hosts/fisher/disko.nix][Fisher 的 disko.nix]] 同时写了分区布局和切换前检查。Coral 的硬件文件只有注释与空集合，缺少实际根挂载。
+现在 [[file:../hosts/fisher/default.nix][Fisher 主机入口]]和 [[file:../hosts/coral/default.nix][Coral 主机入口]] 都导入 [[file:../modules/nixos/partlabel-btrfs.nix][共用的 partlabel-btrfs.nix]] 。
+共用文件自己接收 disko 参数并导入 =disko.nixosModules.default= ，Fisher 入口相应删掉原来的参数和直接导入。
+这样改一次布局就能同时影响两台主机。未来改这个文件时，也要考虑两台机器。
+
+- disko 可以根据描述生成挂载配置和格式化、挂载用的脚本。这里两个 =type = "disk"= 指向已有的分区路径。
+  代码没有描述一张要重建的整盘 GPT。 =destroy = false= 控制销毁阶段，挡不住后面的格式化。
+- ESP 是 EFI 系统分区。原先指定 vfat，这次还显式给格式化程序传 =-F 32= 选 FAT32。
+  =umask=0077= 限制组和其他用户的访问。原来已经在用的 Fisher 分区不会因为求值就被重新格式化。
+- 第二个分区的 =builtins.mapAttrs= 遍历七个“子卷名 → 目录”。函数的第一个参数写成下划线表示用不到这个名字，
+  新结果仍保留原来的键。 =inherit mountpoint= 表示沿用传进来的挂载点。相当于把七行短表展开成七份同结构的配置。
+
+#+begin_example
+# 只展开 @home 这一项来读
+"@home" = {
+  mountpoint = "/home";
+  mountOptions = [ "compress=zstd:3" ];
+};
+#+end_example
+
+七项一致是因为同一 Btrfs 文件系统共享许多挂载选项，首次挂载就要选好压缩策略。
+*Fisher 在这两次提交前就已经有这七个子卷和 zstd:3。* 第一次提交把它们提取出来给 Coral 用，第二次提交才给旧文件提供手动处理工具。
+
+** 为什么还留着 Fisher 自己的 disko.nix
+
+Fisher 有 Windows 引导项和 10 GiB 交换文件，这些主机专属设置没有一起搬给 Coral。
+Coral 也有 =/swap= 目录，但没有因此启用 Fisher 的交换文件。Fisher 原来的切换保护也留下了。
+
+保护逻辑只在启用 disko 配置且操作为 switch 或 test 时运行。它从当前和目标的 fstab（挂载清单）取出 =/tmp= 的设备名与文件系统类型。
+即使两个名字指向同一块盘，字符串变了也可能让切换程序重启 =tmp.mount= 。
+这台 Fisher 的系统消息服务 dbus-broker 依赖这个挂载，跟着停止就会影响登录和桌面。
+因此有差异时保护脚本会阻止在线切换，提示用 boot 模式准备下一次开机。只改挂载选项不触发这个比较。
+这是原有经验，详见 [[file:fisher-disko.org::*从 UUID 迁移到 PARTLABEL][迁移记录]]，无需为了读这两次提交重新迁移。
+
+** Coral 的硬件文件为什么能整份替换
+
+启动顺序可以先记为“UEFI 固件 → systemd-boot → Linux 内核和 initrd → 找到根文件系统 → 正常系统”。
+initrd 是真实根目录还没挂上时用的小型临时环境。如果识别硬盘的驱动只保存在那块还读不到的硬盘里，就会卡在启动早期。
+
+主机入口把 =boot.loader.systemd-boot.enable= 和 =boot.loader.efi.canTouchEfiVariables= 都打开，决定引导方式并允许写 EFI 启动变量。
+[[file:../hosts/coral/hardware-configuration.nix][通用硬件文件]] 单独引入 NixOS 随附的 =installer/scan/not-detected.nix= ，并把下列模块放到 initrd 可用列表。
+
+| 名称 | 主要照顾的设备 |
+|------+----------------|
+| nvme、vmd | NVMe 固态盘和经 Intel VMD 管理的设备 |
+| ahci | 常见 SATA 控制器 |
+| xhci_pci、usb_storage、uas、sd_mod | USB 控制器、USB 存储及相关磁盘支持 |
+| virtio_pci、virtio_blk、virtio_scsi | QEMU 等虚拟机常见的虚拟存储设备 |
+
+“可用”表示启动早期能按需加载，不要求每台机器都加载全部驱动。这个清单也无法保证覆盖所有实体机。
+实机扫描时只换这一个文件，仍由主机模块提供引导、磁盘和服务。理解这种分工后，就能读懂下面的自动安装入口。
+
+* 三、Fisher Live 怎样带上一套能离线安装的 Coral
+:PROPERTIES:
+:CUSTOM_ID: iso
+:END:
+
+** 先找生效范围，再读新增变量
+
+[[file:../outputs/x86_64-linux/src/fisher.nix][fisher.nix]] 里有一行 =image.modules.iso = liveIso;= 。它把一组额外设置放进 ISO 的构建流程。
+原先 Live 就关闭了 Fisher 硬盘挂载、swap、systemd-boot 和写入 EFI 变量，也排除了依赖 Fisher 私钥的模块。
+这些是临时系统自己的设置。被安装的 Coral 有自己的引导配置，所以“Live 关闭写 EFI”和“安装 Coral 时写入启动项”可以同时成立。
+
+这次在 liveIso 里增加了一层连接。把 =inputs.self.nixosConfigurations.Coral.config= 从左往右读，
+就是“当前 flake → 它的 NixOS 主机集合 → Coral → 合并完成的配置”。变量 coral 是这一长串的简称。
+再从 =coral.disko.devices.disk= 取出两个设备。这样脚本检查的名字和 disko 实际用的名字来自同一份配置。
+
+| 传给 install-coral 的内容 | 脚本怎么用 |
+|---------------------------+------------|
+| =esp= 和 =root= | 两个 by-partlabel 路径。这里 root 是目标 Btrfs 分区的路径，和管理员账户 root 无关。 |
+| =staticSystem= | Coral 的通用 toplevel，默认直接选它。 |
+| =configSource= | 经过筛选的仓库快照，自动模式从这里复制一份再改。 |
+| =installer= | 上游 nixos-install 的可执行文件绝对路径，最后一步直接调用，避免绕回同名包装器。 |
+| =coral.system.build.formatMount= | 通过 runtimeInputs 提供 disko-format-mount，按前一章的布局工作。 |
+
+其余 runtimeInputs 提供路径、临时目录、磁盘查询、awk、udev、复制和 Git 等工具。
+=runtimeEnv= 把表里的值变成运行时变量， =builtins.readFile= 把 [[file:../hosts/fisher/install-coral.sh][安装脚本]] 的文本读进来。
+这也是为什么直接在普通电脑用 Bash 跑源码文件，缺少这些变量和 Live 环境就不能等价复现安装。
+
+** 进 ISO 的三样东西，解决三个问题
+
+1. *能直接安装的系统。* =environment.systemPackages= 加入 install-coral。它引用 staticSystem 的 store 路径，
+   所以制作 Live 系统时也会收进 Coral 的运行时闭包。ISO 里的 SquashFS 是压缩的只读文件系统，
+   两套系统引用同一个 store 路径时可以共用一份。这里依赖的是路径引用，光把主机名写进脚本并不会让系统自动出现。
+2. *能修改的源码。* =mylib.configSource= 提供选定的仓库文件。需要更换硬件配置时，先复制到普通可写的临时目录。
+3. *求值可能用到的外部源码。* =isoImage.storeContents= 额外放入各项输入的 outPath。
+   具体有 nixpkgs、home-manager、haumea、disko、llm-agents、codex-desktop-linux、emacs-overlay、pyclipsync、wallpapers。
+   这些是常用依赖的源码路径。没有在这里归档 mysecrets，也没有预装各种可能的硬件组合所需的全部构建依赖。
+
+举个例子。通用系统里已经有一个做好了的 initrd，可以直接复制。扫描后驱动清单变了，Nix 需要生成另一个 initrd。
+旧的很多路径还能用上，新的构建步骤需要的工具却可能没带来。所以现场自动构建可能需要网络、内存和临时磁盘空间。
+ISO 本身用的 SquashFS 压缩级别 6 与目标盘 Btrfs 的 zstd 级别 3 也分别作用在不同的东西上。
+
+** 命令为什么看起来像原版安装器
+
+Live 用 =lib.mkForce= 把 =system.build.nixos-install= 指到一个同名小脚本。
+它只识别恰好三个参数，顺序和大小写都要匹配。下表是阅读对照， *两个安装分支都有格式化能力，不要逐行试跑* 。
+
+| Fisher Live 里看到的入口 | 实际去向 |
+|--------------------------+----------|
+| =sudo nixos-install --system coral --no-channel= | 转交 =install-coral --static= |
+| 把末尾换成 =--no-channel-copy= | 同样走静态入口 |
+| =sudo install-coral --auto-hardware= | 直接进入自动扫描分支 |
+| 其他 nixos-install 参数组合 | 原样交给上游程序，不享受这里自定义的检查流程 |
+
+小写 =coral= 是包装器约定的参数。大写开头的 =Coral= 才是 flake 中的主机名，也是安装时要求手输的确认词。
+普通 Fisher 和精简救援盘没有这段特判。 =exec= 让目标程序接替当前脚本，调用者拿到的是实际程序的退出结果。
+
+另一个很小的改动在 [[file:../.gitignore][.gitignore]] 。新增 =/result-fisher-dual-iso= 避免根目录的构建结果链接出现在 Git 待跟踪文件里。
+它让两次构建能选不同的链接名，不会改 ISO 内部文件名，也不会更新现有 U 盘。第二次提交增加校园网代码后，旧镜像仍保留旧版本。
+
+* 四、逐段跟一次 install-coral.sh
+:PROPERTIES:
+:CUSTOM_ID: install
+:END:
+
+** 先在纸上过一遍
+
+#+begin_example
+参数正确、root、以 UEFI 启动？
+      ↓
+两分区通过第一遍检查，记下路径、大小、分区名、PARTUUID
+      ├─ static        → 选镜像里的通用系统
+      └─ auto-hardware → 复制源码 → 扫描 → 构建 → 选新系统
+      ↓
+检查选中的系统 → 打印目标 → 人工输入 Coral → 再检查分区并比对
+      ↓
+disko-format-mount   ← 从这里开始格式化，之后失败也可能已经改盘
+      ↓
+原版 nixos-install   → 把选定的系统安装到目标挂载树并处理引导
+#+end_example
+
+脚本只有 65 行。建议把 [[file:../hosts/fisher/install-coral.sh][它]] 和本章并排打开。
+函数定义只告诉 Shell “以后叫这个名字就做这些事”。实际第一次调用 =check_targets= 在函数定义之后。
+
+** 第 1 至 38 行，为什么同一块盘要查这么多遍
+
+=die= 把原因写到错误输出并以 1 退出。开头要求只有一个模式参数、有效用户是 root、存在 =/sys/firmware/efi/efivars= 目录。
+即使 U 盘也能用传统 BIOS 启动，这个安装流程仍要求走 UEFI。目录存在是前置检查，不能证明写 EFI 变量最终一定成功。
+
+原部署说明建议手工准备同一盘上的两个未格式化 GPT 分区，ESP 至少约 1 GiB，NixOS 至少约 48 GiB。
+这是容量建议。脚本没有按这两个数字拒绝小盘。可先用下面的只读命令理解每列。
+
+#+begin_src sh
+lsblk -o PATH,SIZE,MODEL,TYPE,PKNAME,PARTLABEL,PARTUUID,PARTTYPE,FSTYPE,MOUNTPOINTS
+#+end_src
+
+| 检查 | 为什么需要 | 哪些情况会停 |
+|------+------------+--------------|
+| =udevadm settle= 和 =readlink -e= | 等待设备事件处理完，把分区名链接解析成实际路径 | 链接不存在或目标不存在 |
+| =lsblk= 配合 awk 查所有同名项 | 一个符号链接只能指向一个目标，无法表达“还有另一块盘也叫这名字” | 查到的结果与唯一的实际路径不完全相同 |
+| TYPE 和 MOUNTPOINTS | 确认拿到分区，且没有列出的挂载点 | 整盘设备，或分区已在挂载使用 |
+| =wipefs --no-act= | 只列出工具可识别的签名，这一步不清除签名 | 发现原文件系统或其他可识别签名 |
+| 两边的 PKNAME | 核实父设备相同 | EFI 在 A 盘而根在 B 盘 |
+| ESP 的 PARTTYPE | 核实 GPT 类型 GUID 对应 EFI System Partition | 名字对了，类型选错 |
+| =mountpoint -q /mnt= 和链接检查 | 防止把目标叠在已有挂载上或跟随符号链接 | /mnt 本身已挂载或是符号链接 |
+
+例如插着两块都有 NixOS 分区的盘，by-partlabel 链接可能仍能解析。awk 却会返回两行路径，整段字符串无法等于一个设备路径，检查会拒绝。
+另一个例子是旧盘上的数据失去了可识别签名。签名为空也不能证明内部没有有价值的数据。
+脚本没有核实根分区的具体 GPT 类型、没有检查 =/mnt= 内所有普通文件，也没有替你确认哪块盘可以牺牲。最终必须按型号、容量和路径自己核对。
+
+** 第 39 至 53 行，先把新系统准备好才动目标分区
+
+先用 lsblk 记录目标清单，令 =systemPath= 指向 staticSystem。静态模式到这里已经选好了系统。
+自动模式多做以下工作。
+
+1. =mktemp -d= 创建临时目录，注册退出时清理临时目录的 trap。清理的是这份临时工作区。
+2. 用 rsync 复制 configSource，保留权限并给所有者补上必要的读写和目录访问权限。
+   管理员构建的来源固定为镜像里的副本。Live 用户临时改了 =~/nixos-config= ，这里不会自动采用。
+3. =nixos-generate-config --show-hardware-config --no-filesystems= 输出硬件描述，重定向到副本里的
+   =hosts/coral/hardware-configuration.nix= 。排除文件系统是为了让共用布局继续负责挂载，避免把 Live 现场挂载写进目标系统。
+4. 从 =path:$work/source#nixosConfigurations.Coral.config.system.build.toplevel= 构建。
+   =path:= 明确使用临时目录，路径里没有 Git 历史也能读。 =--no-update-lock-file= 要求不更新依赖锁，和禁用联网是两件事。
+5. =--out-link= 把结果链接放在临时目录， =readlink -e= 再取得真实 store 路径。后面的代码只需要 systemPath，一个安装流程就能接两种来源。
+
+如果扫描或构建命令失败，严格的 Shell 错误处理会使脚本在格式化前退出。可以排查缺少的输入、网络或空间。
+只有确定通用驱动适用时才考虑静态模式。自动分支也没有把通用布局换成另一套分区脚本，调用的仍是镜像提供的 formatMount。
+
+** 第 54 至 65 行，确认词之后才有写盘动作
+
+先检查所选系统里有可执行的 =bin/switch-to-configuration= ，这是最低限度的完整性检查。
+显示系统路径和之前记录的目标，精确输入 =Coral= 才继续。再跑一遍 check_targets，重新读取目标清单，与第一遍逐字比较。
+如果构建期间拔插设备导致 PARTUUID 变化，即使名字仍相同也会停。两次检查缩小误操作窗口，仍无法锁住物理设备。
+
+=disko-format-mount= 会格式化这两个分区、创建子卷并挂到目标树。
+之后调用上游安装器。四个参数各有作用。
+
+| 参数 | 作用 |
+|------+------|
+| =--system "$systemPath"= | 使用已经准备好的完整系统路径，省去在安装这一步现场选主机并构建 |
+| =--substituters ""= | 先清空常规二进制缓存来源。此版本上游安装器仍会加入 Live 本地 store，于是能从本地复制。 |
+| =--no-channel-copy= | 不把 Live 的旧式 Nix channel 复制过去。只加这一项仍可能尝试访问远程缓存。 |
+| =--no-root-passwd= | 跳过安装末尾的交互式 root 改密。用户账户由目标配置负责，这个参数没有替你设置校园网密码或 SSH 公钥。 |
+
+*一旦已经调用格式化，安装失败也不会还原原数据。* 脚本的退出清理没有撤销格式化、卸载整棵 /mnt 或清除 EFI 项的功能。
+此时先看 =findmnt -R /mnt= 和 lsblk，确认进行到哪一步。再次运行可能因现有挂载或签名被拒绝，切勿为绕过检查直接清签名。
+
+* 五、第一次开机，为什么目录有文件却没有 .git
+:PROPERTIES:
+:CUSTOM_ID: seed
+:END:
+
+原先 Fisher Live 只挑 Nushell 模块、Noctalia 配置、Niri 配置和工作区脚本、Fisher 的 Niri 硬件片段等少量文件，
+在 ISO 专属的 seedFisherConfig 阶段复制。这样能让桌面链接找到目标，难以直接拿来重建 Coral。
+第一次提交删掉这段专用复制代码，把“挑什么”和“何时放到家目录”分成两处。
+
+** 第一步，选择一份可用的源码快照
+
+[[file:../lib/default.nix][lib/default.nix]] 新增 =configSource= 。 =lib.fileset.unions= 把下列项目取并集， =lib.fileset.toSource= 按仓库根目录保留相对路径。
+所以源码里写的相对导入在副本里仍能找到对应位置。
+
+| 选进来的路径 | 为什么有用 |
+|--------------+------------|
+| flake.nix、flake.lock | 入口和依赖版本 |
+| hosts、home、modules、outputs、lib、vars | 主机、用户、模块、输出、公共函数与参数 |
+| assets、hardening、overlays、shells | 资源、沙箱定义、包覆盖和开发环境 |
+| secrets/default.nix | 供引用的模块定义。这里只选了一个文件。 |
+| justfile、utils.nu | 常用命令入口和辅助脚本 |
+
+这份清单排除了 Git 数据库、docs、仓库里的 passwd.file 和私有输入本体。保留 flake 中的依赖声明并不等于带上了依赖内容。
+另外，这是一份按目录选择的清单，没有自动检查所有文件是否含敏感信息。不要把真实口令放进这些目录。
+
+*原始提交 862e209 的快照有个缺口。* =shells/= 与 =shell/= 只差一个字母。前者包含开发环境，后者才放第二次提交新增的两个 Btrfs 脚本。
+只靠快照时，若机器上有 just，就可能看到五个命令的名字，调用时却找不到脚本。检查时直接看文件。
+
+#+begin_src sh
+ls -l ~/nixos-config/justfile
+ls -l ~/nixos-config/shell/btrfs-recompress.nu ~/nixos-config/shell/btrfs-volume.sh
+#+end_src
+
+等后续克隆的远端版本也含这两个文件时，补齐步骤才有机会带回来。远端更旧、一直离线或已经有 .git 而跳过补齐时，不能指望定时器自动解决。
+这个限制影响旧镜像中的维护命令。 =hosts/coral/pku.py= 位于 hosts 下，属于快照范围。
+本次构建预装 GParted 的 Fisher Live 时，工作区里的打包清单也已包含 =shell/= ，已在安装器引用的快照中核对到这两个脚本。
+
+** 第二步，Home Manager 先把离线可用的文件放好
+
+[[file:../home/hosts/coral.nix][Coral 用户入口]] 与 [[file:../home/hosts/fisher.nix][Fisher 用户入口]] 各加了一行导入 [[file:../home/hosts/seed-config.nix][seed-config.nix]] 。
+看它的第 49 至 58 行。 =entryBetween= 声明激活步骤的先后约束，两组参数的顺序容易看反。实际执行顺序如下。
+
+#+begin_example
+writeBoundary                 Home Manager 进入允许写入的阶段
+      ↓
+seedDesktopConfig             创建 ~/.codex，按需补齐 ~/nixos-config
+      ↓
+installTuiosCodexIntegration  已有的 tuios 集成步骤，可以找到 ~/.codex
+#+end_example
+
+=mkdir -m 0700 -p= 在缺失时创建仅所有者可访问的 .codex，目录存在时不会主动重设旧权限。
+接着检查仓库路径不是符号链接，并且 .git 既不存在也不是链接。单独检查链接还能挡住目标已经失效的链接。
+满足条件才用 rsync 递归复制，源目录末尾的斜线表示把里面的内容放入目标。 =--ignore-existing= 跳过已经存在的文件。
+
+例如自动安装时扫描生成了硬件文件。临时源码参与构建，里面新生成的配置快照也带着这份扫描。
+新机器激活时它进入家目录。此后你编辑了它，下一次补齐仍保留你的版本。相同原因也意味着已存在的旧文件不会被这一步自动升级。
+
+** 第三步，有网后再接回版本历史
+
+用户服务和定时器只在 =osConfig.disko.enableConfig= 为真时定义。在这里它区分了已安装的 Fisher、Coral 和关闭该选项的 Fisher Live。
+Live 仍先铺快照，但没有这一定时任务。这里的判断取决于配置开关，不会探测电脑有没有插 U 盘。
+
+| 定义 | 含义 |
+|------+------|
+| =timers.target= | 用户管理器的定时器集合启用时拉起计时器 |
+| =OnStartupSec=30s= | 相对用户管理器启动约 30 秒首次尝试，和按电源键的时刻可能不同 |
+| =OnUnitInactiveSec=15min= | 以上一次服务结束为基准，再过约 15 分钟有下一次机会 |
+| ~ConditionPathExists=!%h/nixos-config/.git~ | %h 代表家目录，前面的感叹号表示只在 .git 缺失时运行 |
+| =Type=oneshot= 和 =TimeoutStartSec=5min= | 每次做完就退出，单次启动有五分钟超时 |
+
+为什么不在激活里直接 git clone？新装时可能尚未取得地址、尚未登录网关，GitHub 也未必能访问。
+把网络步骤移出激活，就能先用桌面。这里没有依赖第七章的校园网服务，只是失败后还有重试机会。
+
+** 第四步，既拿到 .git，又保留本机文件
+
+读 seed-config.nix 第 20 至 45 行。这里最关键的是顺序。
+
+1. 再确认目录存在、路径不是链接、.git 不存在。临时目录建在家目录下，退出时清理。
+2. 先 HTTPS 克隆，失败再换 SSH 克隆到另一个目录。禁止 Git 交互提示，SSH 使用批处理模式并严格检查主机记录。
+   没配密钥或可信主机记录时 SSH 可能失败。成功后无论这次走哪条路，都把 origin 改成 SSH 地址。
+3. 下载可能耗时，于是再查一次 .git，避免覆盖这段时间里手工建立的仓库。
+   rsync 从临时克隆补缺，排除 .git，保留本地同名文件。远端有而本地没有的文件会出现，远端同名新版不会直接替换本地旧版。
+4. =find= 只枚举配置快照里的普通文件。 =%P= 去掉开头的快照路径，用 NUL 字符隔开名字，避免空格和换行造成歧义。
+   Git 暂时把临时克隆的 .git 当数据库，把实际家目录中的仓库当工作树。
+   ~--pathspec-from-file=-~ 从标准输入读路径， =--pathspec-file-nul= 配合前面的分隔方式。
+5. =git add -N -f= 给新增路径登记“打算加入”，允许选中的路径绕过忽略规则。Git 模式的 flake 会漏掉完全未跟踪的文件，
+   登记后能找到远端还没有的模块，又没有把本地文件内容整批暂存。限定清单也避免顺手把自己的其他文件加进去。
+   参见 [[https://git-scm.com/docs/git-add][git add 参数说明]]。
+6. =mv -Tn= 把临时 .git 移到准确的目标路径并避免覆盖已有目标。之后 .git 已在，定时器的启动条件不再满足。
+   此处没有周期性 pull、自动提交或推送。成功得到历史也不代表以后能用 SSH 向远端写入。
+
+** 用四个文件推演一次
+
+| 本地原有 | 远端克隆里 | 补齐后的结果 |
+|----------+------------+----------------|
+| 本机扫描的 hardware-configuration.nix | 同名通用文件 | 本地扫描保留，Git 可能显示修改 |
+| 快照中新加的模块 | 远端还没有 | 本地保留，登记新增意图 |
+| 缺少某篇文档 | 远端有 | 文件被复制过来 |
+| 私人临时笔记 | 远端没有，快照也没有 | 不被这条 add 命令选中 |
+
+因此看到工作区有差异时先看 =git diff= 。尤其不要为了让状态干净就丢弃实机硬件文件。
+另外，快照的筛选只适用于第一步。Git 阶段取的是远端实际跟踪的内容，不能把快照的排除清单当作克隆的过滤规则。
+
+** 补充｜Fisher 的 Topaz 和 root 登录密码（2026-12-24）
+
+已安装的 Fisher 通过 [[file:../secrets/default.nix][SOPS 模块]] 读取私有仓库的 =secrets/fisher.yaml= 。要生成一条新哈希，在自己的终端运行以下命令，等提示出现后再输入密码。不要把密码写在命令行里。
+
+#+begin_src sh
+mkpasswd --method=yescrypt
+#+end_src
+
+每次运行都会自动生成新盐。输出形如 =$y$参数$盐$哈希值= ，保存整行，开头的美元符号也要保留。
+两个账户分别运行一次，用 SOPS 编辑器把结果填入 =host_user_password_hash= （Topaz）和 =host_root_password_hash= （root）。
+只提交加密后的文件。推送私有仓库后，在 nixos-config 运行 =nix flake update mysecrets= 并构建 Fisher。
+
+=neededForUsers= 让 SOPS 在设置账户前把哈希解密到 =/run/secrets-for-users/= ，再由 =hashedPasswordFile= 读取。
+激活新系统后才生效。Coral 和 Fisher Live 沿用原有登录配置。校园网客户端要向网关提交密码，不能用这种哈希替代。
+
+2026-12-24 用 mkpasswd 5.6.6 和 SOPS 3.13.3 核对两份哈希的盐不同、原密码均匹配。
+Nix 2.35.6 构建 Fisher 通过，检查了激活顺序和账户文件路径，未切换系统。旧提交仍含原口令的加密版本。
+
+* 六、独立的小修复，Codex 侧聊怎样找到正确的分屏
+:PROPERTIES:
+:CUSTOM_ID: pane
+:END:
+
+** 两个问题要分开回答
+
+现在你在一个 tuios 窗格里打开 Codex，主对话叫 A，侧聊叫 B。想在右边开一个只读窗口看 B 的问答。
+程序需要知道两件事。“读哪份对话记录”靠对话 UUID，“在哪一个窗口右边分屏”靠 tuios 会话名和窗格 ID。
+
+| 信息 | 来处 | 示例含义 |
+|------+------|----------|
+| =CODEX_THREAD_ID= | Codex 执行外部命令时提供 | 读 B |
+| =TUIOS_PANE_ID= 、 =TUIOS_SESSION= | 窗格的进程环境 | 在会话 daily 的某个窗格右侧打开 |
+| =TUIOS_ACTIVE_PANE_ID= | tuios 快捷键路径 | 按键时聚焦的窗格 |
+| =agent_session_id= | tuios 的代理列表 | 这个窗格上报自己运行着哪个对话 |
+
+[[file:tuios.org::*在右侧阅读 Codex 问答][原验证记录]] 复现过这样的情况。共享 app-server 在别处启动时没拿到客户端窗格变量，
+即使后来连接它的客户端有这个变量，执行感叹号命令的进程也可能读不到。
+旧代码知道读 B，却报 =--split requires a tuios pane= 。
+
+** 新增的 thread_pane 如何反查
+
+打开 [[file:../home/linux/ai/codex-markless.py][codex-markless.py]] 的第 242 至 253 行和紧接着的 main。
+先前已有的 active_thread 是“从窗格找对话”。这次补上了相反方向的查找。
+
+1. 直接给了 UUID 参数时以参数为准，否则才记下环境中的 env_thread。普通 =!cm= 相当于 =!codex-markless --split= 。
+   非历史模式会把环境值按 UUID 解析，格式错误就报错。
+2. 需要分屏且已知道窗格时直接用它。只有缺少窗格、对话来自环境并且没有在浏览历史时才走新增的反查。
+   手写 UUID 且完全没有窗格变量，不会因为这个改动自动定位。 =--active-pane= 仍要求快捷键环境。
+3. 用 =tuios list-agents --all-sessions --json= 查可见会话中的代理，先只保留 harness_id 为 codex 的记录，
+   再精确匹配 agent_session_id。能直接找到 B 就优先用 B。
+4. 只有零个直接匹配时才调用 main_thread。读取本地对话记录第一行的元数据，若来源是 tui_side_chat，就取 forked_from_id 指向的 A，
+   用 A 再查一次。普通对话保留自己的 ID。这里不会任意选择最近活跃的窗格。
+5. 结果必须恰好一个。返回 window_id 和 session，作为 =split-window right -w … -s …= 的位置参数。
+   当前 =!cm= 要读的 UUID 仍是 B。普通预览保留原窗格焦点，右边用 markless 持续显示对应记录。
+
+#+begin_example
+已知对话 B，窗格未知
+    代理列表只有 A → 日常会话的窗格 P
+    B 的记录说自己是从 A 开出来的侧聊
+    因此在 P 右侧分屏，交给阅读器的仍是 B
+    如果两个窗格都上报 A → found 2，停止，避免分错地方
+#+end_example
+
+[[file:../home/linux/ai/test_codex_markless.py][新增测试]] 清空环境再只给对话信息，模拟另一个会话中的主对话窗格。
+它分别断言查询覆盖所有会话、分屏位置正确、最后传入的仍是侧聊 UUID。随后再塞入一个重复窗格，断言报 found 2。
+这是一项新增测试，现有整份测试文件共 11 项。
+
+** 这次写进 docs/tuios.org 的快捷键
+
+- 在 Codex 内输入 =/side= ，等侧聊输入框出现，按 Ctrl+X 再按小写 z 可放大或恢复侧聊。Ctrl+X 后接 h 或 l 切换左右焦点，接 s 隐藏或恢复右栏。
+- Alt+F 放大整个 tuios 窗格。Ctrl+B 后接 b 切换 tuios 自己的会话列表。它们和 Codex 内部分栏属于两层界面。
+- Alt+C 往输入框放入阅读命令。无法唯一定位时可用 Ctrl+Alt+M 挑历史。快捷键的定义原本就在 [[file:../home/linux/ai/codex-markless.nix][codex-markless.nix]] 里。
+- 文档还记录了 Codex CLI 0.177.3 的模拟侧聊从 47 列放大到 148 列，以及用独立进程恢复侧聊的结果。
+  这些是使用经验。共享服务下并发写入、恢复后是否实时同步，以及只读恢复时环境 ID 是否始终跟随焦点，都不能由这次单元测试推出。
+
+* 七、Coral 还没登录桌面，谁负责接入校园网
+:PROPERTIES:
+:CUSTOM_ID: service
+:END:
+
+从这里进入第二次提交 =862e209= 。先把三个动作区分开。
+
+| 哪一层 | 它回答的问题 | 代码 |
+|--------+--------------+------|
+| NetworkManager | 网卡有没有激活连接、拿到地址和路由？ | 有线 profile、nmcli、links |
+| 校园网网关 | 当前地址的访问请求是否通过？账号还有席位吗？ | gateway、Portal、recover_slot |
+| 实际外网探测 | 从指定网卡能不能访问指定校外 HTTPS 站点？ | online、request |
+
+你可能已经拿到校园网 IP，能打开校内网页，仍然打不开校外网站。
+也可能网关说成功了，DNS 或外部链路恰好故障。程序把第三层作为能否使用这条线路的最后依据。
+
+Fisher 和 Coral 目前首次加入 Tailscale 时手动授权，将来需要无人值守部署时，可用 =sops-nix= 配合 =services.tailscale.authKeyFile= 完成[[file:coral.org::*Tailscale 首次登录与未来的无人值守部署][自动注册]]。
+
+** Nix 把程序装到哪儿
+
+[[file:../hosts/coral/default.nix][Coral 主机文件]] 的 imports 新增 =./pku.nix= ，所以 [[file:../hosts/coral/pku.nix][这个服务模块]] 随 Coral 构建。
+普通 Fisher 没有导入它。新版 Fisher Live 可携带含该模块的 Coral 系统，Live 会话自身不会因此去登录北大网关。
+
+pku.nix 第 3 至 23 行打包了一个内部命令 coral-pku 和一个用户可见的设置入口。
+依赖包括 NetworkManager 的 nmcli、curl、iproute2 的 ip、systemd 的 systemctl。
+=LC_ALL=C= 让工具输出采用统一语言环境。Python 用 =-I= 隔离用户环境的影响， =-u= 让输出尽快进入日志。
+执行同一个 [[file:../hosts/coral/pku.py][pku.py]] 时，最后传入的参数决定做什么。
+
+#+begin_example
+管理员在终端执行 coral-pku-setup
+    → coral-pku setup → setup() → 写凭据 → 重启服务
+
+系统启动时或服务重启时
+    → coral-pku run → 读 systemd 交付的 account → Manager.run() 循环
+#+end_example
+
+** 有线配置为什么优先级写了负数
+
+pku.nix 第 25 至 36 行预置 =coral-wired= 。它是以太网连接配置，IPv4 和 IPv6 地址自动获取，允许自动激活。
+=autoconnect-retries= 设为 0 在 NetworkManager 中表示持续尝试。 =autoconnect-priority= 设为 -50，
+意味着同一设备有多个候选时，优先级更高的已有配置可以先被选中。参见 [[https://networkmanager.dev/docs/api/latest/settings-connection.html][NetworkManager 的连接设置]]。
+
+这里有三个不同的“优先”。自动激活优先级决定某个设备选哪份配置。路由度量影响多个可用路由里数据往哪走。
+程序在 tick 里先测有线，才是这套方案在应用层偏好有线的原因。即使有线采用别的连接配置，程序也能认出它。
+
+** systemd 的每组选项在解决什么
+
+| 第 38 至 65 行的选项 | 读成白话 |
+|----------------------+----------|
+| =wantedBy = [ "multi-user.target" ]= | 系统进入正常多用户阶段时尝试启动，不必等图形用户登录。 |
+| wants NetworkManager | 希望同时启动网络管理器。 |
+| after NetworkManager 和 ensure-profiles | 同一批启动时排在它们之后。排好了顺序仍可能没拿到 DHCP 地址。 |
+| ConditionPathExists | 本机还没提供账号文件时跳过此服务。有线 profile 仍由 NetworkManager 独立管理。 |
+| ExecStart、LoadCredential | 启动 run 模式，把指定文件以 account 这个名字交付给服务。 |
+| StateDirectory、RuntimeDirectory | 分别准备持久状态目录和运行期目录，权限均为 0700。 |
+| UMask 0077 | 默认去掉组和其他人的文件访问权限。 |
+| Restart on-failure、RestartSec 20s | 进程异常退出后等 20 秒再启动。单轮网络探测失败通常由循环自行处理。 |
+| TimeoutStopSec 30s | 停止时允许程序花一些时间做注销等收尾，超时可能被强制终止。 |
+| LimitCORE 0、NoNewPrivileges | 限制 core dump 和通过执行其他程序获得新权限的可能。服务本身仍以系统管理员权限运行。 |
+| ProtectHome、ProtectSystem strict、PrivateTmp | 限制访问用户家目录和写系统目录，使用隔离的临时目录。 |
+| ReadWritePaths | 为写入 NetworkManager 运行期配置放行指定目录。服务自己的状态和运行目录也可写。 |
+
+同一个 systemctl 命令加不加 =--user= 在这里很重要。第五章的 Git 补齐服务归用户管理器管，
+校园网服务归系统管理器管。即使用户定时器还没启动，校园网服务也能独立工作。
+
+** 凭据怎样从键盘到达程序
+
+=pku.py= 第 19 至 43 行定义目录、两份 Wi-Fi 配置的固定 UUID、停止事件以及 save 和 setup。
+末尾第 348 至 356 行选择 setup 或 run，其他参数会直接退出。
+
+1. 设置命令要求 root 和交互式终端。账号去掉两端空白后必须是 ASCII 数字。密码由 getpass 隐藏输入，不能为空，不能含回车、换行或 NUL。
+   这些是格式检查，密码是否正确还得等网关判断。
+2. 创建状态目录，在目标同一目录先写一个临时文件，关闭后用 =os.replace= 一次换成正式文件。
+   读取方较难看到写了一半的 JSON。其他几个状态文件也复用这个函数。
+3. 用 systemctl restart 让服务重新取得凭据。systemd 从 =/var/lib/coral-pku/credentials.json= 加载，
+   程序从环境变量 CREDENTIALS_DIRECTORY 指向的目录读取名为 account 的文件。参见 [[https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials][systemd 凭据机制]]。
+4. 程序解析 JSON 创建 Manager。此次启动里的计数器和密码错误标记会重置，磁盘上的恢复冷却记录仍在。
+
+| 存放处 | 内容和寿命 |
+|--------+------------|
+| =/var/lib/coral-pku/credentials.json= | 本机持久保存的账号和密码，受权限保护，JSON 中的值可以还原为明文 |
+| 同目录的 last-ip、last-recovery | 最近一次网关返回成功时记下的地址、最近一次尝试释放席位的标记，重启后仍可能有效 |
+| =/run/coral-pku/= | 短期的密码传递文件、网页会话 cookie 等，代码在临时上下文结束时清理 |
+| =/run/NetworkManager/system-connections/= | 两份运行期无线配置的存放位置。安全网络配置里有身份字段，密码单独传递。 |
+
+*LoadCredential 不会把原来的 JSON 文件自动加密。* 勿把它复制到仓库、ISO、聊天或排错日志。
+这里的设计把凭据留在目标机器上。程序还尽量避免把密码放到进程参数里，也不主动打印 HTTP 正文。
+
+* 八、跟着一轮网络检查，看有线和无线怎么交接
+:PROPERTIES:
+:CUSTOM_ID: network
+:END:
+
+** 从 main 往里读，比从 import 一行行往下读容易
+
+#+begin_example
+Manager.run()                等待开机网络，反复调度
+  └─ tick()                  这一轮选有线、无线或暂时没有
+      ├─ links()             当前有哪些候选？
+      ├─ ensure(接口, 允许恢复席位吗)
+      │    ├─ online()       实际能访问外网吗？
+      │    ├─ gateway()      要不要试着登录？
+      │    └─ recover_slot() 特定情况下才走，见下一章
+      └─ connect_wifi()      需要时才激活备用无线
+#+end_example
+
+** 先认识 Manager 保留的六份记忆
+
+| 变量 | 初始值 | 下一轮需要它做什么 |
+|------+--------+--------------------|
+| failed | 0 | 没选中有线时递增，有线成功时归零。网线仍在且无线未启用时，给有线一次缓冲机会。 |
+| last_wifi_attempt | -60 | 限制反复激活 Wi-Fi。负初值让第一次可以马上试，识别到激活后也重置成 -60。 |
+| retry_at | 空字典 | 每块网卡分别记下次允许请求网关的时间，有线失败不必让无线一起等。 |
+| blocked | False | 识别出凭据错误后，暂停新的登录和新无线激活，避免反复提交错误密码。 |
+| active | None | 和本轮结果比较，仅在状态变化时打印当前线路。 |
+| last_good | None | 记住最近确认可用的接口。中间几轮全断时也不抹掉，切换或停止时可尝试注销。 |
+
+第 328 至 345 行的 run 开机先最多做八次两秒等待，只要发现激活的有线就提前结束等待。
+正常循环每轮工作完再等十秒，网关、探测和切换本身都花时间。因此启动等待约 16 秒，检查周期也不能按精确十秒算。
+短期等待用 =time.monotonic()= ，适合算时间间隔。跨进程的上次 IP 和恢复标记则用文件修改时间和系统时间比较。
+
+** 第 46 至 119 行，连接怎么找，无线怎么开
+
+=nm()= 统一调用 nmcli，默认十秒超时，非零返回转成异常。 =links()= 让它只列激活的连接，取 TYPE、DEVICE、UUID 三列。
+逐行拆开后先过滤设备名字符。以太网取遇到的第一个，Wi-Fi 只认代码中 SECURE、OPEN 两个固定配置 UUID。
+因此名字相同、自己手工建的无线一般不会被当成备用无线。多块有线、VPN 或其他 Wi-Fi 也不会都被这段逻辑纳入判断。
+
+=profile()= 生成 NetworkManager 能读的文本。两份配置各有固定 UUID，方便之后认出“自己开的无线”。
+
+| 配置 | 两份相同的内容 | 多出来的部分 |
+|------+----------------+--------------|
+| PKU Secure | 基础设施模式、禁止自动连接、IPv4/IPv6 自动配置、路由度量 50、DNS 优先级 40 | WPA-EAP，PEAP 外层、MSCHAPv2 内层，系统 CA 和 secure.pku.edu.cn 域名校验，身份为学工号 |
+| PKU | 同上 | 开放式无线，不使用上面的企业 Wi-Fi 身份验证段 |
+
+禁用自动连接是让程序决定什么时候需要备份。通常较小的路由度量有利于备用网接管流量，避免系统仍把普通流量送到有地址却没外网的有线。
+实际选择仍受其他路由、规则和 DNS 配置影响。开放式 PKU 的无线链路缺少 Secure 的保护，网关请求仍走 HTTPS。
+
+=connect_wifi()= 先试 Secure，再试开放网络。每个候选先检查停止信号，然后写配置并用 nmcli 加载。
+Secure 指定 =password-flags=2= ，要求不保存该秘密。程序把密码写到运行目录的临时文件，flush 后用 passwd-file 传入路径。
+nmcli 最多等 16 秒，Python 给这个激活命令 20 秒。激活失败或超时才试下一份。
+*Secure 激活成功但随后外网探测失败，不会在这次 connect_wifi 里继续切到开放网络。* 这两个判断发生在不同函数里。
+
+** 第 126 至 176 行，怎样防止测错网卡
+
+假设 Wi-Fi 还能上网，有线已经断了外网。如果直接访问一个网页，系统可能从 Wi-Fi 出去，
+程序就会误以为有线好了，接着关掉唯一能用的 Wi-Fi。 =request()= 为此给 curl 明确指定接口。
+
+| 参数或处理 | 对程序的意义 |
+|------------+--------------|
+| =-q= 、 =-4= 、 =--noproxy "*"= | 忽略默认 curl 配置，限定 IPv4，绕过 curl 的代理选择。IPv6 可用不代表 IPv4 网关已经登录。 |
+| =--interface if!设备名= | 将连接绑定到指定接口，分别检验两条线路。DNS 解析等系统因素仍会影响结果。 |
+| =--silent --fail= | 不输出进度，对 HTTP 错误让 curl 返回失败。 |
+| =--max-time 5= 、 =--max-filesize 262144= | 限制请求耗时和响应规模，Python 外层另设 7 秒超时。 |
+| 有 data 时 | 用 urlencode 编码表单，经标准输入交给 =--data-binary @-= 。例如密码里的 & 和 + 会编码成 %26 和 %2B，不会被误拆成字段。 |
+| 有 jar 时 | 读写同一份 cookie，加上来源页和网页异步请求标记，给下一章的网页会话用。 |
+| probe 模式 | 发 HEAD 请求，丢弃输出内容，只取 HTTP 状态码。 |
+
+参见 [[https://curl.se/docs/manpage.html#--interface][curl 的接口选择]]。curl 非零退出时函数返回 Python 的 None，成功时返回去掉首尾空白的字符串。空字符串和 None 在网页流程里有不同意义。
+
+=online()= 依次探测百度、腾讯首页，任一个返回 200 或 204 就算成功，第一个成功就不再请求第二个。
+重定向到登录页的 302 不算。两个探测站点或 DNS 同时有问题时也会误判，所以“没通过检测”只说明这些检查没过。
+=local_ip()= 用 ip 的 JSON 输出找指定接口第一个 scope 为 global 的 IPv4。这里的 global 也可能是校园网内部地址。
+
+** 第 149 至 167 行，网关结果只分四类
+
+=gateway()= 调用 its4.pku.edu.cn 的 ITSClient，带上账号、命令和 =iprange=free= 。
+默认命令 open 尝试登录，切换或停止时还会用 disconnect。它把复杂的响应压缩为四个结果供上层决策。
+
+| 返回值 | 判断依据 | 后续 |
+|--------+----------+------|
+| ok | JSON 对象没有非空 error，且存在 succ 键，即使其值为空字符串 | 记下可取得的 IP，再实测外网 |
+| credentials | error 命中代码里关于密码、用户名等的中英文模式 | 置 blocked，提示重新设置 |
+| full | error 命中连接数达到上限等指定中英文模式 | 还得看是否允许进入席位恢复 |
+| failed | 请求失败、HTML、非对象 JSON、参数错误或其他未识别回复 | 不因猜测就清理会话 |
+
+判断看字段和文字模式。例如成功响应中即使带有连接数 4，也不会仅凭这个数字认定满额。
+反过来，服务端改了报错用语可能无法命中，匹配到“密码”也只是程序的分类依据。
+
+** 第 281 至 326 行，一次登录和一轮切换
+
+=ensure()= 先探测已有连接，成功就直接返回真。即使处于登录冷却或 blocked，已有线路仍能通过这个检查。
+接着才看是否暂缓登录。允许登录时调用 gateway；仅 full 且 allow_recovery 为真才进入下一章。
+若得到 ok，先写 last-ip，再探测外网。只有复测通过才算可用。其余未确认成功的情况设该接口约 60 秒后再尝试登录。
+
+=tick()= 先拿 wired 和 wifi，再依次决策。下面是一组假设的结果，按轮次看，不需要在真机器上拔线。
+
+| 轮次 | 看到什么 | 程序如何处理 |
+|------+----------+--------------|
+| 1 | 只有有线，探测通过 | failed 归零，返回有线，不发登录请求 |
+| 2 | 有线仍激活，外网失败，登录也失败 | 为有线设 60 秒冷却，failed 变 1，暂时返回 None |
+| 3 | 有线探测仍失败，登录还在冷却 | failed 变 2，开始激活备用 Wi-Fi。重新读取连接，若无线通过就返回无线。 |
+| 4 | 两者都在，无线可用 | 仍先测有线。有备用连接时有线不会触发清席位。无线可用就继续用。 |
+| 5 | 有线外网恢复，即使还在登录冷却 | 首次探测已成功，归零计数。尝试注销无线网关，再用 nmcli 断开备用设备，返回有线。 |
+
+连续两轮失败指两轮没有选中有线，可能只发过一次登录请求。若直接拔线，links 返回没有有线，
+就跳过“还差一轮”的等待，仍受 blocked 和无线重试间隔约束。无线已经激活时也无需重新等两轮。
+
+从有线切到无线时，如果有线还在且上一次可用的是它，会尝试注销有线网关，保留有线连接供以后探测。
+突然拔线时已经无法从原接口注销，旧会话可能暂留。因此两个接口短暂占用两个席位是可能的。
+正常收到 SIGTERM 时，STOP 事件会让等待提前结束，最后一个可用接口仍在列表时尝试注销。
+检查过程中若发生常见的命令错误、超时或解析异常，循环记录异常类型并稍后再试。停止或断电都不能保证服务器端已清掉旧会话。
+
+* 九、四个席位是怎么判断的，哪些情况会影响其他设备
+:PROPERTIES:
+:CUSTOM_ID: quota
+:END:
+
+*最重要的结论是，这份配置在特定情况下允许 Coral 断开同一账号的全部网关会话。*
+代码没有在清理前再弹窗询问。程序优先恢复 Coral 的连接，代价可能是手机、笔记本或远程会话掉线。
+以下是对仓库客户端的阅读，四个地址是代码写死的判断条件，不能据此推断所有账号当前的实际政策。
+
+** 为什么已经有 gateway，还要再写一个 Portal
+
+前一个接口用来尝试登录和注销。决定是否影响其他设备时，还需要看在线列表。
+[[file:coral.org::*验证记录（2026-12-23）][当天的校园网验证记录]] 提到，旧资料中的 getconnections 调用返回参数错误，网页端则使用另一套会话流程。
+因此 =pku.py= 第 179 至 216 行专门处理网页登录上下文。下面按代码执行顺序理解。
+
+1. Portal 记住本次使用的网卡和 cookie 文件。用毫秒时间拼上 60 个随机字母或数字得到 rid，用来关联这一批网页请求。
+2. select 先访问主页，再访问设置 rid 的页面。所有请求共用 cookie 文件，保证前一步获得的会话信息能传下去。
+3. 用 ITSweb 发送 select，附上对应的 rid 和账号。代码要求其返回去空白后的空字符串。
+   如果请求失败得到 None，也不满足这个条件。然后才取同一会话的 myConn.jsp。
+4. connection_rows 只查看标识为 ipTable 的表格，按行查找 disconnectIP 控件里的地址。
+   先还原 HTML 转义，再用 IPv4Address 检查地址格式，用集合去重。找不到表格就返回空集合，匹配后发现非法地址也会放弃整组结果。
+5. 没有匹配控件的行会被跳过。正好解析出四个不同地址，只能说明识别到了这些地址，无法保证网页上没有被漏掉的行。
+   网页结构变化时应重新核对。临时目录退出时清理 cookie。
+
+** 第 219 至 268 行，按真实顺序读 recover_slot
+
+#+begin_example
+ensure 的第一次登录返回 full，而且这条线路允许恢复
+    ↓
+近 30 分钟没有恢复尝试？能取得当前接口 IPv4？
+    ↓
+网页能识别恰好 4 个不同 IPv4，且本接口 IP 不在里面？
+    ↓
+没有停止请求，接口还在，IP 没变，所检查的线路都未通过外网探测？
+    ↓
+再次尝试登录，仍是 full？
+    ↓
+有 24 小时内记下的旧 IP 且在那 4 个 IP 里？
+    ├─ 有 → 先写冷却标记 → 只尝试断开旧 IP → 再登录
+    │         ├─ 结果不再是 full → 返回这个结果
+    │         └─ 仍是 full → 重取列表，仍须恰好 4 个并排除本接口 IP
+    └─ 无 → 直接进入下方复查
+    ↓
+再次检查停止信号、接口、IP 和外网
+    ↓
+写冷却标记 → 尝试 disconnectall → 再次登录 → 交回 ensure 处理
+#+end_example
+
+任何一处前置条件不成立，都不会沿该路径继续到全断。第二次登录如果恢复正常，就可以在未断开其他设备的情况下结束。
+若两次之间从 full 变为一般错误，也不能把第一次的判断继续当成有效证据。
+
+几个容易读错的细节如下。
+
+- 有线调用 =ensure(wired, not wifi)= 。只要已经识别到受管的备用无线，有线就不负责清理。
+  无线调用 =ensure(wifi, True)= ，仍需走完整检查。safe_to_release 只看 links 返回的候选，手工 Wi-Fi、其他有线和 VPN 未必在内。
+- last-ip 在网关报 ok 并取得 IP 时写入，早于最终的校外复测。它是一条历史线索，既不能证明那时外网一定可用，也不能证明现在地址仍属于 Coral。
+  DHCP 可能已经把这个地址分给其他设备。
+- 30 分钟按 last-recovery 的修改时间算，记录的是 *尝试* 。单独断旧地址前就写一次。
+  同一次函数调用仍可继续全断，冷却主要挡住下一次进入恢复流程。24 小时则是判断旧 IP 新鲜程度的另一个期限。
+- 列表查询、第二次登录和断开请求并非原子操作。中途可能又有其他设备上下线。
+  全断回复中找不到 succ 会记一条未确认日志，代码随后仍重试登录。看到那条日志不能断言清理成功或失败。
+
+** 用两个例子把分支走到底
+
+假设当前有线是 192.0.2.5，网页识别到末尾为 1、2、3、4 的四个地址，所有相关探测都失败，且无冷却。以下地址只用于举例。
+
+- *例一，上次地址是 .1。* 第一次和第二次登录都返回 full。上次地址是几小时前记下的，仍在列表里。
+  程序先尝试只断 .1。第三次登录返回 ok，即结束恢复。ensure 复测外网，成功才选中这条线路。这里不会再调用 disconnectall。
+- *例二，没有可信旧地址。* 前两次同样返回 full。没有可单独处理的候选，程序又检查接口、IP 和外网。
+  条件仍成立就尝试全断，然后第三次登录。即便这次全断没得到确认，近期再进恢复函数也会被冷却挡住。
+
+把例二中的列表改成只有三个地址，或把 .4 换成当前的 .5，就会在读完列表时放弃。把第二次登录改成 failed 也不会全断。
+这些分支在 [[file:../hosts/coral/test_pku.py][模拟测试]] 中有对应例子，真实网页和办公室环境仍有待现场验证。
+
+* 十、Fisher 开了 zstd，为什么还需要看旧文件
+:PROPERTIES:
+:CUSTOM_ID: compression
+:END:
+
+** 压缩选项和压缩结果是两个时间点
+
+假设你昨天往磁盘里写了 10 GiB 文本，今天才启用 =compress=zstd:3= 。
+今天挂载时不会顺便把昨天的所有文件读一遍、压一遍、写回去。这个选项影响后续符合条件的写入，
+所以旧数据、新的压缩块、压不动的图片视频都可能同时存在。参见 [[https://btrfs.readthedocs.io/en/latest/Compression.html][Btrfs 压缩说明]]。
+
+第二次提交增加了手动统计和重写旧数据的工具。没有新建定时任务。即使你重启或切换系统，代码也不会自动把整卷重压缩。
+虽然命令放在仓库公共 justfile 里，整卷脚本的目标清单按 Fisher 的布局写。脚本没有检查 hostname 是否等于 Fisher。
+
+** 先学会读 compsize
+
+文件在磁盘上可能分成多段。Btrfs 把一段连续存放的数据称为 extent。一个文件能引用许多段，
+多个文件也可以引用同一段。compsize 观察这些数据段的压缩和共享情况。以下数字是为了心算而简化的虚构例子，脚本实际用字节输出。
+
+#+begin_example
+Type     Perc    Disk Usage    Uncompressed    Referenced
+TOTAL     60%       6 GiB         10 GiB         10 GiB
+none     100%       2 GiB          2 GiB          2 GiB
+zstd      50%       4 GiB          8 GiB          8 GiB
+#+end_example
+
+- Type 区分算法。none 是未压缩，zstd 是用该算法的部分，TOTAL 汇总各类。zstd 行不告诉你每块当初用了几级。
+- Disk Usage 表示所引用数据段实际占用的磁盘空间。在一次统计里，同一共享段只计一次。它不等于删掉这组文件就能全部释放的空间。
+- Uncompressed 表示这些段压缩前的大小。Referenced 是文件实际引用的逻辑大小，扣除空洞。
+  一个段只用了一部分，或被重复引用时，后两列可能不同。参见 [[https://github.com/kilobyte/compsize#readme][compsize 项目说明]]。
+- Perc 是 Disk Usage 除以 Uncompressed。上例 zstd 部分是 4 ÷ 8 = 50%，全部是 (2 + 4) ÷ (2 + 8) = 60%。
+  *60% 表示还占原大小的六成，即约省四成。* 不能把两行的百分数简单平均，也不能读成省了六成。
+- =df -B1= 的 Available 关注整卷还可用多少字节。元数据、其他程序的读写和共享情况都会影响它。
+  用它配合 before.txt、after.txt，分别回答“目标变化如何”和“整个卷还剩多少空间”。
+
+** 反直觉例子，为什么压完反而少了 4 GiB 可用空间
+
+假设一个文件和它的快照原来共同引用一份 10 GiB 的数据。快照依靠写时复制（CoW）保留旧内容。
+通过 reflink 快速复制出来的文件也可能共享底层数据。现在对当前文件做整理重写，新块压到 4 GiB。
+
+#+begin_example
+之前   当前文件 ─┐
+                ├─ 旧数据 10 GiB              合计 10 GiB
+       快照 ─────┘
+
+之后   当前文件 ─── 新数据  4 GiB
+       快照 ─────── 旧数据 10 GiB              合计 14 GiB
+#+end_example
+
+只看当前文件，报告从 10 GiB 变为 4 GiB。看整卷，却从 10 GiB 增加到 14 GiB。
+实际数值还受元数据等影响。写入新块时也需要可用空间。即使跳过快照目录，快照保留旧块的效果依然存在。
+这就是为什么临近满盘时不宜盲目跑整卷重压缩，也不能把各目标的单独报告直接相加当成整卷占用。
+
+* 十一、五条 just 命令最终会执行什么
+:PROPERTIES:
+:CUSTOM_ID: scripts
+:END:
+
+** 先看入口和写入范围
+
+[[file:../justfile][justfile]] 第 162 行附近新增五个 Linux 配方，归入 common 分组。末尾另一个 diff 只是给原来最后一行补上换行符，
+不会改变 gh workflow 命令。下面是用途对照表， *除第一项统计外，其余操作都可能重写数据，没有安装器那样的二次确认* 。
+
+| 入口 | 最终范围 | 特别注意 |
+|------+----------+----------|
+| =just btrfs-compression-stats= | 从 /nix 所在 Btrfs 卷的顶层统计 | 临时只读挂载，需要 sudo，会扫描快照和交换文件等数据 |
+| =just btrfs-recompress '实际路径'= | 一个文件或目录 | 需要真实存在、位于 Btrfs。自己避开交换文件和特殊挂载。 |
+| =just btrfs-recompress-tmp= | 当前 /tmp | 报告移到 XDG_RUNTIME_DIR |
+| =just btrfs-recompress-store= | 临时可写视图中的 @nix/store | 避开构建、升级和垃圾回收时段 |
+| =just btrfs-recompress-all= | 按预先列出的目标依次处理 | 默认 skip-tmp，可在命令后加 include-tmp。不会自动处理所有子卷。 |
+
+just 负责按名字找配方。这个仓库的配方通过 Nushell 执行。 =^= 显式调用外部程序。
+带美元符号的配方参数通过环境变量传递，例如 target 由 Nushell 作为一个路径参数传下去，
+有空格或中文的路径在调用 just 时也要作为一个参数。 =nix shell nixpkgs#compsize -c …= 临时提供统计程序，
+不需要安装到个人 profile。第一次取得依赖仍可能需要网络。store 和 all 最终也会调用单目标配方。
+
+** 单个目标，顺着 Nushell 脚本走一遍
+
+打开 [[file:../shell/btrfs-recompress.nu][shell/btrfs-recompress.nu]] 。开头的 measure 是被复用的函数，入口是第 14 行的 main。
+
+1. =path expand --strict= 把存在的目标解析为完整路径。findmnt 用 =--target= 找包含它的文件系统，
+   文件系统类型必须正好是 btrfs。这里只检查类型，没有核实是否为 Fisher 的系统盘，也没有自动排除你手工指定的 @swap。
+2. 用 which 找外部 compsize 的真实可执行路径。这样通过 sudo 执行时能明确指向临时 Nix 环境里的程序。
+   找不到就说明如何从 just 进入。用 mktemp 创建报告目录，输出 Target 和 Reports，记下后者的位置。
+3. 先做 =btrfs filesystem sync= ，让目标所在文件系统同步挂起的写入，再用 =compsize -bx= 取基线。
+   b 以字节为单位，x 限制跨文件系统遍历。它不能代替对同设备绑定挂载的检查。
+4. measure 用 complete 收集标准输出、错误输出和退出码。成功就返回报告，并把警告送到错误输出。
+   退出码为 1 且错误文字恰好为 =No files.= 或 =All empty or still-delalloced files.= 时视为没有可统计的已分配数据段。
+   前测遇到这种结果就提前结束，其他错误会上报，避免把读取失败误读成“数据为零”。
+5. 正常时保存 before.txt，打印这份报告和 =df -B1= 。接着才执行真正重写的命令，再同步、测量、保存 after.txt 并打印第二次 df。
+   两个文件只保存 compsize 输出。想回看整卷可用空间，还要看终端里的两次 df。
+6. =diff -u= 对比两个文本文件。退出码 0 代表相同，1 代表找到差异，超过 1 才当成比较失败。
+   报告没变化也可能已经发生大量写入。脚本会留下临时报告供检查，系统清理临时目录或会话结束后它们可能消失。
+
+实际重写操作在脚本中是 =btrfs filesystem defragment -r -czstd -L 3 -f= 加目标路径。
+这里借用文件系统的碎片整理功能重新写入可处理的数据段。
+
+| 选项 | 含义 |
+|------+------|
+| =-r= | 递归处理目录里的文件。嵌套子卷要单独看，不能假定会展开所有快照。 |
+| =-czstd= | 整理时请求 Zstd 压缩，算法名紧跟在 c 后 |
+| =-L 3= | 指定压缩级别 3，与长期挂载策略一致 |
+| =-f= | 每个文件处理后刷新数据，限制待写数据的积累 |
+
+参见 [[https://btrfs.readthedocs.io/en/latest/btrfs-filesystem.html][btrfs filesystem 手册中的 defragment]]。它有数据段选择和文件系统自身的限制，
+不能从命令成功就推断所有字节都已经变成三级 Zstd。通常文件路径和逻辑内容不变，底层块布局和共享关系却可能变化。
+如果输出只有 before.txt 没有 after.txt，先查看错误，不能推断“还没开始写”。
+
+** 为什么需要另一个 Bash 脚本
+
+平时看到的 =/= 对应 @root，和 @home、@nix 是同级。Fisher 的 =/nix/store= 在平常的目录树里还有只读绑定挂载。
+递归对 =/nix= 动手有遇到只读 store 的风险。只想处理其余 Nix 状态，仓库说明建议把目标收窄到 =/nix/var= 。
+
+[[file:../shell/btrfs-volume.sh][shell/btrfs-volume.sh]] 第 1 至 46 行先解决“用哪个入口看这块盘”。
+用 findmnt 的 =--mountpoint /nix= 按准确挂载点找 Btrfs UUID，并要求结果非空。
+再把同一个卷的顶层 =subvolid=5= 挂到新建临时目录。这里的 5 是 Btrfs 顶层子卷 ID，和磁盘 p5 或第五个业务子卷无关。
+
+#+begin_example
+通常从 / 看                          临时从顶层看
+/home/Topaz        ───────────────→  临时目录/@home/Topaz
+/nix/var           ───────────────→  临时目录/@nix/var
+/nix/store         ───────────────→  临时目录/@nix/store
+/swap              ───────────────→  临时目录/@swap
+#+end_example
+
+它们是同一批数据的不同访问路径。临时可写挂载没有复制出一份可以随意破坏的副本。
+从这里改写 store 数据块，会作用于正在使用的那个卷。脚本没有先把日常系统上的只读绑定改成可写。
+
+** 三种模式如何分工
+
+- stats 先定位 compsize，以 =ro,subvolid=5= 挂载，打印 /nix 的来源和文件系统选项，再对整个临时挂载运行一次 =compsize -b= 。
+  这里没有单目标模式的 x，意图是跨子卷统一统计共享数据。统计范围包含 @swap 和快照，没有调用 defragment。
+  只读指这个新挂载，系统中其他进程仍可能写盘。
+- store 以 =rw,subvolid=5= 挂载，只把 =@nix/store= 交给前述单目标配方。
+- all 也临时可写挂载。第一个循环先确认目标目录全部存在，第二个循环才逐项调用单目标配方。
+  默认依次为 =@home → @persistent → @root → @nix/var → @snapshots → @nix/store= 。
+  include-tmp 将 @tmp 插在 @nix/var 之后。@nix/var 和 @nix/store 是 @nix 下的路径，并未多建两个业务子卷。
+
+这里的 all 是脚本列出来的常用目标。它跳过 @swap、默认跳过 @tmp、也不会把 @snapshots 中的嵌套快照逐个单独重写。
+@snapshots 下的普通文件仍在范围内。额外自建的其他顶层子卷也没有被枚举。
+处理 @tmp 时设置 =TMPDIR= 为会话运行目录，避免这轮自己生成的报告也落在被扫描的目标中。
+整卷 include-tmp 明确检查 XDG_RUNTIME_DIR，单独 tmp 配方则用 Nushell 的 with-env 临时设置变量。
+
+** 出错时有什么保证
+
+脚本用 =set -eu= ，未设置的必要变量或未处理的失败会让脚本退出。
+不支持的模式或 tmp 参数返回 2。注册 EXIT 清理，收到 INT 或 TERM 分别尝试以 130 或 143 退出并走清理。
+清理先记住原退出码，再看临时目录是否已挂载。若已挂载先卸载，成功后才 rmdir 删除空目录，并尽量保留原来的退出状态。
+
+- 假如预检发现缺少 @persistent，第二个循环根本不会开始。
+- 假如处理第三个目标失败，前两个目标的改变仍在。后续目标停止，不会自动回滚。
+- 假如卸载失败，脚本报错并留下目录。先用 findmnt 核对挂载信息，避免递归删除仍然连着真实数据的目录。
+- 进程遭强制终止、机器断电等情况可能来不及执行清理。临时挂载消失也不会撤销已经发生的重写。
+
+* 十二、怎样验证自己的理解
+:PROPERTIES:
+:CUSTOM_ID: verify
+:END:
+
+** 练习一，先读测试，再读业务代码
+
+下面的测试用临时目录和模拟对象代替真实对话、网关和网络切换。无线配置的格式测试会调用本机 nmcli 的离线解析功能。
+从仓库根目录执行。已有相应工具时可以从 python3 开始运行，nix shell 首次准备工具可能联网。
+
+#+begin_src sh
+nix shell nixpkgs#python3 nixpkgs#networkmanager -c python3 -B -m unittest discover -s hosts/coral -v
+nix shell nixpkgs#python3 -c python3 -B -m unittest discover -s home/linux/ai -p test_codex_markless.py -v
+#+end_src
+
+读 [[file:../hosts/coral/test_pku.py][test_pku.py]] 时先找每个测试最后的 assert，也就是作者希望一直成立的结果。
+setUp 为每项测试准备临时 STATE 和 RUNTIME，把 links、online、gateway、Portal 等替换成可控制的对象。
+return_value 是每次调用固定返回什么，side_effect 可以按调用顺序安排一串结果，或用一个函数根据网卡名决定结果。
+例如下面这个测试安排了三次网关回复。
+
+#+begin_src python
+self.gateway.side_effect = ["full", "full", "ok"]
+self.online.side_effect = [False, False, False, True]
+#+end_src
+
+为什么有四次探测？第一次是 ensure 入口，第二次是初查列表后判断能否释放，第三次是全断前再次核对，
+第四次是网关报 ok 后确认真的能上网。最后的断言还会立即再调恢复函数，确认冷却阻止第二次清理。
+跑测试时看到模拟的“清理连接”日志是正常的。这组测试替换了网关调用，没有使用你的校园网账号。
+
+| 测试方法，省略 test_ 前缀 | 它要防止哪种错误 |
+|----------------------------+------------------|
+| wired_only | 有线已通还重复登录或开无线 |
+| unplug | 拔线后仍无条件等满两轮 |
+| bad_wired_then_recover | 一次抖动就切网，或者恢复后忘记注销并断开无线 |
+| quota_with_working_wifi | 无线仍可用时，有线触发清理 |
+| invalid_credentials_stop | 已知口令错误仍反复登录和开启无线 |
+| confirmed_quota_retry_and_cooldown | 满额复核、全断后重试或冷却失效 |
+| only_old_session_when_sufficient | 已经单独断开旧 IP 并能登录，却又执行全断。此项检查调用范围。 |
+| uncertain_or_online_never_clears | 列表不完整、含本机、已有外网或第二次不再满额还去清理 |
+| quota_verdict | 把成功报文里的数字、普通错误、HTML 等误读成满额 |
+| portal_session | 网页请求丢失 cookie 文件或 rid，或把请求失败当作空响应成功 |
+| ignore_unmanaged_devices | 把其他 Wi-Fi、隧道当作自己的备用线路，或漏掉使用其他配置的有线 |
+| table | 空表也被当作真实连接，或无法读出演示控件里的 IP |
+| bind_and_secrets | 请求没有绑设备、明文密码进入命令参数，或特殊字符编码出错 |
+| wifi_profile | 无线配置格式不被 nmcli 接受，自动连接或安全网络关键选项写错 |
+
+这些测试没有构造完整的真实校园网。比如最后一项能证明本机 nmcli 读得懂配置，无法证明办公室无线信号、证书和账号都有效。
+
+** 练习二，在不操作磁盘的情况下看脚本调用关系
+
+#+begin_src sh
+just --list
+just --dry-run btrfs-recompress '中文 目录'
+just --dry-run btrfs-recompress-all include-tmp
+bash -n hosts/fisher/install-coral.sh
+bash -n shell/btrfs-volume.sh
+nu --no-config-file -c 'nu-check shell/btrfs-recompress.nu'
+#+end_src
+
+dry-run 只让 just 展示配方，看到环境变量名是正常的。它没有真的检查目标、请求 sudo 或估算可节省空间。
+Bash 的 -n 做语法检查，正常时往往没有输出。nu-check 预期输出 true。这些都不能代替在测试盘上的实测。
+
+** 练习三，遇到现象先查哪一层
+
+以下命令用于观察，按机器和部署阶段选用。不同主机上缺少某些服务本来就是预期结果。
+
+| 现象 | 先看什么 | 如何读结果 |
+|------+----------+------------|
+| 不确定目前运行的是哪代系统 | =readlink -f /run/current-system= | 这里是当前系统的 store 路径，和刚构建出的结果可能不同。 |
+| 不知道机器上实际挂了哪些子卷 | =findmnt -t btrfs,vfat -o TARGET,SOURCE,OPTIONS= | 对照第二章的目录、设备和压缩参数。 |
+| 看到 /swap 就以为已经在用 | =swapon --show= | 这里列的是已启用的交换设备或文件。 |
+| Coral 已开机却没有自动联网 | =systemctl status coral-pku.service= | 检查单元是否存在、是否因条件被跳过、是否正在运行。旧 ISO 可能不含该单元。 |
+| 系统服务在跑，外网仍不通 | =nmcli connection show --active= 、 =ip -4 route= | 对照激活的网卡、连接名称和 IPv4 路由。 |
+| 不清楚哪一步失败 | =journalctl -b -u coral-pku.service -n 50= | 看最近的线路变化、登录返回分类和异常类型。权限不足时需管理员查看。 |
+| 家目录有源码但没有版本历史 | =systemctl --user status bootstrap-nixos-config.timer= | Live 没有此计时器。已安装系统看是否在等待重试。 |
+| 定时器在，克隆没完成 | =journalctl --user -u bootstrap-nixos-config.service -n 50= | 检查网络、认证或超时。无需显示密钥和凭据内容。 |
+| 担心硬件扫描被覆盖 | =git -C ~/nixos-config diff -- hosts/coral/hardware-configuration.nix= | 有 .git 后，检查和克隆版本相比保留了哪些本地差异。 |
+| 分屏提示 found 2 | 回看第六章 | 有两个候选，程序拒绝猜。可用 Ctrl+Alt+M 选择历史。 |
+| 压缩报告没变化 | 对比两份报告及终端的 df | 先确认比较的是同一目标，再考虑原本已压缩、数据难压缩、共享块等原因。 |
+
+日志里的 =No verified Internet access on … ok= 看起来矛盾，其实 ok 只描述网关响应，外网复测没有通过。
+=Internet access via neither link= 表示这轮没有候选通过。看到 =Credentials rejected= 时才按 [[file:coral.org::*北大校园网][部署说明]] 核对并重新设置凭据。
+如需暂停自动登录，系统管理员可用 =sudo systemctl stop coral-pku.service= 。正常停止会尝试注销，远程操作可能切断自己的连接。
+
+** 哪些有实验依据，哪些仍需现场看
+
+以下先列两次提交原有的 2026-12-23 记录。各阶段验证的镜像版本不同，不能把结果拼成一次最新版实体机验收。
+
+| 当时验证的范围 | 已经观察到的结果 | 未能证明的部分 |
+|----------------+------------------+----------------|
+| [[file:coral.org::*Fisher Live 离线安装验证（2026-12-23）][早期静态入口]] | Nix 2.35.6、disko 2e99380b326b、QEMU 11.1.2、OVMF 202611，禁网，52 GiB 虚拟盘。安装后目标闭包有 2582 条路径，移除 ISO 后成功独立启动。 | 实体 U 盘、真实存储控制器和图形登录 |
+| [[file:coral.org::*双入口和首次部署验证（2026-12-23）][双入口版]] | 已有缓存下替换模拟硬件后 initrd 改变、fstab 相同。替身验证先构建后格式化，取消或构建失败不格式化。本地 Git 验证保留编辑。核对了双入口 ISO 中的脚本与系统文件。 | 没有对双入口新版再跑一轮完整引导，未证明任意机器可离线动态构建、GitHub 认证可用 |
+| [[file:coral.org::*北大校园网][校园网]] | Coral 求值与构建通过，单元依赖和配置格式已检查。只读网页查询拿到了页面。 | 未识别到可核实的真实连接行，未实测满额报文、全断、办公室拔插切换 |
+| [[file:fisher-disko.org::*重压缩已有文件][Btrfs 命令]] | Nushell 0.117.0、just 1.59.0，模拟磁盘命令覆盖含空格和中文的路径、空目标、失败退出与卸载等分支。 | 未实际做整卷重压缩，无法据此预测节省多少 |
+| [[file:tuios.org::*小屏使用 Codex 侧聊][侧聊和分屏]] | Codex CLI 0.177.3、tuios 0.13.3，模拟终端观察到放大效果，独立共享服务复现了缺少窗格变量。 | 共享服务下的并发同步和所有客户端焦点组合 |
+
+*本文编写时复核（2026-12-23，源码 862e209）*  使用本机 Nix store 中的 Python 3.14.10 和 NetworkManager 1.58.1，
+按本章两条 unittest 命令的 Python 部分复跑，校园网 14 项、分屏相关测试文件 11 项全部通过。
+Bash 两个脚本的语法检查通过，Nushell 0.117.0 的 nu-check 返回 true。just 1.59.0 能列出五个入口，抽查了上面的 dry-run。
+本机 btrfs-progs 7.3 的帮助列有 -L 级别参数。对照本机已有、其中 lib/default.nix、justfile 和 pku.py 与当前文件相同的筛选源码副本，
+确认有 shells 目录但缺少 shell 目录。第五章的 ls 命令可用于检查另一台机器上是否已补齐。
+这次只新增阅读文档，没有重新构建、激活、安装系统、登录校园网或执行重压缩。
+
+** 最后试着自己回答
+
+1. 如果有人改了 Live 用户家目录里的硬件文件，自动安装是否采用它？ → 不采用。脚本从镜像快照另复制一份，再用这次扫描覆盖副本。
+2. 自动构建失败时，脚本已经格式化了吗？ → 该分支还没有走到第 63 行。若故障发生在原版安装器中，情况就不同了。
+3. 看到有线和 Wi-Fi 都激活，是否说明两条都能访问外网？ → 不能。程序还要在指定接口上分别探测。
+4. 账号已满一次，会不会立即断开手机？ → 单凭一次回复不会。但如果后续条件都成立，程序可以在同一轮内再次登录、复查并尝试全断。
+5. 刚装好只能看到 just 命令却找不到脚本，该查磁盘压缩设置吗？ → 先查 shell 目录和 Git 补齐状态。还没进入文件系统操作。
+6. 看见 TOTAL 为 70%，是否意味着可以再释放整卷的 30%？ → 不能。它只说明已统计数据段当前占未压缩大小的约七成。
+
+* 附录、24 个文件逐一回查
+:PROPERTIES:
+:CUSTOM_ID: files
+:END:
+
+A 表示 =724f26c= ，B 表示 =862e209= 。链接打开当前工作区的文件。以后源码改变时，用本节末尾命令看当时的版本。
+
+| 提交 | 文件 | 本次改动与对应章节 |
+|------+-------+--------------------|
+| A | [[file:../.gitignore][.gitignore]] | 忽略双入口 ISO 输出链接，第三章 |
+| A | [[file:../outputs/x86_64-linux/src/fisher.nix][outputs/x86_64-linux/src/fisher.nix]] | 替换旧的少量家目录文件选择，打包 Coral 安装器、输入及命令分派，第三、五章 |
+| A | [[file:../modules/nixos/partlabel-btrfs.nix][modules/nixos/partlabel-btrfs.nix]] | 新增共用布局和显式 FAT32 格式化参数，第二章 |
+| A | [[file:../hosts/fisher/default.nix][hosts/fisher/default.nix]] | 改从共用模块导入 disko，保留 Fisher 专属模块，第二章 |
+| A | [[file:../hosts/fisher/disko.nix][hosts/fisher/disko.nix]] | 移走磁盘布局，留下 /tmp 切换前检查，第二章 |
+| A | [[file:../hosts/fisher/install-coral.sh][hosts/fisher/install-coral.sh]] | 新增检查、两种系统来源、确认、格式化与安装，第四章 |
+| A、B | [[file:../hosts/coral/default.nix][hosts/coral/default.nix]] | A 导入布局、启用引导，B 导入校园网服务，第二、七章 |
+| A | [[file:../hosts/coral/hardware-configuration.nix][hosts/coral/hardware-configuration.nix]] | 从空占位改为通用启动驱动，第二章 |
+| A | [[file:../lib/default.nix][lib/default.nix]] | 定义配置快照的选取范围，第五章 |
+| A | [[file:../home/hosts/coral.nix][home/hosts/coral.nix]] | Coral 用户导入初始化模块，第五章 |
+| A | [[file:../home/hosts/fisher.nix][home/hosts/fisher.nix]] | Fisher 用户也导入同一模块，第五章 |
+| A | [[file:../home/hosts/seed-config.nix][home/hosts/seed-config.nix]] | 新增激活步骤、克隆脚本、用户服务和定时器，第五章 |
+| A | [[file:../home/linux/ai/codex-markless.py][home/linux/ai/codex-markless.py]] | 新增从环境对话 ID 反查唯一窗格，第六章 |
+| A | [[file:../home/linux/ai/test_codex_markless.py][home/linux/ai/test_codex_markless.py]] | 增加跨会话侧聊定位及歧义拒绝测试，第六章 |
+| B | [[file:../hosts/coral/pku.nix][hosts/coral/pku.nix]] | 打包命令、预置有线、声明系统服务，第七章 |
+| B | [[file:../hosts/coral/pku.py][hosts/coral/pku.py]] | 凭据、无线、外网探测、登录、席位恢复和状态循环，第七至九章 |
+| B | [[file:../hosts/coral/test_pku.py][hosts/coral/test_pku.py]] | 14 项离线测试，逐项说明在第十二章 |
+| B | [[file:../justfile][justfile]] | 新增五个命令入口和文件末尾换行，第十一章 |
+| B | [[file:../shell/btrfs-recompress.nu][shell/btrfs-recompress.nu]] | 单目标校验、两次测量、重写和报告比较，第十一章 |
+| B | [[file:../shell/btrfs-volume.sh][shell/btrfs-volume.sh]] | 卷定位、临时挂载、范围选择和退出清理，第十一章 |
+| A、B | [[file:coral.org][docs/coral.org]] | A 替换占位硬件说明，补安装、工作区与两阶段验证。B 补服务设置、席位策略和验证边界。 |
+| A、B | [[file:fisher-disko.org][docs/fisher-disko.org]] | A 把磁盘布局链接改指共用模块。B 补重压缩、报告、范围与模拟验证。 |
+| A | [[file:live-iso.org][docs/live-iso.org]] | 增加 Fisher Live 内置 Coral 的打包机制、双入口和构建链接说明 |
+| A | [[file:tuios.org][docs/tuios.org]] | 增加小屏侧聊操作，修正旧版关于不查询代理列表的描述，记录缺失环境变量的复现条件 |
+
+#+begin_src sh
+git diff --name-only 952b9ec 862e209
+git show 724f26c -- hosts/fisher/install-coral.sh
+git show 862e209 -- hosts/coral/pku.py
+git show 862e209:hosts/coral/pku.py
+#+end_src
+
+带双横线的写法只看这次对指定文件的改动。最后一行用“提交号加冒号再加文件路径”直接看整份历史文件，不会切换分支或覆盖当前编辑。

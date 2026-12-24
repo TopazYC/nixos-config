@@ -1,11 +1,18 @@
 {
   config,
+  lib,
+  myvars,
   pkgs,
   sops-nix,
   mysecrets,
   ...
 }:
 let
+  # Only installed Fisher imports this module. Live and Coral keep their own login setup.
+  passwordFromSops = name: {
+    hashedPassword = lib.mkForce null;
+    hashedPasswordFile = config.sops.secrets.${name}.path;
+  };
   noaccess = {
     mode = "0000";
     owner = "root";
@@ -22,6 +29,9 @@ in
 {
   imports = [ sops-nix.nixosModules.sops ];
 
+  users.users.${myvars.username} = passwordFromSops "host_user_password_hash";
+  users.users.root = passwordFromSops "host_root_password_hash";
+
   sops = {
     age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
     environment = {
@@ -32,11 +42,11 @@ in
     # validateSopsFiles = false;
   };
   sops.secrets = {
-    "host_user_password" = {
+    "host_user_password_hash" = {
       sopsFile = "${mysecrets}/secrets/fisher.yaml";
       neededForUsers = true;
     };
-    "host_root_password" = {
+    "host_root_password_hash" = {
       sopsFile = "${mysecrets}/secrets/fisher.yaml";
       neededForUsers = true;
     };

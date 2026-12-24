@@ -20,6 +20,9 @@ SSH 主机密钥。首次部署时，在 Coral 的 =Topaz= 账号上配置客户
 
 在同一块目标盘上手动创建两个 GPT 分区，设置下表的 *分区名* （PARTLABEL）。
 保留未格式化状态，不用挂载、创建子卷或手动运行 =nixos-generate-config=。
+新版 Fisher Live 预装 GParted。可在图形终端运行 =gparted= ，照着
+[[file:2026-12-23-coral-fisher-walkthrough.org::#partition-gui][图形分区步骤]] 选择 unformatted、填写 Partition name，并给 NixOS-EFI 勾选 esp。
+已有 Windows 的盘只使用未分配空间，保留原有分区表和 EFI 分区。
 
 | PARTLABEL | GPT 类型 | 建议容量 | 安装时自动完成 |
 |-----------+----------+----------+----------------|
@@ -27,7 +30,7 @@ SSH 主机密钥。首次部署时，在 Coral 的 =Topaz= 账号上配置客户
 | NixOS | Linux filesystem | 48 GiB 或更多 | Btrfs，创建并挂载七个子卷 |
 
 #+begin_src sh
-lsblk -o PATH,SIZE,MODEL,PARTLABEL,PARTUUID,FSTYPE,MOUNTPOINTS
+lsblk -o PATH,SIZE,MODEL,PARTLABEL,PARTTYPE,PARTUUID,FSTYPE,MOUNTPOINTS
 #+end_src
 
 选择下面一个入口，只运行一次。硬件未知且能联网时建议使用自动入口。
@@ -126,6 +129,27 @@ Coral 求值和闭包构建通过，用构建产物的 Python 3.14.10 复跑测�
 =multi-user.target= 对服务的依赖，用 =nmcli --offline= 解析了有线和两份无线配置。
 现场验收时用 =nmcli connection show --active=
 和服务日志核对拔线前后路由与连接，再到官网检查席位。
+
+* Tailscale 首次登录与未来的无人值守部署
+
+2026-12-24 的部署选择是先保留人工首次登录。Fisher 和 Coral 已通过
+[[file:../modules/nixos/desktop/networking/tailscale.nix][公共模块]]启用 Tailscale。两台机器各自在首次联网后用 =sudo tailscale up=
+完成授权，加入同一个 tailnet。正常执行 switch、boot 或重启时，保留
+=/var/lib/tailscale/= 中的设备状态即可沿用有效身份，无需把 Google 账号或密码写进配置。
+
+** 备选方案（尚未启用）
+
+将来需要无人值守重装或批量部署时，可用 [[https://github.com/Mic92/sops-nix][sops-nix]] 在目标机解密
+[[https://tailscale.com/docs/features/access-control/auth-keys][Tailscale 注册密钥]]，让 NixOS 的自动连接服务从运行时文件读取。下例仅展示两者的连接方式，
+前提是已为 Coral 配置独立的解密身份和加密文件，并声明了对应的 secret。
+
+#+begin_example
+services.tailscale.authKeyFile = config.sops.secrets."tailscale-auth-key".path;
+#+end_example
+
+每次新注册优先使用短期、单次有效的密钥，用过后若丢失设备状态，需重新签发。
+首次启动前要通过可信渠道为目标机提供解密私钥，不能依赖尚未连通的 Tailscale 来下发。
+不要复用 Fisher 的私钥，也不要把明文注册密钥或解密私钥放进 Git、Nix store 或 Live ISO。
 
 * 模块盘点
 

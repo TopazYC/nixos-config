@@ -21,6 +21,7 @@
       ../outputs
       ../overlays
       ../secrets/default.nix
+      ../shell
       ../shells
       ../vars
       ../justfile
