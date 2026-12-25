@@ -13,64 +13,81 @@ GPT、Windows EFI 和 NTFS 分区由用户单独维护。Windows 启动项仍由
 保留 PARTLABEL 的原地扩容无需修改模块。分区和 Btrfs 扩容仍需单独操作，
 七个子卷共享空间。p6 后紧邻 p7，p4 与 p6 之间还有 p5，不能假设有连续空闲空间。
 
-七个 Btrfs 挂载项统一使用 =compress=zstd:3=，因为同一文件系统共享压缩选项，
+七个 Btrfs 挂载项统一使用 =compress=zstd:3= ，因为同一文件系统共享压缩选项，
 首次挂载时就要启用。压缩适用于符合条件的新写入，已有数据不会自动重压缩。
 =/swap/swapfile= 保持 NOCOW 和无压缩。
 
 * 重压缩已有文件
 
-在仓库根目录执行 =just btrfs-recompress '/home/Topaz/实际目录'=，将路径换成要处理的小目录或单个文件。
-任务通过 Nix shell 提供 =compsize=，并用 =sudo= 读取数据块和执行 =zstd:3= 原地重压缩。
+整卷统计、store 与 all 三个任务各有 Bash 和 Nu 两个入口，按[[file:2026-12-23-coral-fisher-walkthrough.org::#volume-nu][源码与命令对照表]]选一列即可。
+默认命令保持不变。下文的 just 命令在两个终端都可执行，单个目标的处理共用同一份 Nushell 脚本。
+
+在仓库根目录执行 =just btrfs-recompress '/home/Topaz/实际目录'= ，将路径换成要处理的小目录或单个文件。
+任务通过 Nix shell 提供 =compsize= ，并用 =sudo= 读取数据块和执行 =zstd:3= 原地重压缩。
 前后的 =compsize= 报告保存在命令显示的临时目录中，用 =TOTAL= 中的 =Disk Usage= 比较目标占用，
 用两次 =df= 的 =Available= 比较整卷可用空间。重压缩会打破数据块共享，旧块仍被快照或 reflink 引用时会继续占用空间。
 选择目标路径时避开正在使用的交换文件。
 
 =just btrfs-compression-stats= 临时只读挂载 Btrfs 顶层，对整个卷的文件数据块统计一次，
-包括交换文件和快照。=TOTAL= 的 =Perc= 是实际占用除以未压缩大小，=zstd= 行给出
-Zstd 数据块的同一比值。挂载参数显示新写入的默认级别，=compsize= 无法区分既有块的 Zstd 级别。
+包括交换文件和快照。 =TOTAL= 的 =Perc= 是实际占用除以未压缩大小， =zstd= 行给出
+Zstd 数据块的同一比值。挂载参数显示新写入的默认级别， =compsize= 无法区分既有块的 Zstd 级别。
 
-=just btrfs-recompress-all= 通过临时可写挂载依次处理 Fisher 的 =@home=、=@persistent=、
-=@root=、=@nix/var=、=@snapshots= 中的普通文件和 =@nix/store=。加 =include-tmp=
-会在 =@nix/var= 之后处理 =@tmp=，并把报告写入会话运行目录。整卷任务跳过 =@swap= 和嵌套快照，
+=just btrfs-recompress-all= 通过临时可写挂载依次处理 Fisher 的 =@home= 、 =@persistent= 、
+=@root= 、 =@nix/var= 、 =@snapshots= 中的普通文件和 =@nix/store= 。加 =include-tmp=
+会在 =@nix/var= 之后处理 =@tmp= ，并把报告写入会话运行目录。整卷任务跳过 =@swap= 和嵌套快照，
 有一步失败就停止，退出时卸载临时挂载。需要单独处理时，可以用 =just btrfs-recompress-tmp=
-或 =just btrfs-recompress-store=。直接递归处理 =/nix= 会进入同设备的只读 =/nix/store= 绑定挂载，
-单独处理其余文件时用 =just btrfs-recompress /nix/var=。运行 store 任务时避开正在进行的
+或 =just btrfs-recompress-store= 。直接递归处理 =/nix= 会进入同设备的只读 =/nix/store= 绑定挂载，
+单独处理其余文件时用 =just btrfs-recompress /nix/var= 。运行 store 任务时避开正在进行的
 Nix 构建、更新和垃圾回收。
 
 2026-12-23，使用 Nushell 0.117.0 和 just 1.59.0，通过模拟磁盘命令验证了含空格和中文的路径、
 报告有变化和无变化两种结果，以及重压缩失败或目标为非 Btrfs 时的退出行为。
 同日模拟验证了 =/tmp= 报告目录，以及 store 任务在挂载失败、压缩失败和卸载失败时的处理。
-整卷任务用模拟挂载和命令验证了只读统计、默认跳过 =@tmp=、按需加入 =@tmp=、
+整卷任务用模拟挂载和命令验证了只读统计、默认跳过 =@tmp= 、按需加入 =@tmp= 、
 缺少目标时停止、压缩失败时停止并卸载，以及跳过没有已分配数据块的目录。未实际执行整卷重压缩。
 
 * 从 UUID 迁移到 PARTLABEL
 
 从仍按 UUID 挂载的旧代升级时，在仓库根目录执行 =just local boot=（即 =nh os boot= 模式）。
 成功后保存工作，重启进入新代。确认 =/etc/fstab= 中的 =/tmp= 已使用
-=/dev/disk/by-partlabel/NixOS=，再恢复日常的 =nh os switch=。
+=/dev/disk/by-partlabel/NixOS= ，再恢复日常的 =nh os switch= 。
 若新代启动失败，从 systemd-boot 菜单选择已知可用的旧代。此次迁移前为第 144 代。
 
 2026-12-23，Fisher，nixpkgs 0e38b80，nh 4.5.2，systemd 262.2，Niri 26.04。
-第 144 代的 UUID 和新配置的 PARTLABEL 实际都指向 p5、p6。=switch-to-configuration=
-按 fstab 的设备名和文件系统类型比较，设备名变化会让它重启 =tmp.mount=。
+第 144 代的 UUID 和新配置的 PARTLABEL 实际都指向 p5、p6。 =switch-to-configuration=
+按 fstab 的设备名和文件系统类型比较，设备名变化会让它重启 =tmp.mount= 。
 仅选项变化时走 reload。12:12 首次失败时尚未加入 zstd 压缩。
 
-当天三次切换都在重启挂载单元时断开了系统 D-Bus。=dbus-broker.service= 设置了
-=RequiresMountsFor=/tmp=，重启挂载会连带停止它。随后 Niri 报 DRM 权限错误，
-greetd 验证密码后 logind 创建会话时报 =Transport endpoint is not connected=。
-切换失败后尝试写入启动项时，=/boot= 也正处于卸载状态。可用以下命令核对，按需调整启动序号。
+当天三次切换都在重启挂载单元时断开了系统 D-Bus。 =dbus-broker.service= 设置了
+=RequiresMountsFor=/tmp= ，重启挂载会连带停止它。随后 Niri 报 DRM 权限错误，
+greetd 验证密码后 logind 创建会话时报 =Transport endpoint is not connected= 。
+切换失败后尝试写入启动项时， =/boot= 也正处于卸载状态。可用以下命令核对，按需调整启动序号。
 
-#+begin_src sh
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
 journalctl -b -1 -u nixos-rebuild-switch-to-configuration -g 'restarting the following units|Failed to process dbus|efiSysMountPoint'
 journalctl -b -1 -u dbus-broker -u systemd-logind -u greetd -g 'Stopped D-Bus|Transport endpoint|CreateSession'
 systemctl show dbus-broker -p RequiresMountsFor -p Requires
 #+end_src
 
 [[file:../hosts/fisher/disko.nix][Fisher 切换前检查]]在 =switch= 和 =test= 前比较当前和目标 fstab 的 =/tmp= 设备名与类型。
-nh 4.5.2 的 =os switch= 先调用 =test=。检查随目标系统提供，回切到没有检查的旧代也要用启动菜单。
+nh 4.5.2 的 =os switch= 先调用 =test= 。检查随目标系统提供，回切到没有检查的旧代也要用启动菜单。
 
-可在 Bash 中单独运行生成的检查脚本，不执行激活。以下示例将当前系统与已写入启动项的新代比较。
+可以单独运行生成的检查脚本，不执行激活。以下示例将当前系统与已写入启动项的新代比较。
+两组选一组。两种写法都从新代的脚本里读出 PRE_SWITCH_CHECK 所指的路径，再分别传入 test 和 boot。
 
+#+caption: Nushell
+#+begin_src nu
+let target = ('/nix/var/nix/profiles/system' | path expand --strict)
+let check = (open --raw ($target | path join bin switch-to-configuration)
+  | lines
+  | parse "export PRE_SWITCH_CHECK='{script}'{rest}"
+  | get script.0)
+^$check $target test
+^$check $target boot
+#+end_src
+
+#+caption: Bash
 #+begin_src bash
 target=$(readlink -f /nix/var/nix/profiles/system)
 check=$(sed -n "s/^export PRE_SWITCH_CHECK='\([^']*\)'.*/\1/p" "$target/bin/switch-to-configuration")
@@ -78,17 +95,18 @@ check=$(sed -n "s/^export PRE_SWITCH_CHECK='\([^']*\)'.*/\1/p" "$target/bin/swit
 "$check" "$target" boot
 #+end_src
 
-同日求值和构建通过。用第 144 代的 fstab 测试时，检查拒绝跨设备名的 =test= 和 =switch=，
-放行 =boot= 和 =dry-activate=。用临时文件模拟新旧 PARTLABEL 相同、仅选项变化，
-两种情况都放行。核对 initrd 中的 fstab，=/= 和 =/nix= 均使用 NixOS 分区名和 zstd。
-=nh os boot= 成功写入第 146 代，=bootctl list= 显示第 146 代为默认项，第 144 代和
+同日求值和构建通过。用第 144 代的 fstab 测试时，检查拒绝跨设备名的 =test= 和 =switch= ，
+放行 =boot= 和 =dry-activate= 。用临时文件模拟新旧 PARTLABEL 相同、仅选项变化，
+两种情况都放行。核对 initrd 中的 fstab， =/= 和 =/nix= 均使用 NixOS 分区名和 zstd。
+=nh os boot= 成功写入第 146 代， =bootctl list= 显示第 146 代为默认项，第 144 代和
 Win 11 入口仍在。D-Bus 和 Niri 启动时间未变。尚未重启验证第 146 代的登录和后续切换。
 
 * 验证
 
 2026-12-23，Nix 2.35.6，disko 2e99380b326b（见 flake.lock）。
 
-#+begin_src sh
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
 just eval-host Fisher
 nix eval --json .#nixosConfigurations.Fisher.config.fileSystems --apply 'fs: builtins.mapAttrs (_: f: { inherit (f) device fsType options; }) fs'
 just build-host Fisher
@@ -103,11 +121,11 @@ just build-host Fisher
 
 同日将 p5 的 GPT 分区名从 EFI 改为 NixOS-EFI，p6 沿用 NixOS。两者的
 PARTUUID 未变。系统盘使用中，sfdisk 报告内核无法重新读取整张表，但
-=lsblk= 和 =readlink -e /dev/disk/by-partlabel/{NixOS-EFI,NixOS}= （Bash）
-已确认 udev 路径分别指向 p5、p6。若出现此提示，先核对名称和路径，避免重复写盘。
+=lsblk= 和 readlink 已确认 udev 路径分别指向 p5、p6。若出现此提示，先核对名称和路径，避免重复写盘。
+Nu 和 Bash 都可以用 =readlink -e /dev/disk/by-partlabel/NixOS-EFI /dev/disk/by-partlabel/NixOS= 。
 本次使用 util-linux 2.42.4。将 lsblk 输出与改名前的 sfdisk --dump 备份对比，
 七个分区起始扇区、大小和 PARTUUID 一致。切换到 PARTLABEL 后求值和构建通过，
 产物 fstab 中 /boot 使用 NixOS-EFI，七个 Btrfs 挂载点使用 NixOS。未激活或重启。
 
-同日启用 =compress=zstd:3= 后，Fisher 整机求值通过，=config.fileSystems= 中七个
+同日启用 =compress=zstd:3= 后，Fisher 整机求值通过， =config.fileSystems= 中七个
 Btrfs 挂载项均包含该参数。实际挂载参数和交换文件状态待启动新配置后核对。

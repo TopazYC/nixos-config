@@ -20,11 +20,6 @@
   system.stateVersion = "25.11";
   networking.hostName = "Fisher";
 
-  nix.settings.substituters = [
-    "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
-    "https://cache.nixos.org"
-  ];
-
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.systemd-boot.windows = {
@@ -125,7 +120,7 @@
       PermitEmptyPasswords = false;
       KbdInteractiveAuthentication = false;
       ChallengeResponseAuthentication = false;
-      X11Forwarding = true;
+      X11Forwarding = lib.mkForce false;
       AllowTcpForwarding = true;
       AllowUsers = [ "Topaz" ];
       DenyUsers = [ "root" ];

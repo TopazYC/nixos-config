@@ -22,6 +22,9 @@ PROFILES = Path("/run/NetworkManager/system-connections")
 SECURE = "b11cce20-6e5b-4e5b-ac2c-351af89c271f"
 OPEN = "e6ca6954-56c8-46d0-96b5-8a1f60c36c87"
 STOP = threading.Event()
+WIRED_FAILURES = 3
+WIRED_STABLE = 30
+SWITCH_RETRY = 300
 
 
 def save(path, content):
@@ -170,8 +173,11 @@ def request(device, url, *, data=None, jar=None, probe=False):
         args += ["--data-binary", "@-"]
     if probe:
         args += ["--head", "--output", "/dev/null", "-w", "%{http_code}"]
-    proc = subprocess.run([*args, url], capture_output=True, timeout=7,
-                          input=urlencode(data).encode() if data else None)
+    try:
+        proc = subprocess.run([*args, url], capture_output=True, timeout=7,
+                              input=urlencode(data).encode() if data else None)
+    except subprocess.TimeoutExpired:
+        return None
     if proc.returncode:
         return None
     return proc.stdout.decode(errors="replace").strip()
@@ -264,8 +270,9 @@ def recover_slot(device, account):
 
     def safe_to_release():
         current = links()
-        return (not STOP.is_set() and device in current and local_ip(device) == ip
-                and not any(online(d) for d in current if d))
+        return (not STOP.is_set() and device in current
+                and not any(online(d) for d in current if d)
+                and not STOP.is_set() and links() == current and local_ip(device) == ip)
 
     with tempfile.TemporaryDirectory(dir=RUNTIME) as directory:
         portal = Portal(device, directory + "/cookies")
@@ -280,25 +287,36 @@ def recover_slot(device, account):
         if result != "full":
             return result
 
-        # Only consider an address recently used for a successful Coral login.
+        # Try our previous address first, then at most one different session.
+        # The portal exposes addresses, not the age or importance of devices.
         previous = STATE / "last-ip"
+        old = None
         if previous.exists() and time.time() - previous.stat().st_mtime < 86400:
             old = previous.read_text().strip()
-            if old in sessions:
-                save(cooldown, "attempted\n")
-                print("Releasing previous Coral gateway session")
-                portal.post("disconnect", ip=old)
-                result = gateway(device, account)
-                if result != "full":
-                    return result
-                sessions = portal.select(account)
-                if len(sessions) != 4 or ip in sessions:
-                    return "full"
+        for own in (True, False):
+            if own and old not in sessions:
+                continue
+            if not safe_to_release():
+                return "full"
+            target = old if own else min(sessions - {old}, key=ipaddress.IPv4Address)
+            save(cooldown, "attempted\n")
+            print("Releasing previous Coral gateway session" if own else
+                  "Quota confirmed, releasing one other gateway session")
+            portal.post("disconnect", ip=target)
+            # Give the gateway time to update its quota before escalating.
+            if STOP.wait(2):
+                return "full"
+            result = gateway(device, account)
+            if result != "full":
+                return result
+            sessions = portal.select(account)
+            if len(sessions) != 4 or ip in sessions:
+                return "full"
 
         if not safe_to_release():
             return "full"
         save(cooldown, "attempted\n")
-        print("Quota confirmed twice, clearing gateway sessions and retrying Coral")
+        print("Individual releases insufficient, clearing gateway sessions and retrying Coral")
         reply = portal.post("disconnectall")
         if not reply or "succ" not in reply:
             print("Gateway did not confirm disconnect-all")
@@ -314,52 +332,138 @@ class Manager:
         self.blocked = False
         self.active = None
         self.last_good = None
+        self.wired_candidate = None
+        self.wired_since = 0
+        self.switch_after = 0
+        # Addresses observed on Coral, for cleanup across a short handover.
+        self.sessions = {}
 
-    def ensure(self, device, allow_recovery):
-        if online(device):
-            return True
-        if self.blocked or time.monotonic() < self.retry_at.get(device, 0):
-            return False
-        print("Requesting PKU login on", device)
-        result = gateway(device, self.account)
-        if result == "full" and allow_recovery:
-            result = recover_slot(device, self.account)
+    def checked(self, device, result):
         if result == "credentials":
             self.blocked = True
             print("Credentials rejected, run coral-pku-setup again")
         if result == "ok":
             ip = local_ip(device)
             if ip:
+                self.sessions[device] = (ip, time.monotonic())
                 save(STATE / "last-ip", ip)
             if online(device):
-                return True
+                return "online"
         print("No verified Internet access on", device, result)
         self.retry_at[device] = time.monotonic() + 60
-        return False
+        return result
+
+    def ensure(self, device, *, already_offline=False):
+        if not already_offline and online(device):
+            return "online"
+        if self.blocked or STOP.is_set() or time.monotonic() < self.retry_at.get(device, 0):
+            return "wait"
+        print("Requesting PKU login on", device)
+        return self.checked(device, gateway(device, self.account))
+
+    def release_previous(self, device, current_ip):
+        """Handle a pulled cable or a failed interface-bound logout."""
+        for old, (ip, seen) in list(self.sessions.items()):
+            if old == device:
+                continue
+            if ip == current_ip or time.monotonic() - seen > 120:
+                del self.sessions[old]
+                continue
+            if not current_ip or STOP.is_set():
+                return
+            with tempfile.TemporaryDirectory(dir=RUNTIME) as directory:
+                portal = Portal(device, directory + "/cookies")
+                records = portal.select(self.account)
+                if current_ip not in records:
+                    continue
+                if ip not in records:
+                    del self.sessions[old]
+                elif (not STOP.is_set() and device in links() and local_ip(device) == current_ip
+                      and time.monotonic() - seen <= 120):
+                    print("Releasing Coral's previous link after handover")
+                    portal.post("disconnect", ip=ip)
+                    del self.sessions[old]
+
+    def use(self, device, wired, wifi):
+        """Only retire another link after this one has passed its IPv4 probe."""
+        self.retry_at.pop(device, None)
+        current_ip = local_ip(device)
+        if current_ip:
+            self.sessions[device] = (current_ip, time.monotonic())
+        self.last_good = device
+        if device == wired:
+            self.failed = 0
+            self.wired_candidate = None
+            self.switch_after = 0
+            if wifi:
+                if gateway(wifi, self.account, "disconnect") == "ok":
+                    self.sessions.pop(wifi, None)
+                nm("device", "disconnect", wifi)
+        elif (wired in self.sessions and self.sessions[wired][0] != current_ip
+              and local_ip(wired) == self.sessions[wired][0]):
+            if gateway(wired, self.account, "disconnect") == "ok":
+                self.sessions.pop(wired)
+        self.release_previous(device, current_ip)
+        return device
+
+    def prefer_wired(self, wired, wifi):
+        """Wi-Fi works. Wait for stable DHCP before attempting a handover."""
+        ip = local_ip(wired)
+        now = time.monotonic()
+        if self.wired_candidate != (wired, ip):
+            self.wired_candidate = (wired, ip)
+            self.wired_since = now
+        if ip and now - self.wired_since >= WIRED_STABLE:
+            ready = online(wired)
+            if not ready and not self.blocked and not STOP.is_set() and now >= self.switch_after:
+                # Never clear sessions to improve a working connection.
+                ready = self.checked(wired, gateway(wired, self.account)) == "online"
+                if not ready:
+                    self.switch_after = time.monotonic() + SWITCH_RETRY
+            if ready and links() == (wired, wifi) and local_ip(wired) == ip:
+                return self.use(wired, wired, wifi)
+        return self.use(wifi, wired, wifi)
 
     def tick(self):
         wired, wifi = links()
-        if wired and self.ensure(wired, not wifi):
-            self.failed = 0
-            if wifi:
-                gateway(wifi, self.account, "disconnect")
-                nm("device", "disconnect", wifi)
-            return wired
-        self.failed += 1
+        checked_wifi = bool(wired and wifi)
+        if checked_wifi and online(wifi):
+            return self.prefer_wired(wired, wifi)
+
+        # No working standby. Do not let the five-minute handover backoff
+        # prevent an emergency wired login when Wi-Fi disappears.
+        self.wired_candidate = None
+        if self.switch_after:
+            self.switch_after = 0
+            if wired:
+                self.retry_at.pop(wired, None)
+        result = self.ensure(wired) if wired else None
+        if result == "online":
+            return self.use(wired, wired, wifi)
+        self.failed = self.failed + 1 if wired else 0
         if not wifi:
-            if wired and self.failed < 2:
+            if wired and result != "full" and self.failed < WIRED_FAILURES:
                 return None
-            if self.blocked or time.monotonic() - self.last_wifi_attempt < 60:
-                return None
-            self.last_wifi_attempt = time.monotonic()
-            connect_wifi(self.account)
-            _, wifi = links()
-            if wifi:
-                self.last_wifi_attempt = -60
-        if wifi and self.ensure(wifi, True):
-            if wired and self.last_good == wired:
-                gateway(wired, self.account, "disconnect")
-            return wifi
+            if not self.blocked and time.monotonic() - self.last_wifi_attempt >= 60:
+                self.last_wifi_attempt = time.monotonic()
+                connect_wifi(self.account)
+                _, wifi = links()
+                if wifi:
+                    self.last_wifi_attempt = -60
+
+        standby = self.ensure(wifi, already_offline=checked_wifi) if wifi else None
+        if standby == "online":
+            return self.use(wifi, wired, wifi)
+        # A quota error gets an immediate standby attempt before any eviction.
+        # Prefer the wired gateway if both interfaces explicitly report full.
+        target = None
+        if result == "full":
+            target = wired
+        elif standby == "full":
+            target = wifi
+        if target and not self.blocked and not STOP.is_set():
+            if self.checked(target, recover_slot(target, self.account)) == "online":
+                return self.use(target, wired, wifi)
         return None
 
     def run(self):
@@ -370,8 +474,6 @@ class Manager:
         while not STOP.is_set():
             try:
                 current = self.tick()
-                if current:
-                    self.last_good = current
                 if current != self.active:
                     print("Internet access via", current or "neither link")
                     self.active = current

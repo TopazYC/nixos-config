@@ -9,14 +9,14 @@
 }:
 let
   source = "${mysecrets}/secrets/coral.yaml";
-  # The Live closure must not even evaluate the private input. Until enrollment
-  # is committed and pinned, normal rebuilds keep using the installed ciphertext.
-  external = config.coral.install || !(builtins.pathExists source);
+  # Only the offline closure reads the recovery copy. Never probe mysecrets there.
+  external = config.coral.install;
+  recovery = "/var/lib/sops/coral.yaml";
   password = name: {
     hashedPassword = lib.mkForce null;
     hashedPasswordFile = config.sops.secrets.${name}.path;
   };
-  github = {
+  userKey = {
     owner = myvars.username;
     mode = "0400";
   };
@@ -24,10 +24,19 @@ in
 {
   imports = [ sops-nix.nixosModules.sops ];
   options.coral.install = lib.mkEnableOption "the offline Coral installation closure";
+  options.coral.hasRepositorySecrets = lib.mkOption {
+    type = lib.types.bool;
+    readOnly = true;
+    description = "Whether the daily deployment has a pinned Coral ciphertext.";
+  };
 
   config = {
+    coral.hasRepositorySecrets = !external && builtins.pathExists source;
     users.users.${myvars.username} = password "host_user_password_hash";
     users.users.root = password "host_root_password_hash";
+    # Keep NixOS's authorized_keys.d and the user's own authorized_keys.
+    # %u scopes the additional, root-owned file to this one account.
+    services.openssh.authorizedKeysFiles = [ "/run/secrets/ssh-authorized-keys/%u" ];
 
     # Reject a Fisher-only draft or an installer copy before activation.
     system.checks = lib.optional (!external) (
@@ -44,10 +53,42 @@ in
       ''
     );
 
+    # NixOS continues running activation snippets after errors. Only refresh the
+    # recovery copy if both sops-nix phases and the preceding snippets succeeded.
+    system.activationScripts.coralRecovery = {
+      deps = [
+        "setupSecretsForUsers"
+        "setupSecrets"
+      ];
+      text =
+        if external then
+          ''
+            echo "CoralInstall: using local recovery ciphertext ${recovery} (may be outdated)." >&2
+          ''
+        else
+          ''
+            if [[ ''${_status:-1} == 0 ]]; then
+              (
+                set -eu
+                umask 077
+                install -d -m 0700 /var/lib/sops
+                tmp=$(mktemp /var/lib/sops/.coral.yaml.XXXXXXXX)
+                trap 'rm -f -- "$tmp"' EXIT
+                cp -- ${config.sops.defaultSopsFile} "$tmp"
+                mv -fT -- "$tmp" ${recovery}
+              )
+            else
+              echo "Coral: activation failed, keeping the previous ${recovery}." >&2
+            fi
+          '';
+    };
+
     sops = {
       defaultSopsFile =
         if external then
-          "/var/lib/sops/coral.yaml"
+          recovery
+        else if !config.coral.hasRepositorySecrets then
+          throw "Coral: missing secrets/coral.yaml in pinned mysecrets. Check flake.lock or run just local on Coral to confirm recovery from ${recovery}."
         else
           builtins.path {
             path = source;
@@ -61,8 +102,15 @@ in
       secrets = {
         host_user_password_hash.neededForUsers = true;
         host_root_password_hash.neededForUsers = true;
-        github_id = github;
-        github_id_pub = github;
+        github_id = userKey;
+        github_id_pub = userKey;
+        ssh_id = userKey;
+        ssh_id_pub = userKey;
+        fisher_ssh_pub = {
+          name = "ssh-authorized-keys/${myvars.username}";
+          key = "fisher_ssh_pub";
+          mode = "0444";
+        };
       };
     };
   };

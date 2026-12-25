@@ -19,8 +19,7 @@ let
     let
       coral = inputs.self.nixosConfigurations.CoralInstall.config;
       disks = coral.disko.devices.disk;
-      installCoral = pkgs.writeShellApplication {
-        name = "install-coral";
+      installerEnv = {
         runtimeInputs = with pkgs; [
           coral.system.build.formatMount
           inputs.self.packages.${system}.coral-provision
@@ -38,8 +37,29 @@ let
           staticSystem = coral.system.build.toplevel;
           installer = lib.getExe pkgs.nixos-install;
         };
-        text = builtins.readFile ../../../hosts/fisher/install-coral.sh;
       };
+      installCoral = pkgs.writeShellApplication (
+        installerEnv
+        // {
+          name = "install-coral";
+          text = builtins.readFile ../../../hosts/fisher/install-coral.sh;
+        }
+      );
+      installCoralNu = pkgs.writeShellApplication (
+        installerEnv
+        // {
+          name = "install-coral-nu";
+          # Keep an EXIT trap outside Nu, including when Nu receives SIGTERM.
+          text = ''
+            (( EUID == 0 )) || { echo "Coral: run with sudo" >&2; exit 1; }
+            work=$(mktemp -d /run/install-coral.XXXXXXXX)
+            trap 'rm -rf -- "$work"' EXIT
+            trap 'exit 130' INT
+            trap 'exit 143' TERM
+            CORAL_WORK="$work" ${lib.getExe pkgs.nushell} --no-config-file ${../../../hosts/fisher/install-coral.nu} "$@"
+          '';
+        }
+      );
     in
     {
       # A live boot has neither Fisher's installed partitions nor its SSH host key.
@@ -77,6 +97,7 @@ let
 
       environment.systemPackages = [
         installCoral
+        installCoralNu
         pkgs.gparted
       ];
       system.build.nixos-install = lib.mkForce (

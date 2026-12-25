@@ -108,7 +108,10 @@ class Tests(unittest.TestCase):
         self.nm = self.enterContext(patch.object(pku, "nm"))
         self.portal = self.enterContext(patch.object(pku, "Portal")).return_value
         self.portal.select.return_value = {f"192.0.2.{i}" for i in range(1, 5)}
-        self.enterContext(patch.object(pku, "local_ip", return_value="192.0.2.5"))
+        self.ip = self.enterContext(patch.object(pku, "local_ip"))
+        self.ip.side_effect = lambda dev: "192.0.2.5" if dev == "eth0" else "192.0.2.6"
+        self.clock = self.enterContext(patch.object(pku.time, "monotonic", return_value=1000))
+        self.wait = self.enterContext(patch.object(pku.STOP, "wait", return_value=False))
 
     def test_wired_only(self):
         self.online.return_value = True
@@ -126,21 +129,145 @@ class Tests(unittest.TestCase):
         self.online.side_effect = lambda dev: dev == "wlan0"
         self.assertIsNone(self.manager.tick())
         self.wifi.assert_not_called()
-        self.links.side_effect = [("eth0", None), ("eth0", "wlan0"), ("eth0", "wlan0")]
+        self.assertIsNone(self.manager.tick())
+        self.wifi.assert_not_called()
+        self.wifi.side_effect = lambda _: setattr(self.links, "return_value", ("eth0", "wlan0"))
         self.assertEqual(self.manager.tick(), "wlan0")
+        self.wifi.assert_called_once()
         self.online.side_effect = None
         self.online.return_value = True
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.clock.return_value += 29
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.nm.assert_not_called()
+        self.clock.return_value += 1
         self.assertEqual(self.manager.tick(), "eth0")
         self.gateway.assert_called_with("wlan0", self.account, "disconnect")
         self.nm.assert_called_once_with("device", "disconnect", "wlan0")
+
+    def test_flapping_dhcp_restarts_wait(self):
+        self.links.return_value = "eth0", "wlan0"
+        self.online.return_value = True
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.clock.return_value += 30
+        self.ip.side_effect = lambda dev: "192.0.2.7" if dev == "eth0" else "192.0.2.6"
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.links.return_value = None, "wlan0"
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.links.return_value = "eth0", "wlan0"
+        self.clock.return_value += 30
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.nm.assert_not_called()
 
     def test_quota_with_working_wifi(self):
         self.links.return_value = "eth0", "wlan0"
         self.online.side_effect = lambda dev: dev == "wlan0"
         self.gateway.return_value = "full"
         self.assertEqual(self.manager.tick(), "wlan0")
+        self.clock.return_value += 30
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.clock.return_value += 299
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.gateway.assert_called_once_with("eth0", self.account)
+        self.clock.return_value += 1
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.assertEqual(self.gateway.call_count, 2)
         self.portal.select.assert_not_called()
         self.nm.assert_not_called()
+
+    def test_wifi_loss_bypasses_switch_backoff(self):
+        self.links.return_value = "eth0", "wlan0"
+        self.online.side_effect = lambda dev: dev == "wlan0"
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.clock.return_value += 30
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.links.return_value = "eth0", None
+        self.online.side_effect = [False, True]
+        self.gateway.return_value = "ok"
+        self.assertEqual(self.manager.tick(), "eth0")
+        self.assertEqual(self.gateway.call_count, 2)
+
+    def test_wired_login_must_pass_probe(self):
+        self.links.return_value = "eth0", "wlan0"
+        self.online.side_effect = lambda dev: dev == "wlan0"
+        self.gateway.return_value = "ok"
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.clock.return_value += 30
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.assertEqual(self.gateway.call_args_list, [
+            call("eth0", self.account), call("eth0", self.account, "disconnect")])
+        self.nm.assert_not_called()
+
+    def test_logout_only_after_wired_probe(self):
+        self.links.return_value = "eth0", "wlan0"
+        self.online.side_effect = [True, True, False, True]
+        self.gateway.return_value = "ok"
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.clock.return_value += 30
+        self.assertEqual(self.manager.tick(), "eth0")
+        self.assertEqual(self.gateway.call_args_list, [
+            call("eth0", self.account), call("wlan0", self.account, "disconnect")])
+        self.nm.assert_called_once_with("device", "disconnect", "wlan0")
+
+    def test_unplug_releases_recent_address_only(self):
+        self.online.return_value = True
+        self.assertEqual(self.manager.tick(), "eth0")
+        self.links.return_value = None, "wlan0"
+        self.portal.select.return_value = {"192.0.2.5", "192.0.2.6", "192.0.2.1"}
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.portal.post.assert_called_once_with("disconnect", ip="192.0.2.5")
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.portal.post.assert_called_once()
+
+    def test_unplug_does_not_release_uncertain_address(self):
+        self.online.return_value = True
+        self.assertEqual(self.manager.tick(), "eth0")
+        self.links.return_value = None, "wlan0"
+        self.portal.select.return_value = {"192.0.2.5"}
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.clock.return_value += 121
+        self.portal.select.return_value.add("192.0.2.6")
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.portal.post.assert_not_called()
+
+    def test_full_tries_wifi_before_releasing_anything(self):
+        self.gateway.return_value = "full"
+        self.links.side_effect = [("eth0", None), ("eth0", "wlan0")]
+        self.online.side_effect = lambda dev: dev == "wlan0"
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.wifi.assert_called_once()
+        self.portal.select.assert_not_called()
+        self.gateway.assert_called_once_with("eth0", self.account)
+
+    def test_both_full_recover_wired_first(self):
+        self.links.return_value = "eth0", "wlan0"
+        self.gateway.side_effect = ["full", "full", "ok"]
+        self.online.side_effect = [False, False, True]
+        with patch.object(pku, "recover_slot", return_value="ok") as recover:
+            self.assertEqual(self.manager.tick(), "eth0")
+        recover.assert_called_once_with("eth0", self.account)
+        self.nm.assert_called_once_with("device", "disconnect", "wlan0")
+
+    def test_wired_disappears_during_handover(self):
+        self.links.return_value = "eth0", "wlan0"
+        self.online.return_value = True
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.clock.return_value += 30
+        self.links.side_effect = [("eth0", "wlan0"), (None, "wlan0")]
+        self.assertEqual(self.manager.tick(), "wlan0")
+        self.gateway.assert_not_called()
+        self.nm.assert_not_called()
+
+    def test_stop_during_release_never_escalates(self):
+        self.gateway.return_value = "full"
+        self.wait.return_value = True
+        self.manager.tick()
+        self.portal.post.assert_called_once_with("disconnect", ip="192.0.2.1")
+        self.assertEqual(self.gateway.call_count, 2)
+
+    def test_login_timeout_counts_as_failure(self):
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("curl", 7)):
+            self.assertIsNone(pku.request("eth0", pku.IPV4))
 
     def test_invalid_credentials_stop(self):
         self.gateway.return_value = "credentials"
@@ -151,14 +278,34 @@ class Tests(unittest.TestCase):
         self.wifi.assert_not_called()
 
     def test_confirmed_quota_retry_and_cooldown(self):
-        self.gateway.side_effect = ["full", "full", "ok"]
-        self.online.side_effect = [False, False, False, True]
+        self.gateway.side_effect = ["full", "full", "full", "ok"]
+        self.online.side_effect = [False, False, False, False, True]
         self.portal.post.return_value = '{"succ":""}'
         self.assertEqual(self.manager.tick(), "eth0")
-        self.assertEqual(self.gateway.call_count, 3)
-        self.portal.post.assert_called_once_with("disconnectall")
+        self.wifi.assert_called_once()
+        self.assertEqual(self.portal.post.call_args_list, [
+            call("disconnect", ip="192.0.2.1"), call("disconnectall")])
         self.assertEqual(pku.recover_slot("eth0", self.account), "full")
-        self.portal.post.assert_called_once()
+        self.assertEqual(self.portal.post.call_count, 2)
+
+    def test_release_one_other_before_all(self):
+        (self.root / "last-ip").write_text("192.0.2.1")
+        self.gateway.side_effect = ["full", "full", "full", "ok"]
+        self.manager.tick()
+        self.assertEqual(self.portal.post.call_args_list, [
+            call("disconnect", ip="192.0.2.1"), call("disconnect", ip="192.0.2.2")])
+
+    def test_shrinking_list_stops_escalation(self):
+        self.gateway.return_value = "full"
+        self.portal.select.side_effect = [self.portal.select.return_value, {"192.0.2.2"}]
+        self.manager.tick()
+        self.portal.post.assert_called_once_with("disconnect", ip="192.0.2.1")
+
+    def test_recovered_link_stops_escalation(self):
+        self.gateway.return_value = "full"
+        self.online.side_effect = [False, False, False, True]
+        self.manager.tick()
+        self.portal.post.assert_called_once_with("disconnect", ip="192.0.2.1")
 
     def test_only_old_session_when_sufficient(self):
         (self.root / "last-ip").write_text("192.0.2.1")

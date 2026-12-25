@@ -5,7 +5,9 @@ This is my first try to learn NixOS and build my own configuration block by bloc
 ** TODOs
 1. custom alias.
 2. live iso
-3. wifi
+3. ssh and 
+4. wifi
+5. coral.local test
 ** BUGs
 1. there is a vsock bug of systemd on Hyper-V. This will be solved in v360 in the future.`
    But I will not use NixOS in Hyper-V later.

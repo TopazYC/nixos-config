@@ -3,8 +3,16 @@
 * 构建与使用
 
 在仓库根目录运行以下命令。镜像输出独立于 =.#Fisher= ，不会切换当前系统。
+下文分列的两种写法选一组即可。Nu 中的 ls 返回表格，select 选出名称和大小。
 
-#+begin_src sh
+#+caption: Nushell
+#+begin_src nu
+nix build .#live-iso --out-link result-live-iso
+ls result-live-iso/iso/*.iso | select name size
+#+end_src
+
+#+caption: Bash
+#+begin_src bash
 nix build .#live-iso --out-link result-live-iso
 ls -lh result-live-iso/iso/*.iso
 #+end_src
@@ -12,7 +20,8 @@ ls -lh result-live-iso/iso/*.iso
 将 ISO 作为磁盘镜像写入 U 盘会覆盖盘上内容，写入前确认目标和备份。
 也可以先用没有挂载硬盘的虚拟机试启动。
 
-#+begin_src sh
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
 qemu-system-x86_64 -enable-kvm -cpu host -m 4096 -smp 2 -device virtio-vga-gl -display gtk,gl=on -cdrom result-live-iso/iso/*.iso
 #+end_src
 
@@ -63,46 +72,29 @@ Niri 注册了 Virtual-1，Foot 和 Emacs 均在运行。未目视验证窗口�
 [[file:../shells/default.nix][shells/default.nix]] 显式注册环境。[[file:../shells/disk-tools.nix][disk-tools.nix]] 通过
 =defaultGuiType = "gtk3"= 同时提供 Ventoy 命令行和图形入口。
 =nix develop -c= 会将 =SHELL= 设为 Nix 使用的 Bash 路径，该路径可能不在宿主机的
-=/etc/shells= 中。=ventoy-gui= 入口移除这个可选环境变量，Ventoy 请求提权时仍由 Polkit 检查授权。
+=/etc/shells= 中。 =ventoy-gui= 入口移除这个可选环境变量，Ventoy 请求提权时仍由 Polkit 检查授权。
 因[[https://github.com/NixOS/nixpkgs/issues/404663][上游二进制文件的可信度问题]]，仅在该环境内允许非自由包 =ventoy-gtk3=
 并按版本放行安全检查，升级时需重新评估。当前固定 [[https://github.com/ventoy/Ventoy/releases/tag/v1.1.19][Ventoy 1.1.19]] 的发布包和
 SHA-256，以使用该版本针对 NixOS 26.05 及更新版本的启动修复。
 
 2026-12-23 在 x86_64-linux 上使用 Nix 2.35.6、nixpkgs 0e38b80、
-Ventoy 1.1.18、GParted 1.8.1 验证。=just eval-host Fisher= 通过，
+Ventoy 1.1.18、GParted 1.8.1 验证。 =just eval-host Fisher= 通过，
 以下命令构建环境并找到全部七个程序。未验证图形窗口、提权或实际写盘。
 
-#+begin_src sh
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
 nix develop .#disk-tools -c nu -c 'for tool in [ventoy ventoy-gui gparted parted mkfs.fat mkfs.exfat ntfs-3g] { which $tool | get path.0 | print }'
 #+end_src
 
 * Fisher Live 内置 Coral
 
-新版 =.#Fisher= 在 Live 桌面预装 GParted。通过应用列表或图形终端里的 =gparted= 启动，
-按提示授权，无需联网进入 disk-tools。普通 Fisher 和精简 =.#live-iso= 的软件列表不受这项改动影响。
-旧 U 盘需要换成新构建的 Fisher ISO。操作前先备份，按 [[file:2026-12-23-coral-fisher-walkthrough.org::#partition-gui][Coral 图形分区步骤]] 核对设备和分区名。
+=.#Fisher= 自带 GParted 和 Coral 安装器。默认 =install-coral= 与新增的 =install-coral-nu= 都需要单独制作的凭据包。
+操作、版本差异和验证记录统一维护在以下位置。
 
-=.#Fisher= 的 [[file:../outputs/x86_64-linux/src/fisher.nix][Live 模块]]通过安装器引用
-=nixosConfigurations.CoralInstall.config.system.build.toplevel=。整个运行时闭包随
-Live 系统一起打包到 SquashFS，共用的 store 路径只存一份。
-两个安装入口都需要[[file:coral-provision.org][独立的 Coral 凭据包]]和临时口令。出发前在 Fisher 制作，
-现场挂载 Ventoy 数据分区，默认读取 =/run/ventoy/provision/coral=。
-仅在这份镜像中，=sudo nixos-install --system coral --no-channel= 可以在
-手动分区后完成格式化、挂载、离线安装和写入引导。
-双入口版另提供 =sudo install-coral --auto-hardware=，现场扫描并在 Live store
-构建 Coral。镜像保留常用的 flake 输入，但未预装全部构建依赖。自动入口可按需联网。
-可用 =nix build .#Fisher --out-link result-fisher-provision-iso= 与旧镜像分开保存。
-分区要求和确认步骤见
-[[file:coral.org::*用 Fisher Live 离线安装][Coral 安装说明]]。普通 Fisher 和 =.#live-iso= 使用原版安装器。
-
-** GParted 镜像核对（2026-12-23）
-
-Nix 2.35.6、nixpkgs 0e38b80、GParted 1.8.1。=just eval-host Fisher= 和 =just build-host Fisher= 通过。
-用上面的双入口构建命令生成 15,697,606,656 字节的镜像。xorriso 确认有 UEFI 入口。
-按 =xorriso -indev 镜像路径 -find /nix-store.squashfs -exec report_lba --= 返回的首段起始 LBA 乘 2048 得到字节偏移，
-用 =unsquashfs -o 偏移 -ll 镜像路径= 检查 Live 的 system-path 同时包含 gparted 和 install-coral。
-用 unsquashfs 的 -cat 和 cmp 确认 GParted 启动程序、桌面入口和 Polkit 策略文件与构建产物逐字节一致。
-未启动此版镜像实测图形授权或分区写入。现场可打开 GParted，核对硬盘型号后先退出，不必为验证而写盘。
+- [[file:2026-12-23-coral-fisher-walkthrough.org::#quick-install][从 Fisher 制作安装盘到 Coral 首次启动]]
+- [[file:2026-12-23-coral-fisher-walkthrough.org::#check-partitions][Bash 和 Nu 两种安装器的命令对照]]
+- [[file:2026-12-23-coral-fisher-walkthrough.org::#iso][镜像内容与两种安装入口的区别]]
+- [[file:2026-12-23-coral-fisher-walkthrough.org::#evidence][各版 ISO 的验证范围]]
 
 * Ventoy 双镜像启动盘
 
@@ -115,7 +107,8 @@ Nix 2.35.6、nixpkgs 0e38b80、GParted 1.8.1。=just eval-host Fisher= 和 =just
 Live 配置在 Home Manager 运行 Tuios 的 Codex 集成前创建空的 =~/.codex=
 目录。该集成要求目录已经存在，直接在空家目录中运行会中断首次激活。
 
-#+begin_src sh
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
 nix build .#Fisher --out-link result-fisher-iso
 nix build .#live-iso --out-link result-live-iso
 nix develop .#disk-tools -c ventoy-gui
@@ -133,9 +126,9 @@ nix develop .#disk-tools -c ventoy-gui
 
 在同一环境中用临时 =pkexec= 替身验证图形入口。修复前，Ventoy 传入 Nix 的 Bash
 store 路径。移除该变量后，Ventoy 的提权调用收到 Fisher 的登录 shell 路径
-=/run/current-system/sw/bin/bash=，与 =/etc/shells= 完全匹配。此测试未请求真实授权或写盘。
+=/run/current-system/sw/bin/bash= ，与 =/etc/shells= 完全匹配。此测试未请求真实授权或写盘。
 
-同日构建的 Fisher ISO 为 15,657,871,360 字节，=xorriso -report_el_torito plain=
+同日构建的 Fisher ISO 为 15,657,871,360 字节， =xorriso -report_el_torito plain=
 确认两份 ISO 都有 BIOS 和 UEFI 启动项。使用 QEMU 11.1.2 和 KVM，不挂载硬盘
 或配置网络，以 ISO 内的内核和 initrd 启动 Fisher，确认 greetd 运行、Home Manager
 首次激活成功、Niri 配置有效，以及根文件系统为 tmpfs。另检查镜像系统的 fstab

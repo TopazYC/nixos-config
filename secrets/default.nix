@@ -25,12 +25,60 @@ let
     mode = "0500";
     owner = "Topaz";
   };
+  login = "${mysecrets}/secrets/fisher-ssh.yaml";
+  registration = "${mysecrets}/secrets/coral-host.json";
+  hasLogin = builtins.pathExists login;
+  enrolled = builtins.pathExists registration;
+  coral =
+    if enrolled then builtins.fromJSON (builtins.readFile registration) else { address = "coral"; };
+  userKey = {
+    sopsFile = builtins.path {
+      path = login;
+      name = "fisher-ssh.yaml";
+    };
+    owner = myvars.username;
+    mode = "0400";
+  };
 in
 {
   imports = [ sops-nix.nixosModules.sops ];
 
   users.users.${myvars.username} = passwordFromSops "host_user_password_hash";
   users.users.root = passwordFromSops "host_root_password_hash";
+
+  # Disabled as a whole on Fisher Live. Enrollment metadata is public and is
+  # written only after an out-of-band fingerprint check by coral-provision.
+  assertions = lib.optional enrolled {
+    assertion =
+      hasLogin
+      && builtins.match "[a-zA-Z0-9:][a-zA-Z0-9_.:-]{0,252}" coral.address != null
+      && builtins.match "ssh-ed25519 [A-Za-z0-9+/]{68}" coral.hostKey != null;
+    message = "Check fisher-ssh.yaml and re-enroll Coral with a verified host fingerprint.";
+  };
+  programs.ssh.knownHosts = lib.optionalAttrs enrolled {
+    coral = {
+      publicKey = coral.hostKey;
+      extraHostNames = [ "[coral]:35555" ];
+    };
+  };
+  home-manager.users.${myvars.username} = lib.optionalAttrs hasLogin {
+    imports = [ ../home/hosts/ssh-identity.nix ];
+    programs.ssh.settings.coral = {
+      HostName = coral.address;
+      User = myvars.username;
+      Port = 35555;
+      IdentityFile = "~/.ssh/id_ed25519";
+      IdentitiesOnly = true;
+      HostKeyAlias = "coral";
+      HostKeyAlgorithms = "ssh-ed25519";
+      StrictHostKeyChecking = true;
+      # Manual entries for other hosts remain writable. A stale key in this
+      # file must never override the verified system pin for the managed alias.
+      UserKnownHostsFile = "none";
+      UpdateHostKeys = false;
+      ControlPath = "none";
+    };
+  };
 
   sops = {
     age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
@@ -70,5 +118,9 @@ in
       path = "/home/Topaz/.ssh/github_sign.pub";
     }
     // user_readable;
+  }
+  // lib.optionalAttrs hasLogin {
+    ssh_id = userKey;
+    ssh_id_pub = userKey;
   };
 }

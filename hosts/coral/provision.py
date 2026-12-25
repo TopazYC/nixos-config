@@ -17,6 +17,8 @@ HOST_PATH = Path("etc/ssh/ssh_host_ed25519_key")
 HOST = Path("/") / HOST_PATH
 PASSWORDS = {"host_user_password_hash": "Topaz", "host_root_password_hash": "root"}
 CIPHER = "coral.yaml"
+FISHER_LOGIN = "fisher-ssh.yaml"
+CORAL_HOST = "coral-host.json"
 IDENTITY = "installer.key"
 
 
@@ -49,14 +51,25 @@ def host_public():
     return public(HOST.with_suffix(".pub").read_bytes())
 
 
+def check_pair(values, name):
+    derived = run("ssh-keygen", "-y", "-P", "", "-f", "/dev/stdin", data=values[name].encode())
+    key = public(derived)
+    require(key + "\n" == values[name + "_pub"], f"{name} key pair mismatch")
+    return key
+
+
 def validate(values):
-    require(isinstance(values, dict) and set(values) == {*PASSWORDS, "github_id", "github_id_pub"}
+    fields = {*PASSWORDS, "github_id", "github_id_pub", "ssh_id", "ssh_id_pub", "fisher_ssh_pub"}
+    require(isinstance(values, dict) and set(values) == fields
             and all(isinstance(v, str) for v in values.values()), "Invalid Coral secret fields")
     for name in PASSWORDS:
         require(re.fullmatch(r"\$y\$[./0-9A-Za-z]+\$[./0-9A-Za-z]+\$[./0-9A-Za-z]{43}", values[name]),
                 f"Expected a yescrypt hash for {name}")
-    derived = run("ssh-keygen", "-y", "-P", "", "-f", "/dev/stdin", data=values["github_id"].encode())
-    require(public(derived) == public(values["github_id_pub"].encode()), "GitHub key pair mismatch")
+    # This value becomes an AuthorizedKeysFile. Reject options, extra lines and comments.
+    fisher = public(values["fisher_ssh_pub"].encode())
+    require(values["fisher_ssh_pub"] == fisher + "\n", "Expected one Fisher login public key")
+    require(len({fisher, check_pair(values, "github_id"), check_pair(values, "ssh_id")}) == 3,
+            "Use independent keys for Fisher, Coral and GitHub")
     return values
 
 
@@ -66,7 +79,7 @@ def encrypt(values, *recipients):
                "--age", ",".join(recipients), data=json.dumps(values).encode())
 
 
-def decrypt(cipher, *, host=None, installer=None):
+def read_sops(cipher, *, host=None, installer=None):
     command = ["sops"]
     if installer:
         env = {"SOPS_AGE_KEY_FILE": str(installer)}
@@ -78,7 +91,11 @@ def decrypt(cipher, *, host=None, installer=None):
                        f"SOPS_AGE_SSH_PRIVATE_KEY_FILE={host}", shutil.which("sops")]
     plain = run(*command, "decrypt", "--filename-override", CIPHER, "--output-type", "json",
                 data=cipher, env=env)
-    return validate(json.loads(plain))
+    return json.loads(plain)
+
+
+def decrypt(cipher, **identity):
+    return validate(read_sops(cipher, **identity))
 
 
 def create(path, data):
@@ -86,9 +103,38 @@ def create(path, data):
         file.write(data)
 
 
-def keypair(path):
-    run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "Coral", "-f", path)
+def keypair(path, comment="Coral"):
+    run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", comment, "-f", path)
     return public(Path(f"{path}.pub").read_bytes())
+
+
+def login_pair(name, comment):
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
+        key = Path(tmp) / name
+        pub = keypair(key, comment)
+        return {name: key.read_text(), name + "_pub": pub + "\n"}
+
+
+def fisher_key(path, *, legacy=False):
+    require(path.name == FISHER_LOGIN and not path.is_symlink(), f"Expected a local {FISHER_LOGIN}")
+    if path.exists():
+        values = read_sops(snapshot(path), host=HOST)
+    else:
+        require(legacy or not path.with_name(CIPHER).exists(), "Restore the original Fisher SSH identity first")
+        values = login_pair("ssh_id", "Topaz@Fisher")
+        create(path, encrypt(values, host_public()))
+    require(isinstance(values, dict) and set(values) == {"ssh_id", "ssh_id_pub"}
+            and all(isinstance(v, str) for v in values.values()), "Invalid Fisher SSH identity")
+    key = check_pair(values, "ssh_id")
+    require(key != host_public(), "Fisher login and host identities must differ")
+    print("Fisher login fingerprint:", fingerprint(key))
+    return key + "\n"
+
+
+def with_login(values, source, *, legacy=False):
+    return values | login_pair("ssh_id", "Topaz@Coral") | {
+        "fisher_ssh_pub": fisher_key(source.with_name(FISHER_LOGIN), legacy=legacy)
+    }
 
 
 def init(source):
@@ -99,17 +145,18 @@ def init(source):
         require(password and password == getpass.getpass("Confirm: "), "Empty or mismatched password")
         values[name] = run("mkpasswd", "--method=yescrypt", "--stdin",
                            data=password.encode() + b"\n").decode().strip()
-    with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
-        key = Path(tmp) / "github_id"
-        values["github_id_pub"] = keypair(key) + "\n"
-        values["github_id"] = key.read_text()
+    values.update(login_pair("github_id", "Coral GitHub"))
+    values = with_login(values, source)
     create(source, encrypt(validate(values), host_public()))
     print("Coral GitHub public key:", values["github_id_pub"])
+    print("Coral login public key:", values["ssh_id_pub"])
 
 
 def prepare(source, bundle):
     require(not bundle.exists(), "Use a new bundle directory for each installation")
     values = decrypt(source.read_bytes(), host=HOST)
+    require(values["fisher_ssh_pub"] == fisher_key(source.with_name(FISHER_LOGIN)),
+            "Coral does not authorize the current Fisher login key")
     identity = run("age-keygen")
     recipient = run("age-keygen", "-y", data=identity).decode().strip()
     fisher = host_public()
@@ -171,17 +218,35 @@ def fingerprint(key):
     return run("ssh-keygen", "-lf", "-", data=key.encode()).decode().split()[1]
 
 
-def enroll(source, pubkey, expected):
+def replace(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete_on_close=False) as tmp:
+        tmp.write(data)
+        tmp.flush()
+        os.replace(tmp.name, path)
+
+
+def enroll(source, pubkey, expected, address="coral"):
+    require(re.fullmatch(r"[a-zA-Z0-9:][a-zA-Z0-9_.:-]{0,252}", address), "Invalid SSH address")
+    trust = source.with_name(CORAL_HOST)
+    require(not trust.is_symlink() and (not trust.exists() or trust.is_file()), "Unsafe SSH metadata path")
     coral = public(snapshot(pubkey))
     fisher = host_public()
     require(coral != fisher and fingerprint(coral) == expected, "Check the Coral fingerprint")
-    values = decrypt(source.read_bytes(), host=HOST)
+    values = read_sops(source.read_bytes(), host=HOST)
+    legacy = isinstance(values, dict) and set(values) == {*PASSWORDS, "github_id", "github_id_pub"}
+    if legacy:
+        # Upgrade an already installed four-field Coral without changing passwords or GitHub.
+        values = with_login(values, source, legacy=True)
+    validate(values)
+    if not legacy:
+        require(values["fisher_ssh_pub"] == fisher_key(source.with_name(FISHER_LOGIN)),
+                "Fisher login key mismatch")
+    require(coral + "\n" not in (values["ssh_id_pub"], values["github_id_pub"], values["fisher_ssh_pub"]),
+            "Expected the Coral host key, not a user key")
     cipher = encrypt(values, fisher, coral)
     require(decrypt(cipher, host=HOST) == values, "Fisher verification failed")
-    with tempfile.NamedTemporaryFile(dir=source.parent, delete_on_close=False) as tmp:
-        tmp.write(cipher)
-        tmp.flush()
-        os.replace(tmp.name, source)
+    replace(source, cipher)
+    replace(trust, (json.dumps({"address": address, "hostKey": coral}, indent=2) + "\n").encode())
     print("Use this rule before broader creation_rules in .sops.yaml:")
     print(r"  - path_regex: ^secrets/coral\.yaml$")
     print(f'    age: "{fisher},{coral}"')
@@ -193,15 +258,16 @@ def main():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True)
-    for function, paths in [(init, ["source"]), (prepare, ["source", "bundle"]),
+    for function, paths in [(fisher_key, ["path"]), (init, ["source"]), (prepare, ["source", "bundle"]),
                             (enroll, ["source", "pubkey"]), (unlock, ["bundle", "work"]),
                             (install, ["work", "root"])]:
-        sub = commands.add_parser(function.__name__)
+        sub = commands.add_parser(function.__name__.replace("_", "-"))
         sub.set_defaults(function=function)
         for path in paths:
             sub.add_argument(path, type=lambda s: Path(s).absolute())
         if function == enroll:
             sub.add_argument("expected", metavar="SHA256:FINGERPRINT")
+            sub.add_argument("--address", default="coral", help="MagicDNS name, IP address or DNS name")
     args = vars(parser.parse_args())
     function = args.pop("function")
     if "source" in args:

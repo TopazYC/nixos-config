@@ -26,16 +26,10 @@
   time.timeZone = "Asia/Shanghai";
   i18n.defaultLocale = "en_US.UTF-8";
 
-  nix.settings = {
-    substituters = [
-      "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
-      "https://cache.nixos.org"
-    ];
-    experimental-features = [
-      "nix-command"
-      "flakes"
-    ];
-  };
+  nix.settings.experimental-features = [
+    "nix-command"
+    "flakes"
+  ];
   nixpkgs.config.allowUnfree = true;
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
@@ -83,11 +77,22 @@
       status_line_provider = { server = "ccusage", tool = "ccusage_codex_statusline" }
     '';
 
+  # Let the first unattended Git checkout verify GitHub before ~/.ssh/known_hosts exists.
+  # https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+  programs.ssh.knownHosts."github.com".publicKey =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
   services.openssh = {
     ports = [ 35555 ];
+    # Keep direct IP access available when Tailscale is offline.
+    openFirewall = true;
     settings = {
+      AuthenticationMethods = "publickey";
+      PermitRootLogin = "no";
+      PasswordAuthentication = false;
       PermitEmptyPasswords = false;
       KbdInteractiveAuthentication = false;
+      X11Forwarding = lib.mkForce false;
       AllowTcpForwarding = true;
       AllowUsers = [ myvars.username ];
       DenyUsers = [ "root" ];

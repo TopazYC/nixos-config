@@ -1,0 +1,181 @@
+"""Offline integration test with throwaway SSH identities. No root or disks."""
+
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import signal
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hosts/coral"))
+import provision as p
+
+
+def with_tty(action, *args, password=b"fixture-only"):
+    # age reads /dev/tty while the actual key goes through pipes.
+    pid, fd = pty.fork()
+    if not pid:
+        signal.alarm(30)
+        try:
+            action(*args)
+        except SystemExit:
+            os._exit(1)
+        except BaseException:
+            os._exit(2)
+        os._exit(0)
+    buf = b""
+    try:
+        while select.select([fd], [], [], 35)[0]:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            buf += chunk
+            if b"passphrase" in buf and buf.endswith(b": "):
+                os.write(fd, password + b"\n")
+                buf = b""
+    finally:
+        os.close(fd)
+        _, status = os.waitpid(pid, 0)
+    return os.waitstatus_to_exitcode(status)
+
+
+class Provision(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(os.umask, os.umask(0o077))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.source = self.base / p.CIPHER
+        self.bundle = self.base / "usb"
+        self.work = self.base / "work"
+        self.root = self.base / "mnt"
+        self.work.mkdir()
+        self.root.mkdir()
+        self.enterContext(patch.object(p, "HOST", self.base / "fisher"))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        p.keypair(p.HOST)
+        with patch("getpass.getpass", return_value="fixture"):
+            p.init(self.source)
+        self.values = p.decrypt(self.source.read_bytes(), host=p.HOST)
+
+    def test_transfer_and_enroll(self):
+        original = self.source.read_bytes()
+        self.assertEqual(with_tty(p.prepare, self.source, self.bundle), 0)
+        self.assertEqual(original, self.source.read_bytes())
+        self.assertEqual({f.name for f in self.bundle.iterdir()}, {p.CIPHER, "installer.key.age"})
+        with self.assertRaises(SystemExit):
+            p.prepare(self.source, self.bundle)
+        self.assertEqual(with_tty(p.unlock, self.bundle, self.work), 0)
+        p.install(self.work, self.root)
+        host = self.root / p.HOST_PATH
+        pub = Path(f"{host}.pub")
+        target = self.root / "var/lib/sops" / p.CIPHER
+        for file in (host, target, self.work / p.IDENTITY):
+            self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(SystemExit):
+            p.install(self.work, self.root)
+        with self.assertRaises(SystemExit):
+            p.enroll(self.source, pub, "SHA256:wrong")
+        trust = self.base / p.CORAL_HOST
+        self.assertFalse(trust.exists())
+        self.assertEqual(original, self.source.read_bytes())
+        p.enroll(self.source, pub, p.fingerprint(p.public(pub.read_bytes())))
+        self.assertEqual(json.loads(trust.read_text()),
+                         {"address": "coral", "hostKey": p.public(pub.read_bytes())})
+        for identity in ({"host": host}, {"installer": self.work / p.IDENTITY}):
+            with self.assertRaises(SystemExit):
+                p.read_sops((self.base / p.FISHER_LOGIN).read_bytes(), **identity)
+        self.assertNotEqual(self.source.read_bytes(), target.read_bytes())
+        installer = self.work / p.IDENTITY
+        for file in (self.source, target):
+            cipher = file.read_bytes()
+            for key in (p.HOST, host):
+                self.assertEqual(p.decrypt(cipher, host=key), self.values)
+            with self.assertRaises(SystemExit):
+                p.decrypt(cipher, installer=installer)
+        # Old media remain decryptable. A fresh bundle must use another identity.
+        old = (self.bundle / p.CIPHER).read_bytes()
+        self.assertEqual(p.decrypt(old, installer=installer), self.values)
+        self.assertEqual(p.decrypt(old, host=p.HOST), self.values)
+        other = self.base / "another"
+        self.assertEqual(with_tty(p.prepare, self.source, other), 0)
+        with self.assertRaises(SystemExit):
+            p.decrypt((other / p.CIPHER).read_bytes(), installer=installer)
+
+    def test_invalid_media(self):
+        self.assertEqual(with_tty(p.prepare, self.source, self.bundle), 0)
+        self.assertEqual(with_tty(p.unlock, self.bundle, self.work, password=b"wrong"), 1)
+        self.assertFalse((self.work / p.IDENTITY).exists())
+        (self.work / p.CIPHER).unlink()
+        (self.bundle / p.CIPHER).write_bytes(self.source.read_bytes())
+        self.assertEqual(with_tty(p.unlock, self.bundle, self.work), 1)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_schema(self):
+        for change in ({"host_root_password_hash": ""}, {"extra": "x"},
+                       {"github_id_pub": p.host_public()}, {"ssh_id_pub": self.values["github_id_pub"]},
+                       {"fisher_ssh_pub": self.values["ssh_id_pub"]},
+                       {"fisher_ssh_pub": self.values["fisher_ssh_pub"] + self.values["github_id_pub"]}):
+            with self.assertRaises(SystemExit):
+                p.validate(self.values | change)
+
+    def test_login_separation(self):
+        login = self.base / p.FISHER_LOGIN
+        original = login.read_bytes()
+        public_key = p.fisher_key(login)
+        self.assertEqual(original, login.read_bytes())
+        self.assertEqual(self.values["fisher_ssh_pub"], public_key)
+        self.assertEqual(len({public_key.strip(), self.values["ssh_id_pub"].strip(),
+                              self.values["github_id_pub"].strip(), p.host_public()}), 4)
+        fisher = p.read_sops(original, host=p.HOST)
+        self.assertNotIn(fisher["ssh_id"], self.values.values())
+        self.assertNotIn(b"PRIVATE KEY", original)
+        login.unlink()
+        with self.assertRaises(SystemExit):
+            p.prepare(self.source, self.bundle)
+        self.assertFalse(login.exists())
+        self.assertFalse(self.bundle.exists())
+
+    def test_enrollment_guards(self):
+        pub = self.base / "host.pub"
+        pub.write_text(self.values["ssh_id_pub"])
+        original = self.source.read_bytes()
+        with self.assertRaises(SystemExit):
+            p.enroll(self.source, pub, p.fingerprint(p.public(pub.read_bytes())))
+        key = p.keypair(self.base / "server")
+        pub = self.base / "server.pub"
+        for address in ("", "-oProxyCommand=x", "host\nHost *", "coral;other", "coral %h"):
+            with self.assertRaises(SystemExit):
+                p.enroll(self.source, pub, p.fingerprint(key), address)
+        self.assertEqual(self.source.read_bytes(), original)
+        self.assertFalse((self.base / p.CORAL_HOST).exists())
+        p.enroll(self.source, pub, p.fingerprint(key), "192.0.2.1")
+        trust = self.base / p.CORAL_HOST
+        self.assertEqual(json.loads(trust.read_text()), {"address": "192.0.2.1", "hostKey": key})
+        with self.assertRaises(SystemExit):
+            p.enroll(self.source, pub, "SHA256:wrong")
+        self.assertEqual(json.loads(trust.read_text())["address"], "192.0.2.1")
+
+    def test_enroll_legacy(self):
+        legacy = {k: self.values[k] for k in (*p.PASSWORDS, "github_id", "github_id_pub")}
+        self.source.write_bytes(p.encrypt(legacy, p.host_public()))
+        (self.base / p.FISHER_LOGIN).unlink()
+        host = self.base / "server"
+        key = p.keypair(host)
+        p.enroll(self.source, self.base / "server.pub", p.fingerprint(key), "coral.example.org")
+        current = p.decrypt(self.source.read_bytes(), host=host)
+        self.assertTrue(all(current[k] == value for k, value in legacy.items()))
+        self.assertEqual(current["fisher_ssh_pub"], p.fisher_key(self.base / p.FISHER_LOGIN))
+
+
+if __name__ == "__main__":
+    unittest.main()

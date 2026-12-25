@@ -9,6 +9,7 @@
     ../linux/gui.nix
     ../linux/ai
     ./seed-config.nix
+    ./ssh-identity.nix
   ];
 
   home.homeDirectory = "/home/${config.home.username}";

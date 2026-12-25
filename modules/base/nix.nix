@@ -12,21 +12,13 @@
       "flakes"
     ];
 
-    # given the users in this list the right to specify additional substituters via:
-    #    1. `nixConfig.substituers` in `flake.nix`
-    #    2. command line args `--options substituers http://xxx`
-    trusted-users = [ myvars.username ];
+    # Keep Nix daemon trust limited to root. All users can use the caches below.
+    # trusted-users = [ myvars.username ];
 
-    # substituers that will be considered before the official ones(https://cache.nixos.org)
+    # NixOS appends https://cache.nixos.org/ automatically.
     substituters = [
-      # cache mirror located in China
-      # status: https://mirrors.ustc.edu.cn/status/
-      "https://mirrors.ustc.edu.cn/nix-channels/store"
-      # status: https://mirror.sjtu.edu.cn/
-      # "https://mirror.sjtu.edu.cn/nix-channels/store"
-      # others
-      # "https://mirrors.sustech.edu.cn/nix-channels/store"
       "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store"
+      "https://mirrors.ustc.edu.cn/nix-channels/store"
 
       "https://nix-community.cachix.org"
       "https://catppuccin.cachix.org"

@@ -189,6 +189,22 @@ btrfs-compression-stats:
 btrfs-recompress-all $tmp_mode="skip-tmp":
   ^bash shell/btrfs-volume.sh all $env.tmp_mode
 
+# Same volume operations with the Nushell implementation.
+[linux]
+[group('common')]
+btrfs-compression-stats-nu:
+  ^nix shell nixpkgs#compsize -c nu --no-config-file shell/btrfs-volume.nu stats
+
+[linux]
+[group('common')]
+btrfs-recompress-store-nu:
+  ^nu --no-config-file shell/btrfs-volume.nu store
+
+[linux]
+[group('common')]
+btrfs-recompress-all-nu $tmp_mode="skip-tmp":
+  ^nu --no-config-file shell/btrfs-volume.nu all $env.tmp_mode
+
 # Remove all reflog entries and prune unreachable objects
 [group('git')]
 ggc:
