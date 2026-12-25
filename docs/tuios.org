@@ -8,7 +8,7 @@
 | 切换窗格 | =Alt+H/L= 左右换列，=Alt+J/K= 在同一列上下换窗格 |
 | 移动一列 | =Alt+Esc= 进入窗口管理模式，再按 =Shift+H/L=，每次与相邻列交换 |
 | 调整列宽 | 滚动平铺下按 =Alt+R=，在 33%、50%、67% 之间循环 |
-| 在右侧打开 Codex 主对话 | =Alt+M=，焦点留在 Codex |
+| 在右侧打开 Codex 主对话 | =Alt+M=，直接预览时焦点留在 Codex，无法识别时选择历史对话 |
 | 在右侧选择 Codex 侧聊 | =Alt+Shift+M=，输入关键词筛选，=Enter= 打开，=Esc= 取消 |
 | 放大和恢复 | =Alt+F= |
 | 新建窗格 | =Alt+T= 或 =Ctrl+B= → =c= |
@@ -79,6 +79,9 @@ Ventoy 的处理方式见 [[file:live-iso.org::*临时磁盘工具][临时磁盘
 此检查只覆盖文字传输，不覆盖 Codex CLI 0.177.3 的输入框状态或命令执行权限。
 
 按 =Alt+M= 可通过 tuios 报告的会话编号直接阅读主对话。
+如果 hook 还没上报编号、编号失效或主对话尚无已完成的提问，
+会打开与 =Ctrl+Alt+M= 相同的历史列表，由你选择。若上报的是另一条
+有提问的旧对话，仍需用历史列表或显式 UUID 选择目标。
 按 =Alt+Shift+M= 会聚焦右侧的新窗格，用 fzf 选择该主对话下的侧聊。
 列表显示本地时间和首条提问，按最近一次提问或最终回答的时间倒序排列。
 如果窗格上报的会话没有可读侧聊，快捷键会显示同一 =cwd= 下其他主对话的侧聊，
@@ -130,6 +133,21 @@ codex-markless --side-chats THREAD_UUID
 验证时打开分屏，追加一次问答，确认右侧出现最终答案且没有工具日志。
 解析回归测试可在仓库根目录运行
 =nix shell --inputs-from . nixpkgs#python3 -c python3 home/linux/ai/test_codex_markless.py=。
+
+** 放大时看不到预览
+
+直接预览时，=Alt+M= 和 =!codex-markless --split=（含 =!cm=）先对目标窗格
+执行 =tuios zoom-window --off=，再用 =split-window right --no-focus= 保留
+输入焦点。选择器仍会获取焦点。旧版若执行成功却没看到右栏，先按 =Alt+F=
+退出放大，检查已有预览。重复执行会继续切分窗格。
+
+2026-12-25 在 Fisher 上用 tuios 0.13.3、Codex CLI 0.177.3 和 Markless 0.9.29
+验证。原版在放大的 Codex 窗格执行 =--active-pane= 返回 0，抓取新窗格能读到
+提问，但原窗格仍占满 147 列。新版在临时工作区放大 147 列的窗格后执行
+=--split=，用 =tuios list-windows --json= 确认左右各 73、74 列且原焦点未变，
+用 =tuios capture-pane= 确认右栏显示提问。对普通窗格重复 =--off= 不会反向放大。
+未上报会话编号的窗格可复现旧版 =--active-pane= 退出码 2。上方 Python 测试
+覆盖缺失编号和空启动记录的历史回退，以及从侧聊定位主对话的分屏参数。
 
 ** 侧聊焦点实验：为什么不能用 agent_session_id 判断当前阅读位置
 

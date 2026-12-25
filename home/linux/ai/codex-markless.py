@@ -239,6 +239,21 @@ def active_thread(session, pane):
     return UUID(matches[0])
 
 
+def active_main(sessions, session, pane):
+    # Before the first hook or after /resume the id can be absent, stale,
+    # or point to an empty startup rollout. Let the user choose in that case.
+    try:
+        thread = main_thread(sessions, active_thread(session, pane))
+        with rollout_path(sessions, thread).open("rb") as stream:
+            for line in stream:
+                entry = message(parse_record(line))
+                if entry and entry[0] == "提问":
+                    return thread
+    except (ValueError, FileNotFoundError):
+        pass
+    return None
+
+
 def thread_pane(sessions, thread):
     result = subprocess.check_output(["tuios", "list-agents", "--all-sessions", "--json"])
     agents = [agent for agent in json.loads(result)["agents"] if agent.get("harness_id") == "codex"]
@@ -266,17 +281,19 @@ def main():
     pane = os.getenv("TUIOS_PANE_ID")
     session = os.getenv("TUIOS_SESSION")
     env_thread = os.getenv("CODEX_THREAD_ID") if not args.thread else None
+    home = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex").resolve()
+    sessions = home / "sessions"
     if args.history and (args.thread or args.side_chats):
         parser.error("--history takes no thread or --side-chats")
     if args.active_pane:
         pane = os.getenv("TUIOS_ACTIVE_PANE_ID")
         if not pane or not session or args.thread:
             parser.error("--active-pane needs a tuios command key and no thread argument")
-        if not args.history:
-            try:
-                args.thread = active_thread(session, pane)
-            except (ValueError, subprocess.CalledProcessError) as error:
-                parser.error(str(error))
+        if args.side_chats:
+            args.thread = active_thread(session, pane)
+        elif not args.history:
+            args.thread = active_main(sessions, session, pane)
+            args.history = args.thread is None
     elif not args.history and env_thread:
         try:
             args.thread = UUID(env_thread)
@@ -284,9 +301,7 @@ def main():
             parser.error("invalid CODEX_THREAD_ID")
     if not args.history and not args.thread:
         parser.error("pass a thread UUID or set CODEX_THREAD_ID")
-    home = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex").resolve()
-    sessions = home / "sessions"
-    if not args.history and (args.active_pane or args.side_chats):
+    if args.side_chats:
         args.thread = main_thread(sessions, args.thread)
     if args.split or args.active_pane:
         if not pane and env_thread and not args.history:
@@ -298,10 +313,15 @@ def main():
             parser.error("--split requires a tuios pane")
         if not args.history:
             rollout_path(sessions, args.thread)
+        target = ["-w", pane, *(["-s", session] if session else [])]
+        keep_focus = not (args.side_chats or args.history)
+        if keep_focus:
+            # With --no-focus tuios otherwise leaves the preview behind the zoom.
+            subprocess.check_call(["tuios", "zoom-window", *target, "--off"],
+                                  stdout=subprocess.DEVNULL)
         return subprocess.call([
-            "tuios", "split-window", "right", "-w", pane,
-            *(["-s", session] if session else []),
-            *([] if args.side_chats or args.history else ["--no-focus"]),
+            "tuios", "split-window", "right", *target,
+            *(["--no-focus"] if keep_focus else []),
             "--", "env", f"CODEX_HOME={home}", os.environ["CODEX_MARKLESS_BIN"],
             *(["--side-chats"] if args.side_chats else []),
             *(["--directory-fallback"] if args.active_pane and args.side_chats else []),

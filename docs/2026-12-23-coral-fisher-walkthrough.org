@@ -280,27 +280,72 @@ Nu 返回空表或 Bash 找不到时，先确认镜像有没有更新。缺目�
 看最后一条的型号和容量，分清内置硬盘与 U 盘。拔掉不需要的外接盘，尤其是也有同名分区的盘。
 
 *** 先找凭据包，找到再分区
+:PROPERTIES:
+:CUSTOM_ID: ventoy-mount
+:END:
 
-在 Live 终端运行 =lsblk -f= 。找到 U 盘上装有大文件的分区，别选小的引导分区、ISO 自己的卷或内置盘。
-如果数据分区已挂载，直接用它的挂载点，走下面的自定义路径。若尚未挂载且卷标唯一、名为 Ventoy，执行以下命令。
+在 Live 终端找到存放 ISO 和凭据包的 U 盘大分区。按容量、卷标和挂载点核对，避开小的引导分区、ISO 自己的卷和内置盘。
 
-#+caption: Nushell
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
+lsblk -o NAME,KNAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS
+sudo dmsetup ls
+#+end_src
+
+- 已挂载的分区直接使用现有挂载点。确认其 =provision/coral/= 目录下有 =coral.yaml= 和 =installer.key.age= 后，跳到第 2 步。第 3 步用 =--provision= 指向这个目录。
+- 从同一只 Ventoy U 盘启动且数据分区尚未挂载时，优先找 =VentoyPart= 。见下方示例。
+- 若没有 =VentoyPart= ，且已确认数据分区卷标唯一、名为 =Ventoy= ，可按下文的卷标方式挂载。
+
+**** 同盘启动，按 VentoyPart 找到实际设备
+
+例如 =sudo dmsetup ls= 显示下列两行。*只看 VentoyPart 那一行* ，保留 Live 正在使用的 =ventoy= 映射，不要卸载或删除它。
+
+#+begin_example
+ventoy       (254:0)
+VentoyPart   (254:1)
+#+end_example
+
+括号里冒号后的数字就是 =/dev/dm-N= 的 N。这里是 1，对应 =/dev/dm-1= 。每次启动编号都可能变化，
+请与上面 =lsblk= 的 KNAME 列核对，*把命令里的 dm-1 换成现场看到的设备名* 。
+
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
+sudo mkdir -p /run/ventoy
+sudo mount -o ro,nosuid,nodev,noexec /dev/dm-1 /run/ventoy
+#+end_src
+
+挂载成功就跳到[[#ventoy-check][检查凭据文件]]。若之前尝试过其他路径，可按报错定位：
+
+| 挂载来源和报错 | 下一步 |
+|----------------+--------|
+| =/dev/disk/by-label/Ventoy= 指向 =/dev/sda1= 等原始分区，报 =can't open blockdev= | 原始分区可能正被 Live 占用。用 =sudo dmsetup ls= 查找 =VentoyPart= 。 |
+| =/dev/mapper/VentoyPart= 报 =can't lookup blockdev= | 映射存在时，指向它的软链接仍可能不可用。按上例直接挂载对应的 =/dev/dm-N= 。 |
+
+**** 没有 VentoyPart，按卷标挂载
+
+#+caption: Nushell 和 Bash 通用
 #+begin_src nu
 sudo mkdir -p /run/ventoy
 sudo mount -o ro,nosuid,nodev,noexec /dev/disk/by-label/Ventoy /run/ventoy
-ls /run/ventoy/provision/coral/ | select name size
 #+end_src
 
-#+caption: Bash
-#+begin_src bash
-sudo mkdir -p /run/ventoy
-sudo mount -o ro,nosuid,nodev,noexec /dev/disk/by-label/Ventoy /run/ventoy
-ls -l /run/ventoy/provision/coral/
+卷标不同就替换为实际卷标。若挂载失败且 =sudo dmsetup ls= 里只有 =ventoy= ，不要猜编号或拔盘。
+先核对[[https://www.ventoy.net/cn/doc_linux_remount.html][Ventoy Linux Remount 官方说明]]第 3 节，找到凭据包再继续。
+
+**** 检查凭据文件
+:PROPERTIES:
+:CUSTOM_ID: ventoy-check
+:END:
+
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
+findmnt --mountpoint /run/ventoy
+ls /run/ventoy/provision/coral/
 #+end_src
 
-应同时看见 =coral.yaml= 和 =installer.key.age= 。如果卷标不同，按实际设备替换 mount 的来源。
-=ro= 只读，另外三项限制从这次挂载使用特权位、设备节点或执行程序。真正运行的安装器在 ISO 里。
-不要把包挂到 =/mnt= 下面，那是未来的系统根目录。若已挂载在其他地方，就在第 3 步用 =--provision= 指到两个文件所在的目录。
+确认挂载来源正确，目录下同时有 =coral.yaml= 和 =installer.key.age= 。此时第 3 步可直接用 =sudo install-coral --static= 。
+=ro= 只读，另外三项限制从这次挂载使用特权位、设备节点或执行程序。安装器在 ISO 里。
+不要把凭据包挂到 =/mnt= 下面，那是未来的系统根目录。
 
 ** 2. 准备两个空分区，已有合格分区就跳到第 3 步
 
@@ -2504,6 +2549,7 @@ nix shell nixpkgs#python3 -c python3 -B tests/test_coral_shells.py Examples Reco
 | 现象 | 先看什么 | 如何读结果 |
 |------+----------+------------|
 | prepare 提示 Use a new bundle directory | 检查 U 盘目录及旧包是否还有用 | 输出目录必须不存在。不要把 Fisher 原件删了来重试。 |
+| Ventoy 报 =can't open blockdev= 或 =can't lookup blockdev= | =sudo dmsetup ls= ，找 =VentoyPart= | 按[[#ventoy-mount][第 1 步的映射示例]]核对并只读挂载 =/dev/dm-N= 。 |
 | Missing or unsafe file | 核实实际挂载点和两个文件名，确认不是符号链接 | --provision 参数指向目录，不能只传某个文件。 |
 | incorrect passphrase 或 ciphertext do not match | 确认输入的是临时口令，两份文件来自同一次 prepare | 在 unlock 阶段停止时尚未格式化。忘记临时口令可从原件重新制包。 |
 | 格式化后提示 Coral verification failed | =findmnt -R /mnt= ，核对目标盘、密钥和密文是否存在 | 已过写盘界限。保留现场，不要删主机密钥，不要清签名强行重试。 |
@@ -2585,6 +2631,13 @@ test -f tests/test_coral_provision.py && \
 按功能选择最近一次验证。12 月 25 日的脚本和配置检查没有覆盖新版 ISO 的完整安装。
 下方断网整机演练使用的是 12 月 24 日的四字段版本。保留旧阶段的版本、命令和观察结果，供定位哪次改动引入差异。
 历史命令里的构建链接名、系统名和当时的安装前提只适用于对应版本。新装请回[[#quick-install][文首步骤]]。
+
+** Coral 实机从 Ventoy 启动并挂载同盘数据分区（2026-12-25）
+
+在 Coral 从 Ventoy 启动 Fisher Live 后，按卷标挂载 =/dev/sda1= 报 =can't open blockdev= ，
+改用 =/dev/mapper/VentoyPart= 报 =can't lookup blockdev= 。现场按[[#ventoy-mount][第 1 步]]从 =sudo dmsetup ls= 读取
+=VentoyPart= 的次设备号，改用 =/dev/dm-N= 只读挂载成功。此项只验证了同盘挂载，未覆盖完整安装。
+[[https://www.ventoy.net/cn/doc_linux_remount.html][上游说明]]适用于 Ventoy 1.1.18 及以后。仓库[[file:live-iso.org::*临时磁盘工具][制盘工具]]固定为 1.1.19，现场 U 盘版本未单独核实。
 
 ** 交接步骤与版本识别（2026-12-25）
 

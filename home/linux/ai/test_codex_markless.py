@@ -99,6 +99,9 @@ class SideChatTest(unittest.TestCase):
         with patch.dict(os.environ, env), patch.object(sys, "argv", ["codex-markless", "--split"]):
             self.assertEqual(module["main"](), 0)
         query.assert_not_called()
+        self.assertEqual(split.call_args_list[0].args[0],
+                         ["tuios", "zoom-window", "-w", "pane", "-s", "test", "--off"])
+        self.assertIn("--no-focus", split.call_args.args[0])
         self.assertEqual(split.call_args.args[0][-1], str(side))
 
     @patch("subprocess.call", return_value=0)
@@ -114,6 +117,8 @@ class SideChatTest(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", args):
             self.assertEqual(module["main"](), 0)
         query.assert_called_once_with(["tuios", "list-agents", "--all-sessions", "--json"])
+        self.assertEqual(split.call_args_list[0].args[0],
+                         ["tuios", "zoom-window", "-w", "target", "-s", "other", "--off"])
         command = split.call_args.args[0]
         self.assertEqual(command[:7], ["tuios", "split-window", "right", "-w", "target", "-s", "other"])
         self.assertEqual(command[-1], str(side))
@@ -171,7 +176,25 @@ class SideChatTest(unittest.TestCase):
 
     @patch("subprocess.call", return_value=0)
     @patch("subprocess.check_output")
+    def test_main_shortcut_without_readable_hook_opens_history(self, query, split):
+        env = dict(CODEX_HOME=str(self.sessions.parent), TUIOS_ACTIVE_PANE_ID="pane",
+                   TUIOS_SESSION="test", CODEX_MARKLESS_BIN="codex-markless")
+        for thread in (None, "", "invalid", str(uuid4()), str(self.parent)):
+            agent = {"window_id": "pane", "harness_id": "codex", "agent_session_id": thread}
+            query.return_value = json.dumps({"agents": [] if thread is None else [agent]})
+            split.reset_mock()
+            with self.subTest(thread=thread), patch.dict(os.environ, env, clear=True), \
+                    patch.object(sys, "argv", ["codex-markless", "--active-pane"]):
+                self.assertEqual(module["main"](), 0)
+                split.assert_called_once()
+                command = split.call_args.args[0]
+                self.assertEqual(command[-1], "--history")
+                self.assertNotIn("--no-focus", command)
+
+    @patch("subprocess.call", return_value=0)
+    @patch("subprocess.check_output")
     def test_shortcuts_from_side_chat(self, query, split):
+        self.parent = self.create("user", data=event("UserMessage", "主对话"))
         side = self.create("tui_side_chat", self.parent)
         query.return_value = json.dumps({"agents": [
             {"window_id": "pane", "harness_id": "codex", "agent_session_id": str(side)}
@@ -179,6 +202,7 @@ class SideChatTest(unittest.TestCase):
         env = dict(CODEX_HOME=str(self.sessions.parent), TUIOS_ACTIVE_PANE_ID="pane",
                    TUIOS_SESSION="test", CODEX_MARKLESS_BIN="codex-markless")
         for selector in (False, True):
+            split.reset_mock()
             args = ["codex-markless", "--active-pane"]
             if selector:
                 args.append("--side-chats")
@@ -189,6 +213,11 @@ class SideChatTest(unittest.TestCase):
             self.assertEqual("--side-chats" in command, selector)
             self.assertEqual("--directory-fallback" in command, selector)
             self.assertEqual("--no-focus" in command, not selector)
+            if selector:
+                split.assert_called_once()
+            else:
+                self.assertEqual(split.call_args_list[0].args[0],
+                                 ["tuios", "zoom-window", "-w", "pane", "-s", "test", "--off"])
 
 
 class SyncTest(unittest.TestCase):
