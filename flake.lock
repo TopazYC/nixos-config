@@ -501,10 +501,10 @@
     "mysecrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1798069644,
-        "narHash": "sha256-t+5g19KIRpyq2zauUtxqtu+fHwVBUBHbon6eAvJj8UI=",
+        "lastModified": 1798197345,
+        "narHash": "sha256-Vs0NTlpJQ9CzLV7tnmPA9ESroTguv3Xf5LK+cAJEy6U=",
         "ref": "refs/heads/main",
-        "rev": "21d991bf12416d63aadf91ea3a568d7c6fa4ab07",
+        "rev": "62fb0fc1fe98856d3a21a560d3749df01bce559d",
         "shallow": true,
         "type": "git",
         "url": "ssh://git@github.com/TopazYC/secrets.git"

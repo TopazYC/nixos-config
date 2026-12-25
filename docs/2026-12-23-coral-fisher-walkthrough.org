@@ -461,7 +461,7 @@ Nu 中的 devices 保留了所有磁盘的记录，最后一行只显示两个�
 - 成功后运行 =sudo reboot= ，重启时拔掉 U 盘，从内置硬盘启动。
 - 如果格式化后报错，先保留报错信息，运行 =findmnt -R /mnt= 和第 3 步的 lsblk 查看现状。不要为重试清除签名或重新分区。详见 [[#install][安装器检查与失败处理]]。
 
-** 5. 用 Topaz 登录新系统，取回公钥
+** 5. 用 Topaz 登录新系统，记录主机指纹
 :PROPERTIES:
 :CUSTOM_ID: first-boot
 :END:
@@ -492,9 +492,12 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 头两个受保护的文件应为 =600 root:root= 。GitHub 私钥链接应通向 =/run/secrets.d/= 下的文件。
 四行指纹依次对应 GitHub 客户端、Coral 用户、允许登入的 Fisher 用户、Coral 服务器。
 倒数第二行应与准备二显示的 Fisher login fingerprint 相同。这里都只读公钥。
-*最后一行才是主机指纹。* 记下完整的 =SHA256:…= ，与第 4 步核对，供第 8 步独立校验。
+*最后一行才是主机指纹。* 用手机拍清楚完整的 =SHA256:…= ，与第 4 步核对，供第 8 步独立校验。
+指纹是从公钥算出的摘要。同一把公钥的指纹相同，但只有照片上的指纹无法还原公钥。
+Fisher 需要公钥来加密和验证 SSH 主机身份，需要照片上的指纹来确认取到的确实是这把公钥。
 
-现在可以插回 U 盘，用文件管理器挂载可写的数据分区。把 =/etc/ssh/ssh_host_ed25519_key.pub=
+如果 Fisher 能通过 Tailscale 或局域网访问 Coral 的 TCP 35555 端口，[[#enroll][第 8 步]]可以直接从网络取公钥，无需插回 U 盘。
+如果不确定能否连通，可以先留一份 U 盘副本。用文件管理器挂载可写的数据分区，把 =/etc/ssh/ssh_host_ed25519_key.pub=
 复制到 U 盘顶层，命名为 =coral-host.pub= ，然后安全弹出。只复制这一个以 .pub 结尾的公钥。
 不要带走同名的无后缀文件，不用把目标盘的密文带回去。
 
@@ -554,7 +557,7 @@ ip -4 addr
 
 如果两端都已加入同一个 tailnet，使用 =tailscale status= 核对这台机器在 MagicDNS 中确实叫 coral。
 不能解析这个名字时，记下局域网地址、Tailscale IP 或能解析的域名，第 8 步用 =--address= 指定。
-第 8 步要先核验服务器是谁，第 9 步再让 Fisher 使用新配置。因此首次连接测试安排在[[#ssh-check][第 9 步]]。
+第 8 步可以通过网络读取主机公钥，无需登录。使用 Fisher 新配置的首次登录测试安排在[[#ssh-check][第 9 步]]。
 
 如需通过 Tailscale 远程访问，两端首次联网分别运行 =sudo tailscale up= ，按链接授权并用 =tailscale status= 检查。详见[[#tailscale][远程接入]]。
 
@@ -562,7 +565,8 @@ ip -4 addr
 
 - [ ] 拔掉 U 盘后能从内置盘独立启动。
 - [ ] 无需手动登录桌面，校园网就能恢复。
-- [ ] 确认 sshd 正常，记录地址、主机指纹并带回公钥。如果没有其他本地管理手段，在第 9 步测试通过前保持能接触 Coral 的键盘和屏幕。
+- [ ] 确认 sshd 正常，记录地址和完整主机指纹。若不便通过网络取公钥，确认 U 盘顶层有 =coral-host.pub= 。
+- [ ] 如果没有其他本地管理手段，在第 9 步测试通过前保持能接触 Coral 的键盘和屏幕。
 - [ ] 已检查挂载、图形登录和失败服务。需要无线备用时，也做过拔线和插回测试。
 
 ** 8. 回到 Fisher，登记 Coral 的主机公钥
@@ -570,24 +574,71 @@ ip -4 addr
 :CUSTOM_ID: enroll
 :END:
 
-在 Fisher 挂载刚带回的 U 盘。下面重新设置两个变量，按实际挂载点修改 usb。
-把最后一个参数换成你在 Coral 屏幕上独立记下的完整指纹，保留 =SHA256:= 前缀。
-直接从 U 盘上这份公钥算出指纹再交给命令，会失去发现文件被调换的机会。
+在 Fisher 上从 A、B 中选一种取得公钥，然后在同一个终端继续做 C。两种方式都要用到[[#first-boot][第 5 步]]在 Coral 屏幕上记录的指纹。
+
+*** A. 通过 Tailscale 或局域网取公钥
+
+U 盘里没有 =coral-host.pub= 也可以走这条路。用 Tailscale 时，先运行 =tailscale ping coral= 确认能找到设备。
+如果名字无法解析，把下面 =ssh-keyscan= 命令中的 =coral= 换成第 7 步记录的 IP 或域名。
+*必须指定 =-p 35555= 。* 省略时会连接默认端口 22，即使 Tailscale 能收到回复，保存的文件也可能是空的。
+
+#+caption: Nushell
+#+begin_src nu
+let file = (mktemp -d | path join coral-host.pub)
+ssh-keyscan -T 5 -p 35555 -t ed25519 coral | cut -d ' ' -f 2- | save $file
+ssh-keygen -lf $file
+#+end_src
+
+#+caption: Bash
+#+begin_src bash
+file="$(mktemp -d)/coral-host.pub"
+ssh-keyscan -T 5 -p 35555 -t ed25519 coral | cut -d ' ' -f 2- > "$file"
+ssh-keygen -lf "$file"
+#+end_src
+
+=cut= 去掉首列的主机名和端口，留下以 =ssh-ed25519= 开头的公钥。每次从第一行开始运行都会使用新的临时目录。
+如果没有显示指纹，先单独运行 =ssh-keyscan -T 5 -p 35555 -t ed25519 coral= 查看输出。
+仍然没有公钥时，按第 7 步检查地址、sshd 和端口，或改用 B。看到指纹后跳到 C。
+
+*** B. 从 U 盘读取公钥
+
+挂载 U 盘，把下面的 =usb= 变量改成实际挂载点。这里只读取 U 盘顶层的公钥，不会修改盘里的文件。
+如果出现 =Missing or unsafe file= ，确认文件已经按第 5 步复制并命名，且不是符号链接。
+安装包里的 =provision/coral/coral.yaml= 不能代替公钥。
+
+#+caption: Nushell
+#+begin_src nu
+let usb = '/run/media/Topaz/Ventoy'
+let file = ($usb | path join coral-host.pub)
+ssh-keygen -lf $file
+#+end_src
+
+#+caption: Bash
+#+begin_src bash
+usb=/run/media/Topaz/Ventoy
+file="$usb/coral-host.pub"
+ssh-keygen -lf "$file"
+#+end_src
+
+*** C. 核对指纹并登记
+
+将上一步显示的完整指纹与 Coral 屏幕的照片逐字核对。没有指纹或两者不一致时先停下。
+一致后，把下面的最后一个参数换成 *照片上的完整指纹* ，保留 =SHA256:= 前缀。
+当前 =enroll= 要求传入这个参数，没有输入 yes 的确认环节。不要把刚下载或从 U 盘读到的公钥算出的指纹自动填回命令，
+否则即使公钥被调换，校验也会通过。
 
 #+caption: Nushell
 #+begin_src nu
 cd ~/nixos-config
 let sourceFile = ($nu.home-dir | path join Projects secrets secrets coral.yaml)
-let usb = '/run/media/Topaz/Ventoy'
-nix run .#coral-provision -- enroll $sourceFile ($usb | path join coral-host.pub) 'SHA256:换成你记录的指纹'
+nix run .#coral-provision -- enroll $sourceFile $file 'SHA256:换成你记录的指纹'
 #+end_src
 
 #+caption: Bash
 #+begin_src bash
 cd ~/nixos-config
 sourceFile="$HOME/Projects/secrets/secrets/coral.yaml"
-usb=/run/media/Topaz/Ventoy
-nix run .#coral-provision -- enroll "$sourceFile" "$usb/coral-host.pub" 'SHA256:换成你记录的指纹'
+nix run .#coral-provision -- enroll "$sourceFile" "$file" 'SHA256:换成你记录的指纹'
 #+end_src
 
 默认地址是 =coral= 。如果用指定 IP 或域名，在上面那行命令的指纹后面追加 =--address 192.0.2.42= 或 =--address coral.example.org= ，
@@ -1512,7 +1563,7 @@ external = config.coral.install;
 
 **** 第五步 enroll，让以后重建的系统认识这台机器
 
-它读取带回的公钥，拒绝 Fisher 自己的公钥，也拒绝指纹与预期不一致的输入。
+它读取从网络或 U 盘取得的公钥，拒绝 Fisher 自己的公钥，也拒绝指纹与预期不一致的输入。
 通过后才解开 Fisher 本地的原件，指定两台主机重新加密，并由 Fisher 自己解密比对。
 新密文和登记信息分别写在同目录临时文件里，flush 后用 os.replace 替换各自的文件名。
 这是两次单文件替换。若写入中断，应核对两份文件是否同时更新，重新执行核验后再提交。
@@ -2550,7 +2601,8 @@ nix shell nixpkgs#python3 -c python3 -B tests/test_coral_shells.py Examples Reco
 |------+----------+------------|
 | prepare 提示 Use a new bundle directory | 检查 U 盘目录及旧包是否还有用 | 输出目录必须不存在。不要把 Fisher 原件删了来重试。 |
 | Ventoy 报 =can't open blockdev= 或 =can't lookup blockdev= | =sudo dmsetup ls= ，找 =VentoyPart= | 按[[#ventoy-mount][第 1 步的映射示例]]核对并只读挂载 =/dev/dm-N= 。 |
-| Missing or unsafe file | 核实实际挂载点和两个文件名，确认不是符号链接 | --provision 参数指向目录，不能只传某个文件。 |
+| 安装时提示 Missing or unsafe file | 核实实际挂载点和两个文件名，确认不是符号链接 | --provision 参数指向目录，不能只传某个文件。 |
+| 登记时找不到 coral-host.pub，或 ssh-keyscan 保存了空文件 | [[#enroll][第 8 步]]检查公钥来源和 =-p 35555= | 可通过网络重新取公钥。只有指纹与 Coral 屏幕上的独立记录一致时才继续。 |
 | incorrect passphrase 或 ciphertext do not match | 确认输入的是临时口令，两份文件来自同一次 prepare | 在 unlock 阶段停止时尚未格式化。忘记临时口令可从原件重新制包。 |
 | 格式化后提示 Coral verification failed | =findmnt -R /mnt= ，核对目标盘、密钥和密文是否存在 | 已过写盘界限。保留现场，不要删主机密钥，不要清签名强行重试。 |
 | 日常构建提示 Enroll Coral | 检查锁定的是草稿、USB 副本还是正式密文 | 回到第 8 步核实公钥，确认提交和锁文件都已更新。 |
@@ -2667,6 +2719,13 @@ Nix 2.35.6、Nushell 0.117.0、Python 3.14.10。用 =python3 -B tests/test_coral
 两种配置均构建通过。核对生成的 activate 中 coralRecovery 排在两个解密步骤之后，dry-activate 不写副本。
 把该片段的目标目录改为临时目录运行，成功时密文逐字节相同且权限为 0600，模拟前序失败或复制失败时旧副本保留。
 未激活实体机，实际重启后的核对方法见[[#coral-recovery][回退说明]]。
+
+** Fisher 通过 Tailscale 取回 Coral 主机公钥（2026-12-25）
+
+Fisher 使用 OpenSSH 10.6p2，Coral 的 [[file:../hosts/coral/default.nix][sshd 配置]]指定 TCP 35555。
+实机上 =tailscale ping coral= 收到回复，但连接 TCP 22 被拒绝，默认端口的 =ssh-keyscan= 没有返回公钥。
+按[[#enroll][第 8 步]]指定 =-p 35555 -t ed25519= 后取得公钥，=ssh-keygen -lf= 显示的完整指纹与现场记录一致。
+这次只验证了公钥获取和指纹核对，SSH 用户登录与远端解密另见[[#ssh-check][第 9 步]]。
 
 ** SSH 用户身份与主机信任（2026-12-24）
 :PROPERTIES:
