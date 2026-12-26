@@ -6,7 +6,8 @@
 #+property: header-args :eval never
 
 * 一眼看完
-点问题看操作和原理。「已构建」表示新配置已通过构建，旧系统和旧 U 盘仍按原来的方式工作。
+点问题看操作和原理。想按时间学习，先看[[#smoothen-history][逐提交导读]]。还没提交的内容见[[#smoothen-pending][工作区记录]]。
+「已构建」表示新配置已通过构建，旧系统和旧 U 盘仍按原来的方式工作。
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
@@ -15,10 +16,72 @@
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
 | [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 24 项，两版已核对 |
 | [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 和 Coral 在图形登录时补齐，Fisher Live 输一次口令导入。 | 已构建，待部署实测 |
+| [[#markless-window][为什么打开问答预览后焦点跑了？]] | 新版会打开独立窗格，默认滚动布局下按 Alt+H 回去。 | 已验证预览内容，前台焦点待实测 |
+| [[#smoothen-pending][为什么没改配置，Git 却显示触摸板文件变了？]] | 快捷键也会改写仓库里的开关。 | 工作区差异，未提交 |
 | [[#side-chats][换了侧聊，怎样接着上次的进度？]] | 在这里查用法和原理，侧聊从交接页接手。 | 已建立 |
 
 * 临时计划
 目前没有待恢复的临时安排。
+
+* 逐提交导读
+:PROPERTIES:
+:CUSTOM_ID: smoothen-history
+:END:
+
+从 =eab2bb2= 开始，两份 Smoothen 文档第一次出现在仓库里。这里从这次提交本身讲到 =coral-dev= 的最新提交，
+再单列工作区。所有主题都收录，包括不影响安装的桌面小改动。只关心装机，可以直接看[[file:2026-12-23-coral-fisher-walkthrough.org::#quick-install][当前操作步骤]]。
+
+** eab2bb2 · 2026-12-26，第一次整理
+
+一次提交可以解决好几个互不依赖的问题。下面按每个问题怎样从源码传到使用者面前来读，点第一列看具体操作、原理和验证。
+
+| 从哪个问题开始 | 修改了什么，为什么管用 |
+|----------------+------------------------|
+| [[#side-chats][侧聊怎样交接]] | =AGENTS.md= 增加读写约定，=docs/smoothen-guide.org= 留下操作和原理，=docs/smoothen-handoff.org= 提供接手所需的事实。 |
+| [[#niri-workspaces][窗口找不到工作区]] | =home/linux/gui/niri/default.nix= 提供默认声明，=home/hosts/coral.nix= 去掉空配置，=home/hosts/fisher.nix= 把双屏覆盖限制在日常系统。窗口规则终于有了可用的目标。 |
+| [[#coral-offline-eval][断网后求值卡住]] | =outputs/x86_64-linux/src/fisher.nix= 让镜像带上公开输入和断网测试，旁边的 =coral.nix= 让安装配置按需读取 AI 包。一个补齐所需文件，一个避免多余下载。 |
+| [[#coral-test][两套终端命令怎样对齐]] | [[file:2026-12-23-coral-fisher-walkthrough.org::#coral-test][安装教程]]给检查项命名。=installer/coral-test/sync.py= 将同一份菜单和命令生成到 =check.sh= 和 =check.nu= ，=tests/test_coral_shells.py= 防止两版逐渐不同。 |
+| [[#wallesspku][订阅从哪里来]] | =hosts/fisher/clash-subscriptions.nix= 选择日常密文。=hosts/fisher/wallesspku.asc= 给 Live 使用，=secrets/fisher-live-passphrase.age= 留给 Fisher 取回口令。=hosts/coral/secrets.nix= 只在登记匹配时选用同目录的 =wallesspku.sops.yaml= 。[[file:live-iso.org][镜像说明]]区分两种口令。 |
+| [[file:clash-verge.org::#coral-nostate][有订阅却连不上网]] | =modules/nixos/desktop/networking/= 下的 =clash-verge.nix= 在启动前调用 =clash-profiles.py= 补订阅，再补 DNS 例外。=hosts/coral/pku.nix= 指定校园网相关域名，=tests/test_clash_profiles.py= 检查合并行为，=docs/clash-verge.org= 记录联网排查。 |
+| [[#markless-window][预览怎样打开]] | =home/linux/ai/= 下的 =codex-markless.py= 改用独立窗格，=codex-markless.nix= 更新快捷键描述，=test_codex_markless.py= 检查参数。=docs/tuios.org= 和教程第六章同步更新。 |
+
+** 5cf3182 · 2026-12-26，给 Coral 加上 Git 签名
+
+第一次提交后，Coral 已有推送用的密钥。这次在 =hosts/coral/provision.py= 增加独立签名身份，=hosts/coral/secrets.nix= 检查接收者并交付，
+=home/hosts/coral.nix= 连接到 Git。=tests/test_coral_provision.py= 还要保证安装包没有多带私钥。
+教程为 =signing= 新增检查，两版脚本随之更新。手记和交接页分别保留[[#coral-signing][具体操作和验签方法]]与[[file:smoothen-handoff.org::#coral-signing][仍待部署的部分]]。
+
+** 工作区里还有什么
+:PROPERTIES:
+:CUSTOM_ID: smoothen-pending
+:END:
+
+2026-12-26，以 =5cf3182= 为参照。核对时没有已暂存或未跟踪的文件。以下是未暂存的差异，尚未进入提交历史。
+
+- *文档* 。[[file:../AGENTS.md][仓库指引]]和[[file:smoothen-handoff.org::#history-audit][交接页]]确定两条历史各从哪里开始，手记补上按版本阅读的入口。[[file:2026-12-23-coral-fisher-walkthrough.org::#history][安装教程]]保留原 A 至 E 的编号，接着讲到开发分支，并提醒两台机器先核对分支再核对锁文件。
+- *触摸板* 。[[file:../home/linux/gui/niri/conf/libinput.kdl][libinput.kdl]] 的 =off // NIRI-TOUCHPAD-OFF= 变成了 =// NIRI-TOUCHPAD-OFF= 。双斜线后是注释。去掉前面的 =off= ，Niri 就不再从这一行读到禁用指令。仅凭差异无法确定谁改了它。
+
+在使用这套配置的 Niri 桌面上，先滑动和轻点确认当前状态。需要切换时按一次 =Mod+Shift+T= ，想恢复就再按一次。
+[[file:../home/linux/gui/niri/conf/keybindings.kdl][键位]]调用[[file:../home/linux/gui/niri/conf/toggle-touchpad.nu][脚本]]，它会在仓库文件中替换这行文字。[[file:../home/linux/gui/niri/default.nix][Home Manager]] 让桌面配置链接到它，
+[[file:../home/linux/gui/niri/conf/config.kdl][Niri 入口]]再把它读进来。这就解释了为何一次按键也能留下 Git 差异。此次只核对了文件，未切换实际触摸板。Fisher 的双接口问题见[[file:fisher-touchpad-input.org][实机记录]]。
+
+* 为什么打开问答预览后焦点跑了？
+:PROPERTIES:
+:CUSTOM_ID: markless-window
+:END:
+
+** 照着做
+在采用新版配置的 tuios 里，按 =Alt+M= 看主对话，按 =Alt+Shift+M= 选择侧聊。默认滚动布局下，预览会在右边新开一列。
+按 =Alt+H= 回左边继续输入，或在预览里按 =q= 关闭。布局不同时，新窗格位置由 tuios 决定。
+
+** 为什么命令还叫 --split
+旧实现先退出放大，再把一个窗格分成两半。新版保留旧命令名，让 =!cm= 等已有入口继续可用。
+[[file:../home/linux/ai/codex-markless.py][Python 程序]]用对话编号选内容，用 =TUIOS_SESSION= 选会话。
+如果从 Codex 运行而进程缺少会话名，程序可用对话编号反查唯一匹配，必要时借助主对话找出侧聊所在的会话。
+最后用 =new-window= 新建名为 Markless 的窗格。它没有传入保持原焦点的选项，所以预期焦点随新窗格移动。
+
+2026-12-26 在 Fisher 用 Python 3.14.10 核对[[file:../home/linux/ai/test_codex_markless.py][测试]]中的命令参数。
+[[file:tuios.org::*新建窗格与旧版分屏][tuios 0.13.3 的实测]]确认预览可以显示模拟提问并正常退出，测试刻意让原窗格保留焦点，尚未验证前台焦点变化。
 
 * Coral 怎样给 Git 提交和标签签名？
 :PROPERTIES:
