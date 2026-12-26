@@ -26,6 +26,14 @@
 - 另看 =git status --short --branch= 、 =git diff --cached= 、 =git diff= 和 =git ls-files --others --exclude-standard= 。同一路径可同时有两层差异。未提交项标明状态，提交后用实际提交号归档，撤销后更新现状，保留有学习价值的过程。不要为了归档而暂存或提交文件。
 
 * 当前交接
+** Coral 独立虚拟桌面
+:PROPERTIES:
+:CUSTOM_ID: coral-desktop
+:END:
+2026-12-26，[[file:smoothen-guide.org::#coral-desktop][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][现场验收]]。只做独立桌面，不接管物理屏。[[file:../hosts/coral/default.nix][正式 Coral]] 单独启用 =remote-desktop.headless.enable= ，不要联动 Moonlight 或 Sunshine。
+- [[file:../modules/nixos/desktop/networking/remote-desktop.nix][共享模块]]的两个系统服务使用 Topaz 和独立的 =/run/coral-desktop= ，Biri 不带 =--session= 。勿改全局 Niri 或导入本地用户会话。WayVNC 只绑定 tailscale0 IPv4，TCP 5900。凭据在 Coral 本机生成，不打印或提交。
+- Biri 64218b5、wayvnc 0.10.2。正式 Coral 构建、离线求值和教程 quick 通过。[[file:../tests/coral-desktop.py][回环测试]]通过 X509Plain 登录、取帧、F12、鼠标切焦和重连。未部署。部署后运行 =nu installer/coral-test/check.nu desktop= ，验证停在 greetd 时从 Fisher 连接、本地登录注销及查看器证书校验。
+
 ** Coral 的 Git 签名
 :PROPERTIES:
 :CUSTOM_ID: coral-signing

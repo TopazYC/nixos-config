@@ -20,6 +20,7 @@ def main [item: string = 'help'] {
   registered   Coral · 第 9 步，查看私有输入是否有正式密文（可能联网）
   decrypt      Coral · 第 9 步，用本机身份试解密，丢弃明文（sudo、可能联网）
   signing      正式 Coral · 第 9 步，检查 Git 签名设置和签名公钥指纹
+  desktop      正式 Coral · 第 9 步，检查虚拟桌面、Tailscale 地址和 VNC 监听范围
   recovery     Coral · 第 9 步，确认当前代和回退副本权限（sudo）
   cache        Fisher · 第一章，对照 Nix 信任配置和当前系统（可能联网）
   seed         Live 或 Coral · 第五章，查看源码快照里的维护脚本
@@ -123,6 +124,11 @@ def main [item: string = 'help'] {
       git config --get commit.gpgsign
       git config --get tag.gpgsign
       ssh-keygen -lf ~/.ssh/github_sign.pub
+    }
+    'desktop' => {
+      systemctl is-active coral-desktop.service coral-wayvnc.service
+      tailscale ip -4
+      ss -ltn 'sport = :5900'
     }
     'recovery' => {
       grep -F -e 'CoralInstall: using local recovery ciphertext' -e 'Coral: activation failed, keeping the previous' /run/current-system/activate

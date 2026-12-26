@@ -22,6 +22,9 @@
     emacs-overlay.inputs.nixpkgs.follows = "nixpkgs";
     nixos-hardware.url = "github:nixos/nixos-hardware";
 
+    # Used only by Coral's independent remote session.
+    biri.url = "github:barrulus/biri/main";
+
     # add git hooks to format nix code before commit
     pre-commit-hooks = {
       url = "github:cachix/git-hooks.nix";

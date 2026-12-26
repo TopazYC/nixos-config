@@ -23,6 +23,7 @@
 | 已装过一次，准备重装 | [[#reinstall][重装清单]] | 知道哪些可以复用，哪些必须更新 |
 | 只想读代码或查一个提交 | [[#start][按问题读]]、[[#history][从头读]]、[[#after-e][接着 E 读]]、[[#coral-dev][coral-dev 和未提交改动]] | 看懂每次改动前后的区别，找到源码和验证结果 |
 | 想少敲几行检查命令 | [[#coral-test][检查脚本速查]] | 选一项运行，Bash 和 Nu 均可 |
+| 在 Fisher 打开独立图形桌面 | [[#coral-desktop][第 9 步的桌面验收]] | 正式 Coral 可以停在本地登录界面，远程窗口独立保留。 |
 | 遇到报错或想看实测 | [[#trouble][按现象排查]]、[[#evidence][分版本验证记录]] | 判断能否安全重试，分清模拟测试和实机结果 |
 
 *先备份要保留的数据。* 这条流程面向新装。第 2 步写分区表，第 4 步确认后格式化。
@@ -82,6 +83,7 @@
 | registered | Coral | 第 9 步，查看私有输入是否有正式密文（可能联网） |
 | decrypt | Coral | 第 9 步，用本机身份试解密，丢弃明文（sudo、可能联网） |
 | signing | 正式 Coral | 第 9 步，检查 Git 签名设置和签名公钥指纹 |
+| desktop | 正式 Coral | 第 9 步，检查虚拟桌面、Tailscale 地址和 VNC 监听范围 |
 | recovery | Coral | 第 9 步，确认当前代和回退副本权限（sudo） |
 | cache | Fisher | 第一章，对照 Nix 信任配置和当前系统（可能联网） |
 | seed | Live 或 Coral | 第五章，查看源码快照里的维护脚本 |
@@ -978,6 +980,29 @@ ssh-keygen -lf ~/.ssh/github_sign.pub
 检查只读配置和公钥，实际签名还需看新提交。完整步骤见[[file:smoothen-guide.org::#coral-signing][配置手记]]。
 旧版锁文件与 =CoralInstall= 都不会启用这份签名配置。恢复副本仍只包含七字段登录凭据。
 
+*** 正式 Coral 的独立虚拟桌面
+:PROPERTIES:
+:CUSTOM_ID: coral-desktop
+:END:
+
+这是正式系统的可选验收。安装盘、首次安装代和回退到 =CoralInstall= 的系统都没有这个服务。
+在 Coral 上运行下面的检查，或在仓库根目录用 =nu installer/coral-test/check.nu desktop= 。
+
+#+name: coral-test-desktop-both
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
+systemctl is-active coral-desktop.service coral-wayvnc.service
+tailscale ip -4
+ss -ltn 'sport = :5900'
+#+end_src
+
+两行 =active= 说明进程活着。再核对最后一张表中本地监听地址是否为上一行的 Tailscale IPv4 加端口 5900。
+尚未获得地址时服务可能正在等待。若出现通配监听或校园网地址，暂停连接并排查监听来源。
+
+在 Fisher 按[[file:smoothen-guide.org::#coral-desktop][手记]]取回本机生成的凭据，核对服务器证书，再连接虚拟桌面。保持 Coral 本地停在登录提示，远程按 F12 打开新终端。
+在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
+重装清空数据盘后要重新获取凭据和证书。启用此功能无需修改七字段安装包。
+
 *** 正式密文缺失时，怎样确认回退
 :PROPERTIES:
 :CUSTOM_ID: coral-recovery
@@ -1170,10 +1195,17 @@ E 能让 Coral 用密码进入桌面。现在要从另一台机器登录，需�
 [[file:../home/hosts/coral.nix][用户模块]]发现签名密钥已经声明才建立链接并让 Git 默认签署提交和标签。
 [[file:../tests/test_coral_provision.py][交接测试]]检查密钥隔离与重装，本文新增的[[#coral-signing][签名检查]]也生成到两版脚本。[[file:smoothen-guide.org::#coral-signing][临时仓库验签]]和真实 Coral 部署是两个阶段。
 
-**** 未提交的改动
+**** bbfe1ca · 按版本读教程，分清本机和已提交的状态
 
-2026-12-26 以 =5cf3182= 为参照。当前文档补齐两条历史和第 9 步的分支说明。共享的 [[file:../home/linux/gui/niri/conf/libinput.kdl][libinput.kdl]] 另有一行未暂存变化，
-去掉 =off= 后配置不再要求禁用触摸板。只有读取这份文件的桌面才受影响，不能据此推断已制作的 Live 盘或 Coral 实机状态。详见[[file:smoothen-guide.org::#smoothen-pending][工作区记录]]。
+这次提交把两条历史的维护约定写入 AGENTS.md 和 Smoothen 两页，补齐第 9 步的分支说明。
+共享的 [[file:../home/linux/gui/niri/conf/libinput.kdl][libinput.kdl]] 去掉 =off= 后不再要求禁用触摸板。只有读取这份文件的桌面才受影响，不能据此推断已制作的 Live 盘或 Coral 实机状态。详见[[file:smoothen-guide.org::#smoothen-bbfe1ca][手记]]。
+
+**** 未提交 · 无人登录时如何打开图形桌面
+
+原来的本地桌面在 greetd 验证登录后启动。现在 [[file:../hosts/coral/default.nix][Coral 的主机开关]] 用 =!config.coral.install= 限定在正式系统。
+[[file:../flake.nix][flake.nix]] 引入 Biri，[[file:../flake.lock][锁文件]]固定它和它使用的 nixpkgs。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程桌面模块]]只给独立服务用这个包，本地 Niri 和开机登录方式不变。
+系统启动一个不占用物理显示器的桌面，再由另一个服务把虚拟屏幕交给 VNC 客户端。断开客户端时桌面继续运行。
+看[[#coral-desktop][现场验收]]和[[file:smoothen-guide.org::#coral-desktop][服务、密钥与隔离测试]]。两版检查脚本都从本文的 =desktop= 项生成。
 
 *** 按功能回查 E 之后的源码
 
@@ -1246,7 +1278,7 @@ stateVersion 记录兼容性默认值，和启动画面上的系统版本可以�
 | 网络 | Tailscale（接收路由）、Avahi、Clash Verge、Wireshark |
 | 开发和终端 | Doom Emacs、Neovim、Nushell、Git、Yazi、TUIOS、Codex CLI 和桌面客户端 |
 | 桌面 | Niri、Noctalia、greetd、Fcitx5/Rime、浏览器、文件管理器、PipeWire、蓝牙、打印 |
-| 媒体和远程访问 | OBS、mpv、Remmina（RDP 客户端） |
+| 媒体和远程访问 | OBS、mpv、Remmina。正式系统另有[[#coral-desktop][独立 Biri 虚拟桌面]]，通过 Tailscale 和 wayvnc 连接。 |
 | 电源 | TLP 和 UPower |
 
 | Coral 关闭的功能 | 开关 | 涵盖内容 |

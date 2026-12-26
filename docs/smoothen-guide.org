@@ -11,13 +11,14 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
+| [[#coral-desktop][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 正式系统开机启动独立 Biri 桌面，Fisher 通过 Tailscale 连接。 | 已构建，回环实测通过，待部署 |
 | [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | 已生成，待更新锁文件和部署 |
 | [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
-| [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 24 项，两版已核对 |
+| [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 25 项，两版已核对 |
 | [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 和 Coral 在图形登录时补齐，Fisher Live 输一次口令导入。 | 已构建，待部署实测 |
 | [[#markless-window][为什么打开问答预览后焦点跑了？]] | 新版会打开独立窗格，默认滚动布局下按 Alt+H 回去。 | 已验证预览内容，前台焦点待实测 |
-| [[#smoothen-pending][为什么没改配置，Git 却显示触摸板文件变了？]] | 快捷键也会改写仓库里的开关。 | 工作区差异，未提交 |
+| [[#smoothen-bbfe1ca][为什么没改配置，Git 却显示触摸板文件变了？]] | 快捷键也会改写仓库里的开关。 | 已提交 |
 | [[#side-chats][换了侧聊，怎样接着上次的进度？]] | 在这里查用法和原理，侧聊从交接页接手。 | 已建立 |
 
 * 临时计划
@@ -51,12 +52,10 @@
 =home/hosts/coral.nix= 连接到 Git。=tests/test_coral_provision.py= 还要保证安装包没有多带私钥。
 教程为 =signing= 新增检查，两版脚本随之更新。手记和交接页分别保留[[#coral-signing][具体操作和验签方法]]与[[file:smoothen-handoff.org::#coral-signing][仍待部署的部分]]。
 
-** 工作区里还有什么
+** bbfe1ca · 2026-12-26，补齐历史导读和触摸板状态
 :PROPERTIES:
-:CUSTOM_ID: smoothen-pending
+:CUSTOM_ID: smoothen-bbfe1ca
 :END:
-
-2026-12-26，以 =5cf3182= 为参照。核对时没有已暂存或未跟踪的文件。以下是未暂存的差异，尚未进入提交历史。
 
 - *文档* 。[[file:../AGENTS.md][仓库指引]]和[[file:smoothen-handoff.org::#history-audit][交接页]]确定两条历史各从哪里开始，手记补上按版本阅读的入口。[[file:2026-12-23-coral-fisher-walkthrough.org::#history][安装教程]]保留原 A 至 E 的编号，接着讲到开发分支，并提醒两台机器先核对分支再核对锁文件。
 - *触摸板* 。[[file:../home/linux/gui/niri/conf/libinput.kdl][libinput.kdl]] 的 =off // NIRI-TOUCHPAD-OFF= 变成了 =// NIRI-TOUCHPAD-OFF= 。双斜线后是注释。去掉前面的 =off= ，Niri 就不再从这一行读到禁用指令。仅凭差异无法确定谁改了它。
@@ -64,6 +63,72 @@
 在使用这套配置的 Niri 桌面上，先滑动和轻点确认当前状态。需要切换时按一次 =Mod+Shift+T= ，想恢复就再按一次。
 [[file:../home/linux/gui/niri/conf/keybindings.kdl][键位]]调用[[file:../home/linux/gui/niri/conf/toggle-touchpad.nu][脚本]]，它会在仓库文件中替换这行文字。[[file:../home/linux/gui/niri/default.nix][Home Manager]] 让桌面配置链接到它，
 [[file:../home/linux/gui/niri/conf/config.kdl][Niri 入口]]再把它读进来。这就解释了为何一次按键也能留下 Git 差异。此次只核对了文件，未切换实际触摸板。Fisher 的双接口问题见[[file:fisher-touchpad-input.org][实机记录]]。
+
+** 工作区里还有什么
+:PROPERTIES:
+:CUSTOM_ID: smoothen-pending
+:END:
+
+2026-12-26，基于 =bbfe1ca= ，未暂存的改动为[[#coral-desktop][独立虚拟桌面]]、对应教程和检查菜单。新增的[[file:../tests/coral-desktop.py][回环测试]]也要随配置保留。
+
+* Coral 停在登录界面，能从 Fisher 打开桌面吗？
+:PROPERTIES:
+:CUSTOM_ID: coral-desktop
+:END:
+
+可以。远程看到的是一块 1920×1080 的虚拟屏幕。物理屏幕上的人仍需通过 greetd 登录，远程连接也看不到本地 Niri 的窗口。
+
+** 照着做
+1. 把改动同步到 Coral，按[[file:2026-12-23-coral-fisher-walkthrough.org::#handover][第 9 步]]部署正式 Coral。无需重装或开启自动登录。确认两台机器已加入同一 Tailscale 网络，访问策略允许 Fisher 连接 Coral 的 TCP 5900。建议仅授权 Fisher。
+2. 做一次[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][桌面服务检查]]。在 Fisher 上确认 Tailscale 的名字 =coral= 能解析到检查所示的地址。SSH 别名只供 SSH 使用，VNC 需要 MagicDNS 或等效的名称解析。
+3. 在 Fisher 的私人终端，从已核验主机身份的 Coral 取得服务器公开证书和独立口令。下面第一条把证书保存到当前目录，选一个仓库外的私人目录。第二条会显示口令，勿截图、发给他人或写入仓库。不要复制服务器的私钥。
+
+   #+begin_src sh
+   scp coral:/var/lib/coral-wayvnc/cert.pem coral-vnc.pem
+   ssh coral cat /var/lib/coral-wayvnc/password
+   #+end_src
+
+4. 在 Fisher 使用下面的 [[https://tigervnc.org/doc/vncviewer.html][TigerVNC 命令]]，用户名填 =Topaz= ，密码填刚取回的口令。双冒号指定端口。若 Remmina 的 VNC 插件支持 X509Plain 和指定信任证书，也可用它连接 =coral:5900= 并选择刚取回的 PEM。客户端若不能校验证书，优先用下方命令，保留服务端认证。
+
+   #+begin_src sh
+   nix shell nixpkgs#tigervnc -c vncviewer -SecurityTypes X509Plain -X509CA coral-vnc.pem coral::5900
+   #+end_src
+
+5. 连上应看到 Foot 终端。F12 可再开一个。让客户端抓取键盘后，Super+Enter 打开 Fuzzel 启动器，Super+1 至 5 和 Super+0 选工作区，Super+H、L 切换列。若本地桌面截走快捷键，先用 F12。
+6. 直接断开查看器，应用会留在 Coral。重启 Coral 或重启 =coral-desktop= 会终止远程应用，先保存文件。只重启 =coral-wayvnc= 时只会断开连接。
+
+** 两个桌面怎样分开
+[[file:../hosts/coral/default.nix][Coral 主机配置]]让 =headless.enable= 跟随 =!config.coral.install= 。感叹号取反，所以安装代和回退代不启动这两项服务。
+[[file:../flake.nix][flake.nix]] 引入 [[https://github.com/barrulus/biri/blob/main/docs/wiki/Virtual-Outputs.md][Biri]]，[[file:../flake.lock][flake.lock]] 固定源码和上游自己的 nixpkgs。
+它的程序名也叫 niri。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程桌面模块]]用 Nix store 里的完整路径启动它，greetd 继续使用原来的 Niri。
+
+1. =multi-user.target= 在开机时拉起两个系统服务。=User= 指定 Topaz，服务本身不用 root。生命周期由系统管理，本地用户注销时远程会话仍可继续。
+2. =NIRI_BACKEND=headless= 让 Biri 创建虚拟显示器 =HEADLESS-1= 。Wayland 和 IPC 套接字放进专用的 =/run/coral-desktop= 。=dbus-run-session= 创建单独的消息总线。省略 =--session= ，避免把远程环境导入本地用户服务。
+3. 远程会话看不到 =/dev/input= ，键鼠由 wayvnc 通过虚拟输入协议传递。单独的 KDL 启动终端和六个工作区，不加载本地 Noctalia、电源键、屏幕配置或 Xwayland。优先使用支持 Wayland 的程序。
+4. 这两个桌面共享 Topaz 的文件权限。浏览器等只允许一个实例使用同一份数据的程序仍需单独的配置目录。远程能访问 Topaz 的文件和凭据，务必妥善保管口令。没有提供本地镜像或音频转发。
+
+** 为什么 VNC 可以晚于桌面启动
+wayvnc 会等专用目录里出现 Wayland 套接字，并等待 =tailscale0= 分配 IPv4 地址。即使校园网尚未登录，桌面也可以先启动。
+它只绑定该地址的 5900 端口，防火墙也只对这个接口放行。Tailscale 的访问策略还决定哪些设备能够到达该端口。
+
+首次启动时，OpenSSL 在 Coral 本机生成随机口令、自签名证书和私钥，放在权限 0700 的 =/var/lib/coral-wayvnc= 里，文件仅属主可读写。
+口令不进入 flake、安装包或 Nix store。SSH 只用于首次安全取回材料，之后桌面流量走 Tailscale。重新安装或主动更换凭据后，需要重新核对服务器证书。
+要长期关闭，把主机的 =remote-desktop.headless.enable= 设为 =false= 并重新部署。该操作会关闭远程桌面和端口，保留本机凭据。
+
+** 复现实验与已验证的边界
+2026-12-26，在 Fisher 上使用 Biri 26.04（64218b5）、wayvnc 0.10.2、Python 3.14.10。以下 Bash 命令构建正式 Coral，读取其中的两个启动脚本，在临时目录里测试，不切换系统。
+
+#+begin_src bash
+system=$(nix build .#nixosConfigurations.Coral.config.system.build.toplevel --no-link --print-out-paths)
+nix shell --inputs-from . nixpkgs#python3 -c python3 -B tests/coral-desktop.py "$system"
+#+end_src
+
+[[file:../tests/coral-desktop.py][测试]]替换家目录、运行目录、网卡地址与端口，使用软件渲染和本机回环。客户端核对临时证书，以 X509Plain 加密登录，读到 1920×1080 的非空画面。
+第一帧可能在截屏前到达，所以允许短时间内继续取帧。按 F12 新开终端，单击原窗口后焦点回到原窗口，断开重连后两个窗口的编号不变。
+软件渲染报告缺少 EGL 扩展，wayvnc 也提示未取得屏幕电源控制权，这次均未阻止取帧。没有测硬件加速或休眠唤醒。
+
+三套配置求值确认只有正式 Coral 启用两个服务并在 tailscale0 放行 5900。正式 Coral 构建、安装环境断网求值与教程 quick 检查通过。
+仍需实机确认开机时序、真实 Tailscale 路由、查看器兼容性和本地登录注销。回环实验没有启动系统级服务，也未更改真实桌面。
 
 * 为什么打开问答预览后焦点跑了？
 :PROPERTIES:
