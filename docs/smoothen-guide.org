@@ -10,14 +10,56 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
+| [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | 已生成，待更新锁文件和部署 |
 | [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
-| [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 23 项，两版已核对 |
+| [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 24 项，两版已核对 |
 | [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 和 Coral 在图形登录时补齐，Fisher Live 输一次口令导入。 | 已构建，待部署实测 |
 | [[#side-chats][换了侧聊，怎样接着上次的进度？]] | 在这里查用法和原理，侧聊从交接页接手。 | 已建立 |
 
 * 临时计划
 目前没有待恢复的临时安排。
+
+* Coral 怎样给 Git 提交和标签签名？
+:PROPERTIES:
+:CUSTOM_ID: coral-signing
+:END:
+
+** 照着做
+1. 已登记的 Coral 在 Fisher 的私有仓库里已有 =secrets/coral-sign.yaml= ，不用再生成，也不用重装。
+   在 [[https://github.com/settings/keys][GitHub 的 SSH and GPG keys]] 点 New SSH key，取名 Coral Git signing，类型选 Signing Key，粘贴以 =ssh-ed25519= 开头的完整签名公钥。原有 Authentication Key 继续保留。
+2. 在 Fisher 提交并推送私有仓库的 =.sops.yaml= 和 =secrets/coral-sign.yaml= ，再在系统仓库执行 =nix flake update mysecrets= 。按[[file:2026-12-23-coral-fisher-walkthrough.org::#handover][教程第 9 步]]把主机配置和更新的锁文件同步到 Coral。
+3. 在 Coral 确认家目录里没有同名的自备密钥需要迁移，然后在仓库运行 =just local= 。运行 =nu installer/coral-test/check.nu signing= ，与[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-signing][验收说明]]核对。
+4. 下次正常提交后，用 =git cat-file -p HEAD= 查看提交头，能看到 =BEGIN SSH SIGNATURE= 。这说明提交带有签名。推送后在 GitHub 点开提交旁的验证标记，核对签名身份。旧提交保持原样。
+
+** 能推送，为什么还要另一对密钥
+推送时，GitHub 用登录公钥判断你能否写入仓库。提交时，即使电脑不联网，Git 也能用签名私钥给提交内容签名。
+别人拿到提交后，可以用对应的公钥检验内容和签名是否相符。两项授权在 GitHub 上分开登记，详见[[https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account][公钥类型说明]]。
+
+** 签名私钥从哪来
+[[file:../hosts/coral/provision.py][coral-provision]] 在 Fisher 上执行 =init= 时，用 OpenSSH 在临时内存目录生成独立的 Ed25519 密钥对。
+工具从私钥导出公钥核对后，把 =github_sign= 和 =github_sign_pub= 两个字段交给 SOPS，另存为 =coral-sign.yaml= 。
+原来的 =coral.yaml= 仍只有七个字段。安装 U 盘和本机回退副本都不携带签名私钥。
+
+=enroll= 核对新主机指纹，再把签名密文重新加密给 Fisher 和 Coral。只要保留原文件，重装后签名公钥保持不变。
+旧机器可以用[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-signing][signing-key]]补建。它比对登记公钥、给定指纹和已有登录密文的接收者，不解密登录凭据，拒绝覆盖已有签名文件。
+
+** Git 怎样用到它
+[[file:../hosts/coral/secrets.nix][正式 Coral]] 检查锁定的签名密文是否包含已登记的主机公钥。激活时 sops-nix 把两个字段解到 =/run/secrets/= ，属主 Topaz，权限 =0400= 。
+[[file:../home/hosts/coral.nix][Home Manager]] 只给 =~/.ssh/github_sign= 和 =~/.ssh/github_sign.pub= 建链接。
+Git 的 =gpg.format= 选 SSH，=user.signingkey= 指向私钥路径，所以无需预先把私钥加入 ssh-agent。
+=commit.gpgsign= 和 =tag.gpgsign= 分别打开提交和标签的默认签名，见[[https://git-scm.com/docs/git-config#Documentation/git-config.txt-usersigningKey][Git 配置说明]]。
+安装配置和缺少签名文件的旧锁文件不启用这些设置，避免阻塞旧环境提交。
+
+** 撤回与验证
+单次跳过可用 =git commit --no-gpg-sign= 。长期停用时撤回 Coral 的 Git 签名设置并重新部署，保留原密文以便恢复。
+怀疑泄露时还需在 GitHub 撤销对应的 Signing Key，再更换密钥。
+
+2026-12-26，Nix 2.35.6、SOPS 3.13.3、Git 2.56.1、OpenSSH 10.6p2。
+[[file:../tests/test_coral_provision.py][安装器的 8 项测试]]覆盖临时身份交接、补签名、换主机和密钥隔离，可用 =nu installer/coral-test/check.nu provision= 重跑。
+旧锁文件下 Coral、CoralInstall 求值通过。临时覆盖 mysecrets 为含新密文的本地快照后，Coral 构建通过，核对了两个加密字段、接收者和 SOPS 交付权限。
+在临时仓库使用构建出的 Git 配置和测试密钥，不加载 ssh-agent，普通提交与标签都自动签名。用临时可信公钥列表执行 =git verify-commit= 和 =git verify-tag= 均通过，两版 signing 检查结果一致。
+正式密钥尚待 Coral 实机解密、签名及 GitHub 验证。
 
 * 为什么 Coral 和 Live 的窗口没有按习惯分组？
 :PROPERTIES:

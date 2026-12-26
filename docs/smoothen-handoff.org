@@ -17,6 +17,14 @@
 - 本页只写会影响接手的内容。按需留主机、源码入口、关键选项、已验证范围（日期、版本、命令与结果）、阻塞点和下一步。已有专题实测可直接链接。区分构建、激活和实测。
 
 * 当前交接
+** Coral 的 Git 签名
+:PROPERTIES:
+:CUSTOM_ID: coral-signing
+:END:
+2026-12-26，[[file:smoothen-guide.org::#coral-signing][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-signing][部署验收]]。已在 Fisher 的 mysecrets 生成 =secrets/coral-sign.yaml= 并扩展 =.sops.yaml= 规则，保留这一份。无需重新生成或重装。
+- =init= 单独生成签名对，=enroll= 为新主机重加密。旧机器用 =signing-key= 补建。安装包和恢复副本仍是七字段，CoralInstall 不启用签名。
+- 旧锁文件兼容，含新密文的本地输入已构建，临时提交和标签验签通过。Git 的 =user.signingkey= 与姓名、邮箱需要同时保留。私有仓库推送后更新 mysecrets 锁，部署正式 Coral，再跑 =nu installer/coral-test/check.nu signing= 并验证 GitHub Signing Key。
+
 ** Niri 工作区与 Noctalia
 :PROPERTIES:
 :CUSTOM_ID: niri-workspaces

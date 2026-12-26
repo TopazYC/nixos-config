@@ -80,6 +80,7 @@
 | lock | Coral | 第 9 步，比较提交和工作区的锁文件 |
 | registered | Coral | 第 9 步，查看私有输入是否有正式密文（可能联网） |
 | decrypt | Coral | 第 9 步，用本机身份试解密，丢弃明文（sudo、可能联网） |
+| signing | 正式 Coral | 第 9 步，检查 Git 签名设置和签名公钥指纹 |
 | recovery | Coral | 第 9 步，确认当前代和回退副本权限（sudo） |
 | cache | Fisher | 第一章，对照 Nix 信任配置和当前系统（可能联网） |
 | seed | Live 或 Coral | 第五章，查看源码快照里的维护脚本 |
@@ -171,7 +172,7 @@ ls -lh result-fisher-provision-iso/iso/*.iso
 这条命令不会切换当前系统。初次构建可能需要网络和私有输入权限。
 构建工具通过 flake 提供，下面使用 =nix run= 就能执行，无需安装到 profile。
 
-*** 准备二，先认清两份密文，再创建 Coral
+*** 准备二，先分清登录和签名凭据，再创建 Coral
 
 打开 =~/Projects/secrets/secrets/= 。下表的文件名有意分开，Fisher 用来登录的私钥只需要 Fisher 自己能解密。
 
@@ -180,6 +181,7 @@ ls -lh result-fisher-provision-iso/iso/*.iso
 | fisher.yaml | 原来就有 | 保留密码哈希、GitHub 登录和签名密钥，既有用途不变 |
 | fisher-ssh.yaml | 第一次运行 fisher-key 或 init | 存放 Fisher 用户的 SSH 密钥对。复用这一份，不放到 U 盘，不授权给 Coral |
 | coral.yaml | 运行 init | 存放 Coral 的七个字段。它只得到 Fisher 用户的公钥 |
+| coral-sign.yaml | 运行 init 或给旧机器补签名 | Coral 的 Git 签名密钥对。留在 Fisher，登记后随正式配置交付，不放到 U 盘 |
 | coral-host.json | 第 8 步核验主机指纹后 | 地址和公开的服务器主机公钥。这个 JSON 没有私钥或口令 |
 
 Fisher 上已经生成过 fisher-ssh.yaml 时，直接往下走。想先单独生成，或验证现有这对密钥，可以运行下列命令。
@@ -208,12 +210,17 @@ nix run .#coral-provision -- init $sourceFile
 nix run .#coral-provision -- init "$sourceFile"
 #+end_src
 
-按表格先设 Topaz 密码，再设 root 密码。工具会复用 Fisher 的独立登录身份，为 Coral 生成两对不同的用户密钥。
-终端里的 =Coral GitHub public key= 只给 GitHub， =Coral login public key= 用于 Coral 主动登录其他服务器。
-两行都以 ssh-ed25519 开头。第 8 步要登记的主机公钥此时还没有生成。
-如需让 Coral 通过 SSH 访问 GitHub，把标为 GitHub 的那一行添加到有相应权限的 [[https://github.com/settings/keys][GitHub SSH keys]]。
-现在得到的是一份仅 Fisher 能解开的草稿。 *在本地留好原件，等第 8 步登记完公钥再提交私有仓库。*
-不要把 Fisher 的 GitHub 私钥或订阅地址加进去。工具只接受[[#schema][规定的七个字段]]。
+按表格先设 Topaz 密码，再设 root 密码。工具复用 Fisher 的独立登录身份，为 Coral 生成三对密钥。
+第 8 步要登记的主机公钥此时还没有生成。终端里只复制从 =ssh-ed25519= 开始的完整公钥。
+
+| 输出标签 | 用途 |
+|----------+------|
+| Coral GitHub public key | 给 [[https://github.com/settings/keys][GitHub]] 添加 Authentication Key，允许通过 SSH 访问仓库 |
+| Coral Git signing public key | 给 GitHub 添加 Signing Key，供它核验提交和标签签名 |
+| Coral login public key | Coral 主动登录其他服务器 |
+
+两份 Coral 草稿此时只授权给 Fisher。 *在本地留好原件，等第 8 步登记完公钥再提交私有仓库。*
+安装包仍只接受[[#schema][规定的七个字段]]，不会复制签名密文。已装好的机器见[[#coral-signing][补签名与验收]]。
 
 *** 准备三，挂载 Ventoy，复制镜像并制作安装包
 
@@ -711,7 +718,7 @@ nix run .#coral-provision -- enroll "$sourceFile" "$file" 'SHA256:换成你记�
 把示例换成真实地址。不要填写用户名、端口或 ssh:// 前缀。以后从 Fisher 连接时仍然输入 =ssh coral= 。
 
 如果出现 =Check the Coral fingerprint= ，先核对取回的是否是主机公钥，是否拿成 GitHub 公钥或旧安装的公钥。
-成功时程序更新 Fisher 上的 =coral.yaml= 和同目录的 =coral-host.json= ，并打印两行 YAML。 *它不会替你修改 .sops.yaml 或推送 Git。*
+成功时程序更新 Fisher 上的 =coral.yaml= 、 =coral-sign.yaml= 和 =coral-host.json= ，打印签名公钥及两行 YAML。 *它不会替你修改 .sops.yaml 或推送 Git。*
 
 1. 用编辑器打开 =~/Projects/secrets/.sops.yaml= 。在 Emacs 里可按 =C-x C-f= 再输入这个路径。
 2. 找到已有的 =creation_rules:= ，把命令输出中从 =- path_regex= 开始的两行放在它下面，排在会匹配 Coral 的宽泛规则前。
@@ -720,7 +727,7 @@ nix run .#coral-provision -- enroll "$sourceFile" "$file" 'SHA256:换成你记�
 
 #+begin_example
 creation_rules:
-  - path_regex: ^secrets/coral\.yaml$
+  - path_regex: ^secrets/coral(-sign)?\.yaml$
     age: "<Fisher 的 SSH 主机公钥>,<Coral 的 SSH 主机公钥>"
   …其余已有的规则…
 #+end_example
@@ -728,17 +735,17 @@ creation_rules:
 确认 Fisher 规则的 path_regex 为 =^secrets/fisher(-ssh)?\.yaml$= ，沿用 Fisher 一台机器的接收者。
 这条规则同时匹配 fisher.yaml 和 fisher-ssh.yaml。不要把 Coral 添到这里。coral-host.json 是公开配置，不要把它作为 SOPS 文件加密。
 
-先在 *私有仓库* 检查改动。两份密文和登记文件要配套，别把安装副本、U 盘文件或私钥提交进去。
+先在 *私有仓库* 检查改动。三份密文和登记文件要配套，别把安装副本、U 盘文件或明文私钥提交进去。
 
 #+caption: Nushell 和 Bash 通用
 #+begin_src nu
 cd ~/Projects/secrets
 git status --short
-git add -- .sops.yaml secrets/fisher-ssh.yaml secrets/coral.yaml secrets/coral-host.json
+git add -- .sops.yaml secrets/fisher-ssh.yaml secrets/coral.yaml secrets/coral-sign.yaml secrets/coral-host.json
 git diff --cached --stat
 #+end_src
 
-若看到其他已暂存文件，先把这次提交和原有工作分开。确认两份 YAML 凭据文件都已加密，JSON 仅包含 address 与 hostKey，指纹也核对过，再运行。
+若看到其他已暂存文件，先把这次提交和原有工作分开。确认三份 YAML 凭据文件都已加密，JSON 仅包含 address 与 hostKey，指纹也核对过，再运行。
 
 #+caption: Nushell 和 Bash 通用
 #+begin_src nu
@@ -770,7 +777,7 @@ just eval-host Coral
 just build-host Coral
 #+end_src
 
-若求值时看到 =re-encrypt wallesspku.sops.yaml= 警告，先区分登录凭据和订阅。第 8 步的登记只更新登录凭据及登记信息。
+若求值时看到 =re-encrypt wallesspku.sops.yaml= 警告，先区分登录凭据和订阅。第 8 步的登记会更新登录凭据、签名密文和登记信息，订阅仍需单独处理。
 [[file:../hosts/coral/secrets.nix][Coral 密钥模块]]会比对登记的主机公钥与订阅密文的接收者。两者不匹配时，正式系统跳过订阅导入，仍可继续其余验收。安装配置 =CoralInstall= 始终跳过订阅。
 
 要恢复订阅，在 Fisher 核对新主机指纹后，按[[file:clash-verge.org::#wallesspku][订阅快照说明]]用新公钥重新生成 =hosts/coral/wallesspku.sops.yaml= 。
@@ -933,6 +940,38 @@ just build-host Coral && just local boot
 
 成功后择时重启，重做[[#first-boot][第 5 步]]的登录、指纹和服务检查。确认无误后清理 U 盘及备份上的临时安装包。
 *保留目标机的 /var/lib/sops/coral.yaml* ，回滚到安装代可能仍需要它。
+
+*** 已部署 Coral 补签名与正式系统验收
+:PROPERTIES:
+:CUSTOM_ID: coral-signing
+:END:
+
+已有 =secrets/coral-sign.yaml= 就跳过生成。旧版已登记的机器若缺这份文件，
+在 Fisher 的系统仓库运行下面的命令，把最后一个参数换成[[#first-boot][第 5 步]]核实的 Coral 主机指纹。
+它只新建签名密文，保留现有登录凭据，无需重装。
+
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
+nix run .#coral-provision -- signing-key ~/Projects/secrets/secrets/coral.yaml 'SHA256:换成你记录的指纹'
+#+end_src
+
+按第 8 步更新私有仓库的 Coral 规则，提交并推送规则和新密文。按第 9 步更新锁文件并部署。
+先检查 Coral 家目录中是否已有自己管理的 =~/.ssh/github_sign= 和 =.pub= 文件，妥善保留后再切换。
+前面的 =decrypt= 项只检查登录凭据。正式系统激活后，在 Coral 上另查签名配置。
+
+#+name: coral-test-signing-both
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
+git config --get gpg.format
+git config --get user.signingkey
+git config --get commit.gpgsign
+git config --get tag.gpgsign
+ssh-keygen -lf ~/.ssh/github_sign.pub
+#+end_src
+
+预期依次为 =ssh= 、 =~/.ssh/github_sign= 、两行 =true= 和签名公钥指纹。核对 GitHub 上的 Signing Key 与这个指纹一致。
+检查只读配置和公钥，实际签名还需看新提交。完整步骤见[[file:smoothen-guide.org::#coral-signing][配置手记]]。
+旧版锁文件与 =CoralInstall= 都不会启用这份签名配置。恢复副本仍只包含七字段登录凭据。
 
 *** 正式密文缺失时，怎样确认回退
 :PROPERTIES:
@@ -1141,7 +1180,7 @@ stateVersion 记录兼容性默认值，和启动画面上的系统版本可以�
 饥荒开服用的 =38271/udp= 和 =38272/udp= 随 Fisher 的主机配置留在 Fisher。
 
 Fisher 的 SOPS 密钥文件留在 Fisher。正式 Coral 使用[[file:smoothen-guide.org::#wallesspku][单独加密的 Clash 订阅]]。Coral 的 Git 默认保留用户名、邮箱和分支设置，
-签名需单独配置。Coral 的独立 GitHub SSH 身份由 SOPS 交付到 =~/.ssh/github_id= ，
+正式配置取得 =coral-sign.yaml= 后自动用独立的 =~/.ssh/github_sign= 签署提交与标签。Coral 的 GitHub SSH 登录身份由 SOPS 交付到 =~/.ssh/github_id= ，
 对应公钥仍需要在 GitHub 授权。
 
 *** Nix 为什么能使用缓存，又不把 Topaz 加入 trusted-users
@@ -1450,7 +1489,7 @@ E 把不随机器改变的部分和必须到现场才能决定的部分分开了
 也能确定第一代系统去哪个路径找它们。星期三才决定新的主机公钥是什么、该把密文交给谁。
 只要在目标系统开始使用账户信息之前放好密钥和文件，第一次就能启动完整桌面。
 
-*** 分清六种密钥各自的用途
+*** 分清七种密钥各自的用途
 :PROPERTIES:
 :CUSTOM_ID: identity
 :END:
@@ -1463,6 +1502,7 @@ E 把不随机器改变的部分和必须到现场才能决定的部分分开了
 | Coral 主动连 GitHub | Coral 专用的 GitHub 客户端密钥 | init 在 Fisher 生成，私钥作为 github_id 加密保存，开机后交给 Topaz |
 | Fisher 上的用户主动 SSH 到 Coral | Fisher 的用户密钥 | 私钥只放在 fisher-ssh.yaml，运行时由 Fisher 的 SOPS 交给 Topaz，Coral 只收到公钥 |
 | Coral 上的用户主动 SSH 到别处 | Coral 的用户密钥 | init 在 Fisher 上预生成，密钥对进入 coral.yaml，由 Coral 的 SOPS 交给 Topaz |
+| Coral 签署提交与标签 | Coral 的 Git 签名密钥 | 独立存放在 coral-sign.yaml，登记后由正式 Coral 的 SOPS 交给 Topaz |
 
 所以“主机私钥没有离开 Coral”说的是第三行。第四行由 Fisher 制作，不能混为一谈。
 拿到 =github_id.pub= 可以给 GitHub 登记，不能用它完成第 8 步。校园网凭据用的 systemd 主机密钥则是另一套机制，见[[#service][第七章]]。
@@ -1604,14 +1644,14 @@ external = config.coral.install;
 
 *** 按调用顺序拆开 provision.py
 
-[[file:../hosts/coral/provision.py][provision.py]] 有六个子命令。fisher-key 管理本机用户身份，init、prepare、enroll 在 Fisher 上执行，unlock、install 交给安装器。
+[[file:../hosts/coral/provision.py][provision.py]] 有七个子命令。fisher-key 管理本机用户身份，init、prepare、enroll 和给旧机器补签名的 signing-key 在 Fisher 上执行，unlock、install 交给安装器。
 同一份代码由 flake 打包为 coral-provision。 =runtimeInputs= 给出 age、coreutils、mkpasswd、OpenSSH 和 SOPS，
 包装器用指定 Python 的 =-I= 启动程序，减少用户 Python 环境干扰。 =exec= 把退出状态直接传给调用者。
 
 **** 入口 main 和公共小函数，为什么这么多检查
 
 - =main= 将新文件权限掩码设为 0077，关闭进程 core dump，把 getpass 无法隐藏输入的警告升为错误。
-  参数解析器把子命令与函数关联，路径转为绝对路径。给 Fisher 三条命令的 source 必须叫 coral.yaml 且文件本身不能是符号链接。
+  参数解析器把子命令与函数关联，路径转为绝对路径。带 source 参数的命令要求文件名为 coral.yaml 且文件本身不能是符号链接。
 - =run= 用参数列表启动子程序，工作目录固定在根目录，环境只带 PATH、空的 HOME 路径及明确指定的变量。
   避免工作目录里的创建规则或另一把默认身份让测试看似成功。明文通过标准输入输出传递，普通子程序的错误内容不直接打印，
   因为解析器可能引用出错的原文。age 提示保留交互。看到工具名和非零退出码时先从该步的输入查起。
@@ -1630,6 +1670,7 @@ external = config.coral.install;
 按顺序两次输入每个账户的密码，空值或确认不一致就退出。mkpasswd 从标准输入读取，生成带盐的 yescrypt 哈希。
 =keypair= 用 ssh-keygen 创建无口令 Ed25519 客户端密钥对，此时临时目录在 Fisher 的 /dev/shm 中。
 读入内容后退出临时目录上下文，清理临时文件。login_pair 分别生成 GitHub 和 SSH 用户密钥，with_login 再取出 Fisher 用户公钥。校验通过才使用 Fisher 的主机公钥加密。
+另用 signing_pair 生成 Git 签名密钥，核对公私钥配对后单独加密到 coral-sign.yaml。制包阶段只读取 coral.yaml 和 Fisher 登录身份。
 这也解释了已有文件为什么拒绝覆盖，重新生成会同时换掉用户密码和 GitHub 身份。
 
 **** 第二步 prepare，为这一次出发另做副本
@@ -1664,8 +1705,9 @@ external = config.coral.install;
 它读取从网络或 U 盘取得的公钥，拒绝 Fisher 自己的公钥，也拒绝指纹与预期不一致的输入。
 通过后才解开 Fisher 本地的原件，指定两台主机重新加密，并由 Fisher 自己解密比对。
 新密文和登记信息分别写在同目录临时文件里，flush 后用 os.replace 替换各自的文件名。
-这是两次单文件替换。若写入中断，应核对两份文件是否同时更新，重新执行核验后再提交。
-它能验证 Fisher 仍能解开，无法替远端 Coral 证明它持有对应私钥。最后只打印规则，保留其他主机的规则由你检查合并。
+签名密文单独重加密。已有签名密钥会保留，旧机器没有这份文件时补建。重装前请保存原件，避免改变签名身份。
+这是三次单文件替换。若写入中断，应核对三份文件是否同时更新，重新执行核验后再提交。
+它能验证 Fisher 仍能解开，无法替远端 Coral 证明它持有对应私钥。最后打印签名公钥和规则，保留其他主机的规则由你检查合并。
 
 参考 [[https://getsops.io/docs/usage/key-management/][SOPS 的接收者和密钥轮换]]、[[https://github.com/FiloSottile/age][age 工具]]和[[https://github.com/Mic92/sops-nix#setting-a-users-password][sops-nix 创建用户前的秘密]]。
 读到这里，可以不看代码回答一个问题。忘记临时口令但 Fisher 上的原件还在，需要重做整个 ISO 吗？
@@ -2791,6 +2833,8 @@ test -f tests/test_coral_provision.py && \
 - test_login_separation 核对 Fisher 登录私钥不进入 Coral 的字段，原件丢失时 prepare 会停止。
 - test_enrollment_guards 检查误拿用户公钥、错误指纹和非法地址不会覆盖登记结果。
 - test_enroll_legacy 验证旧四字段原值保留，补齐新身份后得到七字段密文。
+- test_add_signing_to_enrolled_host 验证补签名不修改登录密文、拒绝覆盖和换主机后保留签名身份。
+- test_reject_reused_signing_key 验证不能把 GitHub 登录密钥当成签名密钥登记。
 
 ** 最后试着自己回答
 

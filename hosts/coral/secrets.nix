@@ -10,14 +10,18 @@
 let
   source = "${mysecrets}/secrets/coral.yaml";
   registration = "${mysecrets}/secrets/coral-host.json";
+  signing = "${mysecrets}/secrets/coral-sign.yaml";
+  hasSigning = !external && builtins.pathExists signing;
   subscriptions = ./wallesspku.sops.yaml;
   # Do not break a fresh installation if the host key has since been replaced.
-  enrolled =
+  forRegisteredHost =
+    file:
     !external
     && builtins.pathExists registration
     && lib.hasInfix "recipient: ${(builtins.fromJSON (builtins.readFile registration)).hostKey}\n" (
-      builtins.readFile subscriptions
+      builtins.readFile file
     );
+  enrolled = forRegisteredHost subscriptions;
   # Only the offline closure reads the recovery copy. Never probe mysecrets there.
   external = config.coral.install;
   recovery = "/var/lib/sops/coral.yaml";
@@ -28,6 +32,12 @@ let
   userKey = {
     owner = myvars.username;
     mode = "0400";
+  };
+  signingKey = userKey // {
+    sopsFile = builtins.path {
+      path = signing;
+      name = "coral-sign.yaml";
+    };
   };
 in
 {
@@ -41,6 +51,10 @@ in
 
   config = {
     coral.hasRepositorySecrets = !external && builtins.pathExists source;
+    assertions = lib.optional hasSigning {
+      assertion = forRegisteredHost signing;
+      message = "Re-enroll Coral to encrypt coral-sign.yaml for the registered host.";
+    };
     # The offline installer creates a new host key. Only the enrolled Coral
     # can decrypt this subscription-only snapshot.
     modules.desktop.clashVerge.subscriptionSopsFile = lib.mkIf enrolled subscriptions;
@@ -119,6 +133,8 @@ in
         host_root_password_hash.neededForUsers = true;
         github_id = userKey;
         github_id_pub = userKey;
+        github_sign = lib.mkIf hasSigning signingKey;
+        github_sign_pub = lib.mkIf hasSigning signingKey;
         ssh_id = userKey;
         ssh_id_pub = userKey;
         # sops-nix templates index placeholders by attribute name.

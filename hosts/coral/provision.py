@@ -17,6 +17,7 @@ HOST_PATH = Path("etc/ssh/ssh_host_ed25519_key")
 HOST = Path("/") / HOST_PATH
 PASSWORDS = {"host_user_password_hash": "Topaz", "host_root_password_hash": "root"}
 CIPHER = "coral.yaml"
+SIGNING = "coral-sign.yaml"
 FISHER_LOGIN = "fisher-ssh.yaml"
 CORAL_HOST = "coral-host.json"
 IDENTITY = "installer.key"
@@ -137,8 +138,30 @@ def with_login(values, source, *, legacy=False):
     }
 
 
+def signing_pair():
+    values = login_pair("github_sign", "Coral Git signing")
+    check_pair(values, "github_sign")
+    return values
+
+
+def signing_key(source, expected):
+    """Add a signing key to an enrolled Coral without opening the login secrets."""
+    registration = json.loads(snapshot(source.with_name(CORAL_HOST)))
+    require(isinstance(registration, dict) and isinstance(registration.get("hostKey"), str),
+            "Invalid Coral host registration")
+    coral = public(registration["hostKey"].encode())
+    fisher = host_public()
+    require(coral != fisher and fingerprint(coral) == expected, "Check the Coral fingerprint")
+    recipients = re.findall(r"^ +(?:- )?recipient: (.+)$", snapshot(source).decode(), re.M)
+    require(sorted(recipients) == sorted([fisher, coral]), "Check the enrolled Coral recipients")
+    signing = signing_pair()
+    create(source.with_name(SIGNING), encrypt(signing, fisher, coral))
+    print("Coral Git signing public key:", signing["github_sign_pub"])
+
+
 def init(source):
     require(not source.exists(), "Refusing to replace existing Coral secrets")
+    require(not source.with_name(SIGNING).exists(), "Refusing to replace an existing Coral signing key")
     values = {}
     for name, account in PASSWORDS.items():
         password = getpass.getpass(f"New {account} password: ")
@@ -147,8 +170,12 @@ def init(source):
                            data=password.encode() + b"\n").decode().strip()
     values.update(login_pair("github_id", "Coral GitHub"))
     values = with_login(values, source)
+    signing = signing_pair()
+    # Keep signing material out of the seven-field USB bundle and recovery copy.
+    create(source.with_name(SIGNING), encrypt(signing, host_public()))
     create(source, encrypt(validate(values), host_public()))
     print("Coral GitHub public key:", values["github_id_pub"])
+    print("Coral Git signing public key:", signing["github_sign_pub"])
     print("Coral login public key:", values["ssh_id_pub"])
 
 
@@ -243,12 +270,24 @@ def enroll(source, pubkey, expected, address="coral"):
                 "Fisher login key mismatch")
     require(coral + "\n" not in (values["ssh_id_pub"], values["github_id_pub"], values["fisher_ssh_pub"]),
             "Expected the Coral host key, not a user key")
+    path = source.with_name(SIGNING)
+    # Older installations did not have a signing identity. Preserve it on re-enrollment.
+    signing = read_sops(snapshot(path), host=HOST) if path.exists() or path.is_symlink() else signing_pair()
+    require(isinstance(signing, dict) and set(signing) == {"github_sign", "github_sign_pub"}
+            and all(isinstance(v, str) for v in signing.values()), "Invalid Coral signing fields")
+    key = check_pair(signing, "github_sign")
+    require(key not in (fisher, coral) and key + "\n" not in values.values(),
+            "Use an independent Coral signing key")
+    signing_cipher = encrypt(signing, fisher, coral)
+    require(read_sops(signing_cipher, host=HOST) == signing, "Signing key verification failed")
     cipher = encrypt(values, fisher, coral)
     require(decrypt(cipher, host=HOST) == values, "Fisher verification failed")
+    replace(path, signing_cipher)
     replace(source, cipher)
     replace(trust, (json.dumps({"address": address, "hostKey": coral}, indent=2) + "\n").encode())
+    print("Coral Git signing public key:", signing["github_sign_pub"])
     print("Use this rule before broader creation_rules in .sops.yaml:")
-    print(r"  - path_regex: ^secrets/coral\.yaml$")
+    print(r"  - path_regex: ^secrets/coral(-sign)?\.yaml$")
     print(f'    age: "{fisher},{coral}"')
 
 
@@ -259,14 +298,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True)
     for function, paths in [(fisher_key, ["path"]), (init, ["source"]), (prepare, ["source", "bundle"]),
-                            (enroll, ["source", "pubkey"]), (unlock, ["bundle", "work"]),
+                            (signing_key, ["source"]), (enroll, ["source", "pubkey"]), (unlock, ["bundle", "work"]),
                             (install, ["work", "root"])]:
         sub = commands.add_parser(function.__name__.replace("_", "-"))
         sub.set_defaults(function=function)
         for path in paths:
             sub.add_argument(path, type=lambda s: Path(s).absolute())
-        if function == enroll:
+        if function in (enroll, signing_key):
             sub.add_argument("expected", metavar="SHA256:FINGERPRINT")
+        if function == enroll:
             sub.add_argument("--address", default="coral", help="MagicDNS name, IP address or DNS name")
     args = vars(parser.parse_args())
     function = args.pop("function")

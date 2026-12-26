@@ -21,6 +21,7 @@ nu check.nu <名称>  /  bash check.sh <名称>
   lock         Coral · 第 9 步，比较提交和工作区的锁文件
   registered   Coral · 第 9 步，查看私有输入是否有正式密文（可能联网）
   decrypt      Coral · 第 9 步，用本机身份试解密，丢弃明文（sudo、可能联网）
+  signing      正式 Coral · 第 9 步，检查 Git 签名设置和签名公钥指纹
   recovery     Coral · 第 9 步，确认当前代和回退副本权限（sudo）
   cache        Fisher · 第一章，对照 Nix 信任配置和当前系统（可能联网）
   seed         Live 或 Coral · 第五章，查看源码快照里的维护脚本
@@ -112,6 +113,13 @@ MENU
       echo '请在 Coral 上核对正式密文路径' >&2
       false
     fi
+    ;;
+  signing)
+    git config --get gpg.format
+    git config --get user.signingkey
+    git config --get commit.gpgsign
+    git config --get tag.gpgsign
+    ssh-keygen -lf ~/.ssh/github_sign.pub
     ;;
   recovery)
     grep -F -e 'CoralInstall: using local recovery ciphertext' -e 'Coral: activation failed, keeping the previous' /run/current-system/activate

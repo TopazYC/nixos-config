@@ -69,6 +69,11 @@ class Provision(unittest.TestCase):
 
     def test_transfer_and_enroll(self):
         original = self.source.read_bytes()
+        signing = self.base / p.SIGNING
+        before = p.read_sops(signing.read_bytes(), host=p.HOST)
+        self.assertNotIn(before["github_sign"], self.values.values())
+        self.assertNotIn(before["github_sign_pub"], self.values.values())
+        self.assertNotIn(b"PRIVATE KEY", signing.read_bytes())
         self.assertEqual(with_tty(p.prepare, self.source, self.bundle), 0)
         self.assertEqual(original, self.source.read_bytes())
         self.assertEqual({f.name for f in self.bundle.iterdir()}, {p.CIPHER, "installer.key.age"})
@@ -88,7 +93,13 @@ class Provision(unittest.TestCase):
         trust = self.base / p.CORAL_HOST
         self.assertFalse(trust.exists())
         self.assertEqual(original, self.source.read_bytes())
+        with self.assertRaises(SystemExit):
+            p.read_sops(signing.read_bytes(), host=host)
         p.enroll(self.source, pub, p.fingerprint(p.public(pub.read_bytes())))
+        for identity in (p.HOST, host):
+            self.assertEqual(p.read_sops(signing.read_bytes(), host=identity), before)
+        with self.assertRaises(SystemExit):
+            p.read_sops(signing.read_bytes(), installer=self.work / p.IDENTITY)
         self.assertEqual(json.loads(trust.read_text()),
                          {"address": "coral", "hostKey": p.public(pub.read_bytes())})
         for identity in ({"host": host}, {"installer": self.work / p.IDENTITY}):
@@ -110,6 +121,43 @@ class Provision(unittest.TestCase):
         self.assertEqual(with_tty(p.prepare, self.source, other), 0)
         with self.assertRaises(SystemExit):
             p.decrypt((other / p.CIPHER).read_bytes(), installer=installer)
+
+    def test_add_signing_to_enrolled_host(self):
+        host = self.base / "server"
+        key = p.keypair(host)
+        signing = self.base / p.SIGNING
+        signing.unlink()
+        (self.base / p.CORAL_HOST).write_text(json.dumps({"hostKey": key}))
+        with self.assertRaises(SystemExit):
+            p.signing_key(self.source, p.fingerprint(key))
+        original = p.encrypt(self.values, p.host_public(), key)
+        self.source.write_bytes(original)
+        with self.assertRaises(SystemExit):
+            p.signing_key(self.source, "SHA256:wrong")
+        self.assertFalse(signing.exists())
+        p.signing_key(self.source, p.fingerprint(key))
+        current = p.read_sops(signing.read_bytes(), host=host)
+        self.assertEqual(current, p.read_sops(signing.read_bytes(), host=p.HOST))
+        self.assertEqual(set(current), {"github_sign", "github_sign_pub"})
+        p.check_pair(current, "github_sign")
+        with self.assertRaises(FileExistsError):
+            p.signing_key(self.source, p.fingerprint(key))
+        self.assertEqual(original, self.source.read_bytes())
+        new_host = self.base / "replacement"
+        new_key = p.keypair(new_host)
+        p.enroll(self.source, self.base / "replacement.pub", p.fingerprint(new_key))
+        self.assertEqual(p.read_sops(signing.read_bytes(), host=new_host), current)
+        with self.assertRaises(SystemExit):
+            p.read_sops(signing.read_bytes(), host=host)
+
+    def test_reject_reused_signing_key(self):
+        key = p.keypair(self.base / "server")
+        reused = {"github_sign": self.values["github_id"], "github_sign_pub": self.values["github_id_pub"]}
+        (self.base / p.SIGNING).write_bytes(p.encrypt(reused, p.host_public()))
+        original = self.source.read_bytes()
+        with self.assertRaisesRegex(SystemExit, "independent"):
+            p.enroll(self.source, self.base / "server.pub", p.fingerprint(key))
+        self.assertEqual(original, self.source.read_bytes())
 
     def test_invalid_media(self):
         self.assertEqual(with_tty(p.prepare, self.source, self.bundle), 0)
@@ -169,10 +217,12 @@ class Provision(unittest.TestCase):
         legacy = {k: self.values[k] for k in (*p.PASSWORDS, "github_id", "github_id_pub")}
         self.source.write_bytes(p.encrypt(legacy, p.host_public()))
         (self.base / p.FISHER_LOGIN).unlink()
+        (self.base / p.SIGNING).unlink()
         host = self.base / "server"
         key = p.keypair(host)
         p.enroll(self.source, self.base / "server.pub", p.fingerprint(key), "coral.example.org")
         current = p.decrypt(self.source.read_bytes(), host=host)
+        p.check_pair(p.read_sops((self.base / p.SIGNING).read_bytes(), host=host), "github_sign")
         self.assertTrue(all(current[k] == value for k, value in legacy.items()))
         self.assertEqual(current["fisher_ssh_pub"], p.fisher_key(self.base / p.FISHER_LOGIN))
 
