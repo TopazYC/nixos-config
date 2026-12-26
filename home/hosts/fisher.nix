@@ -1,7 +1,10 @@
-{ config, pkgs, ... }:
-let
-  mkSymlink = config.lib.file.mkOutOfStoreSymlink;
-in
+{
+  config,
+  lib,
+  osConfig,
+  pkgs,
+  ...
+}:
 {
   imports = [
     ../linux/gui.nix
@@ -57,8 +60,10 @@ in
   #    lockTimeout = 1800;
   #  };
 
-  xdg.configFile."niri/niri-hardware.kdl".source =
-    mkSymlink "${config.home.homeDirectory}/nixos-config/hosts/fisher/niri-hardware.kdl";
+  # The Live ISO disables disko and uses the portable workspace layout.
+  xdg.configFile."niri/niri-hardware.kdl".source = lib.mkIf osConfig.disko.enableConfig (
+    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nixos-config/hosts/fisher/niri-hardware.kdl"
+  );
 
   programs.git = {
     enable = true;

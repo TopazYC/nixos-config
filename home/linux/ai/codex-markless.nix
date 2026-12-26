@@ -26,7 +26,7 @@ in
     key = "alt+c"
     type = "shell"
     command = """${lib.getExe pkgs.tuios} send-text -s "$TUIOS_SESSION" -w "$TUIOS_ACTIVE_PANE_ID" '!codex-markless --split'"""
-    description = "Insert Codex Markless split command"
+    description = "Insert Codex Markless preview command"
 
     [[keybindings.command]]
     key = "alt+m"

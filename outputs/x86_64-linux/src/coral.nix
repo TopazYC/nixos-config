@@ -8,11 +8,22 @@
   ...
 }@args:
 let
+  # The upstream platform filter forces every package, including autolith's
+  # network fetch. Use the lazy overlay with the same pinned package set.
+  inherit (inputs) llm-agents;
+  agentPkgs = import llm-agents.inputs.nixpkgs { inherit system; };
   coral =
     install:
     mylib.nixosSystem (
       args
       // {
+        specialArgs =
+          genSpecialArgs system
+          // lib.optionalAttrs install {
+            llm-agents = llm-agents // {
+              packages.${system} = (llm-agents.overlays.shared-nixpkgs agentPkgs agentPkgs).llm-agents;
+            };
+          };
         nixos-modules =
           (map mylib.relativeToRoot [
             "modules/nixos/desktop.nix"

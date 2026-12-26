@@ -30,6 +30,18 @@ in
             mkSymlink = config.lib.file.mkOutOfStoreSymlink;
           in
           {
+            # Window rules and Mod+number need named workspaces even on a
+            # machine without a known monitor. Installed Fisher overrides this.
+            "niri/niri-hardware.kdl".source = lib.mkDefault (
+              pkgs.writeText "niri-workspaces.kdl" ''
+                workspace "1terminal"
+                workspace "2browser"
+                workspace "3chat"
+                workspace "4entertainment"
+                workspace "5utility"
+                workspace "0other"
+              ''
+            );
             "niri/config.kdl".source = mkSymlink "${confPath}/config.kdl";
             "niri/keybindings.kdl".source = mkSymlink "${confPath}/keybindings.kdl";
             "niri/noctalia-shell.kdl".source = mkSymlink "${confPath}/noctalia-shell.kdl";

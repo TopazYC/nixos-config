@@ -101,7 +101,9 @@ nix develop .#disk-tools -c nu -c 'for tool in [ventoy ventoy-gui gparted parted
 =.#Fisher= 构建带 Fisher 系统软件和 Home Manager 配置的 Live ISO。镜像从
 临时文件系统启动。它关闭已安装 Fisher 的分区挂载、交换文件和 EFI 变量写入，
 并用仓库中的 Niri、Noctalia 和 Nushell 配置初始化临时家目录。镜像不包含现有
-家目录的数据、SSH 主机私钥或依赖该私钥解密的 SOPS 配置和 Clash 订阅。
+家目录的数据、SSH 主机私钥或依赖该私钥解密的 SOPS 配置。
+2026-12-26 起，Fisher Live 另带口令加密的 WallessPKU 模板。出发前在已安装的 Fisher
+取出本版口令，操作见[[file:smoothen-guide.org::#wallesspku][配置手记]]。不使用 Coral 安装口令。
 普通 Fisher 主机配置仍按自己的模块挂载和启动。
 
 Live 配置在 Home Manager 运行 Tuios 的 Codex 集成前创建空的 =~/.codex=

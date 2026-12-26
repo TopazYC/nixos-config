@@ -23,6 +23,14 @@ in
     '')
   ];
 
+  # request() in pku.py binds curl to the physical interface, bypassing the TUN.
+  modules.desktop.clashVerge.extraRealIpDomains = [
+    "its4.pku.edu.cn"
+    "its.pku.edu.cn"
+    "www.baidu.com"
+    "www.qq.com"
+  ];
+
   # Keep trying DHCP on hotplug, even if no desktop session is running.
   networking.networkmanager.ensureProfiles.profiles.coral-wired = {
     connection = {

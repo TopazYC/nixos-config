@@ -9,6 +9,15 @@
 }:
 let
   source = "${mysecrets}/secrets/coral.yaml";
+  registration = "${mysecrets}/secrets/coral-host.json";
+  subscriptions = ./wallesspku.sops.yaml;
+  # Do not break a fresh installation if the host key has since been replaced.
+  enrolled =
+    !external
+    && builtins.pathExists registration
+    && lib.hasInfix "recipient: ${(builtins.fromJSON (builtins.readFile registration)).hostKey}\n" (
+      builtins.readFile subscriptions
+    );
   # Only the offline closure reads the recovery copy. Never probe mysecrets there.
   external = config.coral.install;
   recovery = "/var/lib/sops/coral.yaml";
@@ -32,6 +41,12 @@ in
 
   config = {
     coral.hasRepositorySecrets = !external && builtins.pathExists source;
+    # The offline installer creates a new host key. Only the enrolled Coral
+    # can decrypt this subscription-only snapshot.
+    modules.desktop.clashVerge.subscriptionSopsFile = lib.mkIf enrolled subscriptions;
+    warnings = lib.optional (
+      !external && !enrolled
+    ) "Coral: re-encrypt wallesspku.sops.yaml for the registered host to enable Clash subscriptions.";
     users.users.${myvars.username} = password "host_user_password_hash";
     users.users.root = password "host_root_password_hash";
     # Keep NixOS's authorized_keys.d and the user's own authorized_keys.
@@ -106,8 +121,8 @@ in
         github_id_pub = userKey;
         ssh_id = userKey;
         ssh_id_pub = userKey;
-        fisher_ssh_pub = {
-          name = "ssh-authorized-keys/${myvars.username}";
+        # sops-nix templates index placeholders by attribute name.
+        "ssh-authorized-keys/${myvars.username}" = {
           key = "fisher_ssh_pub";
           mode = "0444";
         };

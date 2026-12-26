@@ -1,0 +1,234 @@
+#+title: Smoothen · 配置手记
+#+subtitle: 从日常使用到源码里的来龙去脉
+#+language: zh-CN
+#+options: toc:2 num:nil ^:nil
+#+startup: showall
+#+property: header-args :eval never
+
+* 一眼看完
+点问题看操作和原理。「已构建」表示新配置已通过构建，旧系统和旧 U 盘仍按原来的方式工作。
+
+| 我关心的事 | 一句话结论 | 进度 |
+|------------+------------+------|
+| [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
+| [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
+| [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 23 项，两版已核对 |
+| [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 和 Coral 在图形登录时补齐，Fisher Live 输一次口令导入。 | 已构建，待部署实测 |
+| [[#side-chats][换了侧聊，怎样接着上次的进度？]] | 在这里查用法和原理，侧聊从交接页接手。 | 已建立 |
+
+* 临时计划
+目前没有待恢复的临时安排。
+
+* 为什么 Coral 和 Live 的窗口没有按习惯分组？
+:PROPERTIES:
+:CUSTOM_ID: niri-workspaces
+:END:
+
+** 照着做
+1. 已安装的 Coral 更新仓库后，在仓库里执行 =just local= 。保存工作，注销并重新进入 Niri。
+   使用 Fisher Live 时，在 Fisher 运行 =nix build .#Fisher --out-link result-fisher-iso= 并按[[file:live-iso.org::*Ventoy 双镜像启动盘][制盘说明]]换上新镜像。精简救援盘另有配置。
+2. 按 Super+2 切到浏览器工作区，再按 Super+Space 新开一个 Foot 终端。按 Super+1 应能找到新终端。
+   用 Super+Enter 打开 Noctalia 启动器，启动新的 Edge 窗口，再按 Super+2 找到它。已有窗口不会因新增规则自动搬家。
+3. Super+3、4、5、0 分别切到聊天、娱乐、工具和其他工作区。加按 Ctrl 可以把当前整列移过去。
+
+** 为什么有窗口规则还需要工作区
+[[file:../home/linux/gui/niri/conf/config.kdl][Niri 入口]]把几个 KDL 文件组合起来。以终端为例，[[file:../home/linux/gui/niri/conf/windowrules.kdl][窗口规则]]匹配新窗口的应用标识 =foot= ，
+再用 =open-on-workspace= 指定名为 =1terminal= 的工作区。[[file:../home/linux/gui/niri/conf/keybindings.kdl][键位文件]]把 Super+1 指向同一个名字。
+这两处都在引用工作区，创建它要靠 =workspace= 声明。原先 Coral 的硬件片段只有一行注释，
+Fisher Live 则继承了日常 Fisher 的显示器型号和位置，不能把这两种情况都归因于规则文件缺失。
+
+现在[[file:../home/linux/gui/niri/default.nix][共享模块]]用 =pkgs.writeText= 生成六条声明，作为 =~/.config/niri/niri-hardware.kdl= 的默认来源。
+它没有指定屏幕、分辨率和缩放。Coral、CoralInstall 和 Fisher Live 都采用这个默认值。
+[[file:../home/hosts/fisher.nix][日常 Fisher]] 启用磁盘配置时，优先使用[[file:../hosts/fisher/niri-hardware.kdl][原有双屏文件]]。两份片段只加载一份，工作区不会重复声明。
+
+** Noctalia 为什么还可能看起来不同
+Niri 的 [[file:../home/linux/gui/niri/conf/noctalia-shell.kdl][Noctalia 片段]]负责窗口圆角等合成效果。面板、时钟、字体、主题和夜灯由另一份
+[[file:../home/linux/gui/base/noctalia/config.toml][共享 config.toml]] 设定。[[file:../home/linux/gui/base/noctalia/default.nix][Home Manager]] 把它链接到 =~/.config/noctalia/config.toml= 。
+通过设置界面保存的选项在本机 =~/.local/state/noctalia/settings.toml= 中，同名选项会覆盖仓库默认值。
+例如仓库默认是 Catppuccin、自动切换明暗，Fisher 在 2026-12-26 检查时本机选择了 Noctalia 浅色。
+要统一默认值，修改共享 TOML，并在有覆盖的机器上核对界面选择。无需复制整份个人状态。
+
+** 验证与撤回
+2026-12-26，Nix 2.35.6、Niri 26.04。Fisher、Coral、CoralInstall 均通过主机求值。
+构建并对比四种环境的硬件片段，三份通用配置相同，日常 Fisher 仍指向原文件。完整配置通过 =niri validate= 。
+同时对比 Home Manager 里的 Niri 主文件、窗口规则、键位、Noctalia 片段、启动文件与 Noctalia TOML，四种环境的来源逐项相同。
+
+隔离测试在 Xvfb 1440×900 的单屏里启动 Niri，跳过 Noctalia 和工作区排序脚本自启动。
+用 =foot -a microsoft-edge sleep 20= 这样的命令模拟不同应用，按 =niri msg -j windows= 的 =workspace_id=
+和 =niri msg -j workspaces= 的 =id= 对照。结果如下，验证范围是窗口创建时的分组，未运行对应的第三方应用或实测物理按键。
+
+| 模拟的应用标识 | 实际工作区 |
+|----------------+------------|
+| foot | 1terminal |
+| microsoft-edge | 2browser |
+| wechat | 3chat |
+| mpv | 4entertainment |
+| thunar | 5utility |
+| Zoom | 0other |
+
+未切换系统或更换 U 盘。要撤回，恢复 Coral 原来的空硬件片段、Fisher 无条件加载双屏文件的设置及共享模块原状，重新部署或制盘。
+
+* 扫描硬件时为什么还要从 GitHub 下载 nix-gaming？
+:PROPERTIES:
+:CUSTOM_ID: coral-offline-eval
+:END:
+
+** 照着做
+1. 在 Fisher 的配置仓库运行 =nix build .#Fisher --out-link result-fisher-iso= 。首次制盘时让 Fisher 联网，准备好锁定的源码。
+2. 按[[file:live-iso.org::*Ventoy 双镜像启动盘][启动盘说明]]替换 U 盘上的 Fisher ISO。只更新仓库或重启旧 U 盘，里面的文件不会变。
+3. 按[[file:2026-12-23-coral-fisher-walkthrough.org::#check-partitions][安装教程]]核对硬盘。通用驱动够用、现场完全没网时，选 =--static= 。需要现场扫描时，选 =--auto-hardware= ，保持网络可用。两种安装方式都会写盘，测试求值无需运行安装器。
+4. 只想在制盘前验证，运行 =nix build .#coral-offline-eval --no-link -L= 。成功表示模拟硬件的系统构建说明可以在隔离环境里算出来。外层命令仍可能联网准备测试材料，实际测试在 Nix 构建沙箱内执行。
+
+** 为什么系统已经能运行，还缺源码
+静态安装直接复制预先构建好的 CoralInstall。自动模式先把仓库快照复制到临时目录，用扫描结果替换硬件配置，
+再让 Nix 合并所有模块，计算出这台机器需要构建什么。这一步叫求值。锁文件记着版本和内容哈希，源码要另外保存。
+
+例如，[[file:../modules/nixos/desktop/gaming.nix][游戏模块]]在 =imports= 里引入了 nix-gaming 的两个模块。即使关闭游戏套件，Nix 也需要先读取这些模块才能合并配置。
+旧镜像里有做好了的系统，缺少锁定的 nix-gaming 源码，现场可能需要从 GitHub 获取。新版将匹配的源码放进 Live 的 Nix store，Nix 可以按哈希直接复用。
+
+** 怎样让漏项在制盘时暴露
+[[file:../outputs/x86_64-linux/src/fisher.nix][镜像定义]]从 =flake.lock= 读取依赖关系，沿每个输入的子输入继续查找。遇到 =follows= 时，沿它指定的路径找到共享节点。
+=builtins.genericClosure= 按节点名去重，同一仓库锁定的不同版本仍可分别收录。只有经过确认的 GitHub 仓库能通过 =publicRepos= 检查。
+新来源先确认可公开分发，再加入名单。SSH 输入中单独沿用桌面已使用的壁纸，不收录 =mysecrets= 。
+
+还有两类依赖不在这张图里。
+
+- Home Manager 求值时要读 Starship 的 TOML 和 fzf 的配色 JSON。制盘时先构建这两份 Catppuccin 产物，再把它们和源码一起放进镜像。
+- llm-agents 在筛选支持当前平台的包时，会读取未安装的 Autolith 的源码。[[file:../outputs/x86_64-linux/src/coral.nix][CoralInstall]] 改用上游提供的 overlay，按需取包，继续使用上游自己锁定的 nixpkgs。日常 Coral 和 Fisher 保留原来的入口。
+
+制盘时，独立的 Nix 构建任务把收录路径的登记信息装进临时数据库，使用空的家目录和一份修改过的硬件配置求值。
+如果依赖缺失，外层 ISO 构建会停下来。现场安装脚本仍可从二进制缓存下载缺失的工具、驱动或其他构建材料。
+
+** 验证范围与回退
+2026-12-26，x86_64-linux，Nix 2.35.6，nixpkgs 0e38b80。旧镜像按内置锁文件检查，缺少 nix-gaming 和它引用的 flake-parts 源码。
+新测试在启用沙箱的 Fisher 上用 =virtio_blk= 模拟硬件，成功求出 CoralInstall 的 =toplevel.drvPath= 。
+逐一比对 Codex、codex-acp、ccusage、dsh、tokscale，五个包的输出路径均与上游原入口一致。
+Fisher、CoralInstall 和 Fisher ISO 均构建成功。用 xorriso 定位 SquashFS，再用 unsquashfs 比对镜像的顶层 store 路径和登记表，
+与构建清单一致。测试登记的 28 个路径全部在镜像中，未发现锁定的 mysecrets 仓库路径。镜像里的锁文件和两份主机输出定义均与本次源码一致。
+新 ISO 共 15,758,903,296 字节，比本次检查的旧 ISO 大约 44.5 MiB。
+这项检查没有扫描真实硬件，也没有安装系统。需要回退时，可在 Ventoy 中选回保留的旧 ISO，旧版自动模式可能再次下载源码。
+
+* 教程里的长命令能不能少敲几行？
+:PROPERTIES:
+:CUSTOM_ID: coral-test
+:END:
+
+** 照着做
+1. 在完整仓库里进入 =installer/coral-test= 目录。用 Nu 就输入 =nu check.nu= ，用 Bash 就输入 =bash check.sh= 。不加参数只显示菜单。
+2. 看菜单中的机器名，再选一项。比如在刚装好的 Coral 上输入 =nu check.nu boot= 或 =bash check.sh boot= 。核对第一行是不是 Coral，挂载清单里有没有 /boot，三个服务是不是都显示 active。只有 Fisher 的话，先确认是否仍在从 U 盘启动。
+3. 想检查教程本身，用 =nu check.nu quick= 。想预览维护命令，用 =bash check.sh syntax= 。完整清单、sudo 和联网提示见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-test][教程速查]]。这些命令只需选对应的一版。
+4. Live 和首次登录时可能只有离线源码。出发前可将可信的 =check.sh= 和 =check.nu= 一同放到 U 盘目录，挂载后进入该目录运行现场检查。需要 Git 历史或测试文件的项目要等完整仓库就绪。
+
+** 为什么能少输命令，又不会顺手重装系统
+脚本先定位仓库，再由 Bash 的 =case= 或 Nu 的 =match= 根据名称选择一组命令。以 =lock= 为例，
+它读取当前提交里锁文件的标识，计算工作区文件的标识，最后列出差异。两行相同只能说明本机这两份文件一致，
+还要和 Fisher 记录的值比较。拉取更新会改动工作区，因此 =git pull= 留在教程的上一步。
+同理，=network= 会查服务、日志和外网响应，录入账号与重启服务仍由你决定。检查不会替你确认磁盘或接受主机指纹。
+
+** 教程改了，两种脚本怎样跟着改
+教程是命令的来源。[[file:../installer/coral-test/sync.py][生成器]]从 =coral-test-menu= 表读出菜单，从有名字的 Org 代码块取出命令。
+例如 =coral-test-boot-both= 让两种解释器使用同一组外部命令。=disks= 分别用 =-nu= 和 =-bash= 两段，
+Nu 可以筛选结构化数据，Bash 直接显示磁盘表。=decrypt= 按编号把查询路径和试解密连起来，变量只在这次运行中有效。
+生成过程只读取文本，不运行教程里的命令。日常使用直接执行生成好的脚本，现场检查无需 Python 或教程文件。
+
+维护时先改教程，回仓库根目录运行 =nix shell nixpkgs#python3 -c python3 installer/coral-test/sync.py --write= ，
+然后执行 =nu installer/coral-test/check.nu quick= 。省掉 =--write= 就只检查。[[file:../tests/test_coral_shells.py][Examples 测试]]会重新计算两版应有的内容并逐字节比较，
+也会检查菜单是否一致、未知名称是否被拒绝。若想撤回某项，移除对应菜单行和命名块标记后重新生成，手工操作说明可以保留。
+
+** 验证范围
+2026-12-26，Bash 5.3.20、Nu 0.117.0、Python 3.13.18、just 1.59.0、ShellCheck 0.11.0。
+两版的 =syntax= 均得到四个 true。子进程用 =env -u FILE_PWD= 避免 Nu 按外层脚本目录查找源码。
+两版 =quick= 、 =unit= 和 =provision= 用本机依赖代替 nix shell 取包，分别通过 3、46、6 项。
+=python3 -B tests/test_coral_shells.py -v= 的 6 项测试通过，其中含 quick 的 3 项。
+临时副本中改动命令、漏掉一个语言版本或跳过步骤编号都会被检出。模拟解密检查了主机名、路径、失败返回和明文重定向。
+未实测安装机器、真实密钥、联网、Nix 取包或系统构建。
+
+* 开机后找不到两条 WallessPKU 订阅
+:PROPERTIES:
+:CUSTOM_ID: wallesspku
+:END:
+
+** 照着做
+1. *已安装的 Fisher 和 Coral* 各自在更新后的仓库运行 =just local= ，保存工作后注销再登录。Coral 要用已经登记主机公钥的正式配置。无需清空 Clash 的订阅列表。
+2. *要带 Fisher Live 出门* ，先在已安装的 Fisher 上打开私人终端，在仓库根目录执行下面的命令。它会显示本版镜像的 24 位口令，请单独保管。切勿贴进聊天或日志。
+   #+begin_src nu
+   sudo (which age | get path.0) -d -i /etc/ssh/ssh_host_ed25519_key secrets/fisher-live-passphrase.age
+   #+end_src
+   #+begin_src bash
+   sudo "$(command -v age)" -d -i /etc/ssh/ssh_host_ed25519_key secrets/fisher-live-passphrase.age
+   #+end_src
+3. 从仓库运行 =nix build .#Fisher --out-link result-fisher-iso= ，按[[file:live-iso.org::*Ventoy 双镜像启动盘][启动盘说明]]将新 ISO 放上 U 盘。旧镜像和精简救援盘没有此功能。
+4. 登录 Live 桌面，看到「Fisher Live · WallessPKU」后输入口令。可以取消，三次输错或总计约 75 秒超时也会跳过。要重试，完全退出 Clash，再运行下面的命令。若已开启代理或 TUN，重启时联网会短暂中断。
+   #+begin_src sh
+   systemctl --user restart 'app-clash\x2dverge@autostart.service'
+   #+end_src
+5. 打开 Clash Verge 的「订阅」页。全新配置应有 =wallesspku1= 和 =wallesspku2= ，默认选第一条。已有同一地址时保留原名和原来的选择。有卡片却没有节点时，先连通校园网，再点更新订阅。
+
+** 为什么原来有地址，打开却没有订阅
+Fisher 激活时已经解出了两个地址。旧启动命令 =cp --update=none= 只在目标文件不存在时复制。
+Clash 只要先生成过一次 =profiles.yaml= ，哪怕里面只有别的订阅或文件为空，以后每次启动都会跳过。
+2026-12-26 检查 Fisher 时，模板里有两个地址，使用中的索引有一条远程订阅，匹配数为零。
+Coral 原来没有订阅来源。Live 每次启动都会得到新的临时家目录，也没有 Fisher 的 SSH 主机私钥。
+
+** 同一对地址如何到达三种环境
+一个订阅地址本身就能用来下载节点，所以要像保管密码一样保管它。
+
+- [[file:../hosts/fisher/clash-subscriptions.nix][Fisher]] 读取 mysecrets 的 =secrets/topaz.yaml= 。Nix 只生成带占位符的模板。系统激活时，sops-nix 用主机私钥解密，将占位符替换为两条实际地址，写入 =/run/secrets/rendered/clash-profiles.yaml= 。权限 0600 只允许文件所有者读写。
+- [[file:../hosts/coral/secrets.nix][Coral]] 使用单独的 =wallesspku.sops.yaml= 。里面只有给已登记 Coral 公钥加密的两条地址和 SOPS 元数据。它和登录凭据包分开。重装换了主机密钥，或还处在 CoralInstall 阶段，先跳过这一步，重新登记并为新公钥生成订阅密文后再启用。
+- [[file:../outputs/x86_64-linux/src/fisher.nix][Fisher Live]] 携带用 GnuPG 加密的模板 =wallesspku.asc= 。Zenity 提供口令输入框，GnuPG 解密成功后直接把内容交给合并脚本。在同一个运行目录里，解锁标记和索引都存在时会跳过弹窗。重启后临时目录清空，需要再输入。解锁口令另外用 age 加密给 Fisher 的主机公钥，恢复文件不随 ISO 分发。
+
+本版选择固定口令。以前的 Coral 安装包在每次制包时生成新的临时身份，旧包的副本仍能用旧口令打开。
+若要让旧订阅地址本身失效，需要在订阅服务端撤销或更换地址。更新 mysecrets 只会随部署更新 Fisher，
+Coral 和 Live 的密文是独立快照，地址变化时要重新制作。
+
+** 从登录到节点更新
+[[file:../modules/nixos/desktop/networking/clash-verge.nix][共享 Nix 模块]]通过 Home Manager 给图形自启动服务增加 =ExecStartPre= ，即启动应用前依次运行的命令。
+它先创建目录，再运行[[file:../modules/nixos/desktop/networking/clash-profiles.py][合并脚本]]，最后补齐 [[file:clash-verge.org][Tailscale 和校园网的 DNS 例外]]。直接运行 =clash-verge= 会绕过这些步骤。
+
+1. 索引里的 =items= 是订阅和扩展清单，=current= 指向当前选择的唯一编号。脚本按完整地址认出手动导入的同一条订阅，保留已有名称和选择。两个预留编号为 =Rwallesspku1= 和 =Rwallesspku2= ，地址轮换时可以更新对应条目。
+2. =Merge= 告诉 Clash 去哪里找全局配置。提前登记它，可以避免首次启动时新建的默认配置覆盖 DNS 例外。
+3. 合并成功后用同目录的临时文件替换索引。内容不变时只收紧权限。应用也以 =UMask=0077= 启动，限制新建文件的访问权限。遇到格式错误或符号链接会跳过写入。
+4. 新增订阅的 =updated= 为 0，启用自动更新，间隔 720 分钟。Clash Verge Rev 2.5.2 会立即安排过期任务。此时地址已存在，能否下载还取决于网络和服务端。
+
+** 撤回与复核
+只在 GUI 里删除预置订阅，下次自动启动还会补回。要永久停止，撤去对应主机的 =subscriptionSopsFile= 或 =liveSubscriptions= 设置，重新部署或重新制作镜像，再在 GUI 中删除不需要的条目。验证命令和范围见[[file:clash-verge.org::#wallesspku][订阅验证记录]]。
+
+* 换了侧聊，怎样接着上次的进度？
+:PROPERTIES:
+:CUSTOM_ID: side-chats
+:END:
+
+** 照着做
+1. 在主会话里用 =/side= 打开侧聊，直接描述遇到的问题。说清楚在哪台机器上、做了什么、看到了什么，以及希望它怎样工作。
+2. 回到本页，在「一眼看完」里找到对应的问题。只想用起来，读「照着做」并核对最后的预期现象即可。
+3. 如果某个办法只打算用几天，翻到「临时计划」。这里会写清先怎么用、为什么暂缓原方案，以及什么情况下恢复。
+
+如果新会话没有带上主会话的上下文，可以直接说「继续 Smoothen，先看交接页里关于……的记录」。
+
+** 两份文件怎样配合
+同一个问题可以有两种读法。比如按下快捷键没有反应，你需要知道按哪几个键、
+在哪个窗口里按、按完会看到什么。接手排查的人还需要知道谁接收按键、配置从哪里加载，
+以及上次排查到了哪一步。
+
+这份手记把操作和原理放在一起。每项改动先讲原来的现象，再顺着源码解释用到的工具、
+关键选项及其取值、生成的文件或服务、读取配置的程序，最后讲怎样验证和撤回。
+遇到临时改道，保留原计划和改道原因，恢复后也能查到当时的依据。
+
+如果改动影响[[file:2026-12-23-coral-fisher-walkthrough.org][Fisher 与 Coral 教程]]，相应的步骤和原理也会同步更新。
+装机时可以直接按教程操作。想知道某一步为什么变了，再回这里查对应的改动。
+
+[[file:smoothen-handoff.org::#side-chats][协作交接页]]只保留会影响下一步的事实。两页用同一个主题标识互相定位。
+例如，本节的标识是 =side-chats= 。即使以后改了标题，交接页仍能直接跳到这里。
+[[file:../AGENTS.md][仓库指引]]告诉参与 Smoothen 的会话去哪里读写。内容由处理问题的会话更新，
+聊天记录不会自动写进文件。
+
+** 为什么写着「已构建」，用起来却没变？
+以 Fisher 的系统配置为例。下面解释的是进度栏里的词，阅读本页无需运行这些命令。
+
+1. *已修改* 。改动已写到源码。先看 [[file:../outputs/x86_64-linux/src/fisher.nix][Fisher 的系统入口]] 或 [[file:../home/hosts/fisher.nix][用户配置入口]] 是否引入了相关模块。没有被加载的文件，改了也不会进入这台机器的配置。
+2. *已求值* 。[[file:../justfile][just eval-host Fisher]] 让 Nix 合并模块、计算选项，给出构建整个系统所需的说明文件路径（以 =.drv= 结尾）。此时还不知道整个系统能否构建成功。
+3. *已构建* 。运行 =just build-host Fisher= 让 Nix 准备好系统和它依赖的文件。它们可以和旧版本同时放在 =/nix/store= 里，正在运行的系统仍可使用旧版本。
+4. *已切换* 。在 Fisher 上运行 =just local= 时，配方按本机名选择配置，默认执行 =switch= 。这一步会改变当前系统。已启动的应用可能仍保留旧设置，具体看它何时重新读取配置。
+5. *已实测* 。回到最初出问题的场景，重复同一个操作，记下实际结果。比如要验证快捷键，就在目标桌面按一次，核对触发的动作。只看到配置文件里出现了新键位，证据还差这一步。
+
+有些程序会直接读取仓库里的文件。遇到这种改动，按该条目说明的重载方式和实测结果判断是否生效。

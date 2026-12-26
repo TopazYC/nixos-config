@@ -349,6 +349,18 @@ class Recovery(unittest.TestCase):
 class Examples(unittest.TestCase):
     """Parse the documentation without ever running its installation commands."""
 
+    def test_coral_check_scripts(self):
+        directory = ROOT / "installer/coral-test"
+        subprocess.run([sys.executable, "-B", "sync.py"], cwd=directory, check=True)
+        commands = (["bash", "check.sh"], ["nu", "-n", "check.nu"])
+        menus = []
+        for command in commands:
+            menus.append(subprocess.check_output(command, cwd=directory, text=True))
+            invalid = subprocess.run([*command, "unknown"], cwd=directory, capture_output=True)
+            self.assertNotEqual(invalid.returncode, 0)
+        self.assertEqual(*menus)
+        self.assertIn("quick", menus[0])
+
     def test_shell_syntax(self):
         for name in ("2026-12-23-coral-fisher-walkthrough", "live-iso", "fisher-disko"):
             text = (ROOT / "docs" / f"{name}.org").read_text()

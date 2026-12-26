@@ -8,8 +8,8 @@
 | 切换窗格 | =Alt+H/L= 左右换列，=Alt+J/K= 在同一列上下换窗格 |
 | 移动一列 | =Alt+Esc= 进入窗口管理模式，再按 =Shift+H/L=，每次与相邻列交换 |
 | 调整列宽 | 滚动平铺下按 =Alt+R=，在 33%、50%、67% 之间循环 |
-| 在右侧打开 Codex 主对话 | =Alt+M=，直接预览时焦点留在 Codex，无法识别时选择历史对话 |
-| 在右侧选择 Codex 侧聊 | =Alt+Shift+M=，输入关键词筛选，=Enter= 打开，=Esc= 取消 |
+| 新建窗格阅读 Codex 主对话 | =Alt+M=，无法识别时选择历史对话 |
+| 新建窗格选择 Codex 侧聊 | =Alt+Shift+M=，输入关键词筛选，=Enter= 打开，=Esc= 取消 |
 | 放大和恢复 | =Alt+F= |
 | 新建窗格 | =Alt+T= 或 =Ctrl+B= → =c= |
 | 重命名和关闭窗格 | =Ctrl+B= → =r= 重命名，=Alt+Q= 或 =Ctrl+B= → =x= 关闭 |
@@ -68,6 +68,10 @@ Ventoy 的处理方式见 [[file:live-iso.org::*临时磁盘工具][临时磁盘
 
 * 在右侧阅读 Codex 问答
 
+预览和 =Alt+T= 一样新建并聚焦一个 tuios 窗格。Fisher 默认的滚动平铺会在
+当前列右侧插入一列，按 =Alt+H= 回到左边。其他布局由 tuios 决定位置。
+=--split= 保留原命令拼法，实际调用 =tuios new-window=，不切分原窗格或调整放大状态。
+
 在 Fisher 的 tuios 中，将光标放在 Codex 的空输入框，按 =Alt+C= 填入
 =!codex-markless --split=，按 Enter 执行。也可以直接输入 =!cm= 后回车。
 =Alt+C= 是 tuios 全局键，会在当前窗格光标处插入文字，不清空草稿，不发送回车。
@@ -82,7 +86,7 @@ Ventoy 的处理方式见 [[file:live-iso.org::*临时磁盘工具][临时磁盘
 如果 hook 还没上报编号、编号失效或主对话尚无已完成的提问，
 会打开与 =Ctrl+Alt+M= 相同的历史列表，由你选择。若上报的是另一条
 有提问的旧对话，仍需用历史列表或显式 UUID 选择目标。
-按 =Alt+Shift+M= 会聚焦右侧的新窗格，用 fzf 选择该主对话下的侧聊。
+按 =Alt+Shift+M= 在新窗格用 fzf 选择该主对话下的侧聊。
 列表显示本地时间和首条提问，按最近一次提问或最终回答的时间倒序排列。
 如果窗格上报的会话没有可读侧聊，快捷键会显示同一 =cwd= 下其他主对话的侧聊，
 在每行标注主对话 ID 前缀，需手动选择。显式传入 UUID 时只查询该主对话。
@@ -94,13 +98,13 @@ Ventoy 的处理方式见 [[file:live-iso.org::*临时磁盘工具][临时磁盘
 只读旧会话时可按 =Ctrl+Alt+M= 打开跨目录的历史主对话列表。
 输入项目目录名或标题筛选，按 Enter 阅读主对话，按 Tab 选择其侧聊。
 标题优先使用 =session_index.jsonl= 的会话名，缺失时用首条提问。
-此入口只用窗格 ID 定位分屏，不依赖 hook 或 =CODEX_THREAD_ID=。
+此入口不依赖 hook 或 =CODEX_THREAD_ID=。
 
 在 Codex 内执行 =!codex-markless --split= 与 =!cm= 等效。
 该命令按运行时环境中的 =CODEX_THREAD_ID= 原样打开对应记录，
-优先用 =TUIOS_PANE_ID= 定位分屏。缺少窗格 ID 时，用
+优先在 =TUIOS_SESSION= 指定的会话中新建窗格。缺少会话名时，用
 =tuios list-agents --all-sessions --json= 查找唯一上报该对话的 Codex 窗格。
-侧聊也可用主对话的会话 ID 定位窗格，分屏仍阅读该侧聊。没有唯一匹配时命令会报错；
+侧聊也可用主对话 ID 定位所属会话，预览仍阅读该侧聊。没有唯一匹配时命令会报错；
 此时可用 =Ctrl+Alt+M= 从历史记录选择。未验证只读恢复时 Codex 给 =!= 命令传入的
 ID 是否始终跟随界面焦点。
 
@@ -130,24 +134,27 @@ codex-markless --side-chats THREAD_UUID
   用 =q= 正常退出会清理副本。直接关闭窗格或强制终止可能留下临时文件。
   预览仅供阅读，编辑不会写回 Codex。
 
-验证时打开分屏，追加一次问答，确认右侧出现最终答案且没有工具日志。
+验证时打开预览，追加一次问答，确认新窗格出现最终答案且没有工具日志。
 解析回归测试可在仓库根目录运行
 =nix shell --inputs-from . nixpkgs#python3 -c python3 home/linux/ai/test_codex_markless.py=。
 
-** 放大时看不到预览
+** 新建窗格与旧版分屏
 
-直接预览时，=Alt+M= 和 =!codex-markless --split=（含 =!cm=）先对目标窗格
-执行 =tuios zoom-window --off=，再用 =split-window right --no-focus= 保留
-输入焦点。选择器仍会获取焦点。旧版若执行成功却没看到右栏，先按 =Alt+F=
-退出放大，检查已有预览。重复执行会继续切分窗格。
+2026-12-26 在 Fisher 上用 Python 3.14.10 运行上方测试，确认主对话、侧聊、
+历史列表和 =!cm= 对应的参数都只发起一次 =new-window=，不传 =--no-focus=。
+tuios 0.13.3 把第一个位置参数当作窗格名，须在 =-- env …= 前传入 =Markless=。
+另用临时 =CODEX_HOME= 和模拟提问实测，=wait-for window-output= 匹配到提问，
+按 =q= 后退出码为 0。该实测为避免打断操作，额外指定了空工作区和
+=--no-focus=，未验证前台焦点切换。
 
 2026-12-25 在 Fisher 上用 tuios 0.13.3、Codex CLI 0.177.3 和 Markless 0.9.29
 验证。原版在放大的 Codex 窗格执行 =--active-pane= 返回 0，抓取新窗格能读到
-提问，但原窗格仍占满 147 列。新版在临时工作区放大 147 列的窗格后执行
+提问，但原窗格仍占满 147 列。当天的修复先取消放大，再保留焦点切分窗格。
+在临时工作区放大 147 列的窗格后执行
 =--split=，用 =tuios list-windows --json= 确认左右各 73、74 列且原焦点未变，
 用 =tuios capture-pane= 确认右栏显示提问。对普通窗格重复 =--off= 不会反向放大。
 未上报会话编号的窗格可复现旧版 =--active-pane= 退出码 2。上方 Python 测试
-覆盖缺失编号和空启动记录的历史回退，以及从侧聊定位主对话的分屏参数。
+覆盖缺失编号和空启动记录的历史回退，以及从侧聊定位主对话的预览参数。
 
 ** 侧聊焦点实验：为什么不能用 agent_session_id 判断当前阅读位置
 
@@ -182,4 +189,4 @@ codex-markless --side-chats THREAD_UUID
 
 同日用 fzf 0.76.0 在伪终端中读取实际历史，验证 Enter 返回所选主会话 ID，
 Tab 后按 Enter 返回该主会话最近活动的侧聊 ID。测试 =test_history_shortcut_without_hook=
-覆盖无 hook 且环境中有失效 ID 的分屏路径。历史列表只扫描 =sessions/=，不含归档。
+覆盖无 hook 且环境中有失效 ID 的预览路径。历史列表只扫描 =sessions/=，不含归档。

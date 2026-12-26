@@ -7,6 +7,9 @@
 ## Project Memory
 
 - 开始任务前，按需读取 docs/ 中与当前任务相关的文档。
+- Smoothen 主会话及其侧聊先查 `docs/smoothen-handoff.org` 的相关条目。配置改动和临时计划调整都写入 `docs/smoothen-guide.org`（一句话概述、照做步骤、原理详解），只把影响后续工作的结论同步到交接页。
+- 若改动影响 `docs/2026-12-23-coral-fisher-walkthrough.org` 的内容或操作流程，同步更新教程中受影响的步骤、原理和验收说明，保留历史记录的版本边界。
+- 修改或新增教程检查命令时，同步维护 `coral-test-menu` 表和对应的 `coral-test-*` 命名代码块。运行 `nix shell nixpkgs#python3 -c python3 installer/coral-test/sync.py --write` 重新生成 Bash 和 Nu 两版，再用 `nu installer/coral-test/check.nu quick` 验证。不要单独改生成文件，也不要把安装、写盘或部署步骤编入检查。
 - 不要无差别扫描整个工程或读取全部历史文档。
 - 完成有实质性变更的任务后，检查是否需要更新相关文档。
 - 记录重要设计决策、用户偏好、已验证的解决方案和已知问题。

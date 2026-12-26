@@ -32,8 +32,6 @@
     tencentChat.enable = false;
   };
 
-  xdg.configFile."niri/niri-hardware.kdl".text = "// Coral-specific input and output settings.\n";
-
   programs.git = {
     enable = true;
     settings = {

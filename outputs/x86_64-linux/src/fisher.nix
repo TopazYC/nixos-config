@@ -14,10 +14,82 @@
 let
   name = "fisher";
   hostname = "Fisher";
+  # Traverse the locked graph, including non-flakes and follows. Only archive
+  # reviewed public origins: even github: can refer to an authenticated repo.
+  lock = builtins.fromJSON (builtins.readFile ../../../flake.lock);
+  publicRepos = [
+    "nixos/nixpkgs"
+    "nix-community/home-manager"
+    "mic92/sops-nix"
+    "nix-community/haumea"
+    "nix-community/disko"
+    "numtide/llm-agents.nix"
+    "ilysenko/codex-desktop-linux"
+    "nix-community/emacs-overlay"
+    "ryan4yin/pyclipsync"
+    "catppuccin/nix"
+    "catppuccin/fcitx5"
+    "witt-bit/fcitx5-theme-mint"
+    "fufexan/nix-gaming"
+    "mic92/bun2nix"
+    "hercules-ci/flake-parts"
+    "nix-community/nixpkgs.lib"
+    "numtide/flake-utils"
+    "nix-systems/default"
+    "nixos/flake-compat"
+    "cachix/git-hooks.nix"
+  ];
+  resolve =
+    ref:
+    if builtins.isList ref then
+      lib.foldl' (key: child: resolve lock.nodes.${key}.inputs.${child}) lock.root ref
+    else
+      ref;
+  children =
+    key:
+    let
+      edges = lock.nodes.${key}.inputs or { };
+      selected =
+        if key == lock.root then
+          removeAttrs edges [
+            "mysecrets"
+            "home-manager-wsl"
+            "nixos-wsl"
+            "pre-commit-hooks"
+          ]
+        else
+          edges;
+    in
+    lib.concatMap (
+      ref:
+      let
+        key = resolve ref;
+        src = lock.nodes.${key}.locked or { };
+      in
+      lib.optional (
+        key != lock.nodes.${lock.root}.inputs.mysecrets or null
+        && src.type or null == "github"
+        && src.host or "github.com" == "github.com"
+        && builtins.elem (lib.toLower "${src.owner}/${src.repo}") publicRepos
+      ) { inherit key; }
+    ) (builtins.attrValues selected);
+  sources = builtins.genericClosure {
+    startSet = children lock.root;
+    operator = node: children node.key;
+  };
+  coral = inputs.self.nixosConfigurations.CoralInstall.config;
+  theme = coral.home-manager.users.${myvars.username}.catppuccin.sources;
+  coralSources = [
+    # Existing Home Manager asset, the only SSH source shipped on Live.
+    inputs.wallpapers.outPath
+    # Home Manager imports these generated TOML/JSON files during evaluation.
+    theme.starship
+    theme.palette
+  ]
+  ++ map (node: (builtins.fetchTree lock.nodes.${node.key}.locked).outPath) sources;
   liveIso =
     { pkgs, ... }:
     let
-      coral = inputs.self.nixosConfigurations.CoralInstall.config;
       disks = coral.disko.devices.disk;
       installerEnv = {
         runtimeInputs = with pkgs; [
@@ -67,6 +139,7 @@ let
         "secrets/default.nix"
         "hosts/fisher/clash-subscriptions.nix"
       ];
+      modules.desktop.clashVerge.liveSubscriptions = ../../../hosts/fisher/wallesspku.asc;
       disko.enableConfig = false;
       swapDevices = lib.mkForce [ ];
       boot.loader.systemd-boot.enable = lib.mkForce false;
@@ -77,23 +150,9 @@ let
       isoImage.makeUsbBootable = true;
       isoImage.squashfsCompression = "zstd -Xcompression-level 6";
 
-      # Keep Coral's runtime closure via installCoral, plus common evaluation
-      # inputs for the hardware-specific build. Never archive mysecrets.
-      isoImage.storeContents = map (input: input.outPath) (
-        with inputs;
-        [
-          nixpkgs
-          home-manager
-          sops-nix
-          haumea
-          disko
-          llm-agents
-          codex-desktop-linux
-          emacs-overlay
-          pyclipsync
-          wallpapers
-        ]
-      );
+      # Keep the runtime closure via installCoral. Require a successful offline
+      # evaluation before shipping a new source snapshot.
+      isoImage.storeContents = coralSources ++ [ inputs.self.packages.${system}.coral-offline-eval ];
 
       environment.systemPackages = [
         installCoral
@@ -161,5 +220,34 @@ in
   # generate iso image for hosts with desktop environment
   packages = {
     "${hostname}" = inputs.self.nixosConfigurations."${hostname}".config.system.build.images.iso;
+    coral-offline-eval =
+      let
+        pkgs = inputs.nixpkgs.legacyPackages.${system};
+        registration = pkgs.closureInfo { rootPaths = coralSources; };
+      in
+      # Run directly under Bash: the nested Nix must instantiate stdenv's
+      # builder scripts without colliding with read-only outer stdenv inputs.
+      builtins.derivation {
+        name = "coral-offline-eval";
+        inherit system;
+        builder = lib.getExe pkgs.bash;
+        PATH = lib.makeBinPath [
+          pkgs.nix
+          pkgs.coreutils
+        ];
+        args = [
+          "-ec"
+          ''
+            export HOME="$TMPDIR/home" NIX_STATE_DIR="$TMPDIR/state" NIX_REMOTE=local
+            mkdir -p "$HOME"
+            nix-store --load-db < ${registration}/registration
+            cp -r ${mylib.configSource} source
+            chmod -R u+w source
+            echo '{ boot.initrd.availableKernelModules = [ "virtio_blk" ]; }' > source/hosts/coral/hardware-configuration.nix
+            nix --extra-experimental-features 'nix-command flakes' eval --offline --no-update-lock-file \
+              --raw "path:$PWD/source#nixosConfigurations.CoralInstall.config.system.build.toplevel.drvPath" > "$out"
+          ''
+        ];
+      };
   };
 }

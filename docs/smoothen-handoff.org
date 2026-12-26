@@ -1,0 +1,52 @@
+#+title: Smoothen · 协作交接
+#+language: zh-CN
+#+options: toc:nil num:nil ^:nil
+#+startup: showall
+
+* 范围与写回
+:PROPERTIES:
+:CUSTOM_ID: side-chats
+:END:
+2026-12-26 起，仅覆盖 Smoothen 主会话及其侧聊。[[file:smoothen-guide.org::#side-chats][配置手记]]记录完整经过。
+启动时工作区已有 Coral、Clash 及相关文档改动，归属未确认，不计作本轮成果。
+
+- 开工前按主题查本页和对应源码。并行编辑时，写回前重读相关段落，只合并自己负责的条目。
+- 改动或改计划时，更新手记的速览和正文。用稳定的 =CUSTOM_ID= 关联两页。正文写明白话步骤、预期现象、源码到运行时的因果关系、验证边界与撤回方法。
+- 涉及[[file:2026-12-23-coral-fisher-walkthrough.org][Fisher 与 Coral 教程]]时，同步核对并改写受影响的速查表、操作步骤、原理和验收说明。区分当前流程与旧版实测。
+- 临时决定在手记「临时计划」写日期、原计划、原因、当前做法和恢复条件。恢复或被取代时移出当前计划，在正文保留结论。
+- 本页只写会影响接手的内容。按需留主机、源码入口、关键选项、已验证范围（日期、版本、命令与结果）、阻塞点和下一步。已有专题实测可直接链接。区分构建、激活和实测。
+
+* 当前交接
+** Niri 工作区与 Noctalia
+:PROPERTIES:
+:CUSTOM_ID: niri-workspaces
+:END:
+2026-12-26，[[file:smoothen-guide.org::#niri-workspaces][手记与验证]]。[[file:../home/linux/gui/niri/default.nix][共享模块]]为 Coral、CoralInstall 和 Fisher Live 默认生成六个无屏幕绑定的工作区。[[file:../home/hosts/fisher.nix][Fisher]] 仅在 =osConfig.disko.enableConfig= 为真时覆盖为原双屏文件。
+改工作区名时一起核对两份声明、窗口规则和键位。Noctalia 共用 =home/linux/gui/base/noctalia/config.toml= ，本机状态可覆盖同名设置。尚未部署。
+
+** Fisher Live 离线求值
+:PROPERTIES:
+:CUSTOM_ID: coral-offline-eval
+:END:
+2026-12-26，Nix 2.35.6，nixpkgs 0e38b80。[[file:smoothen-guide.org::#coral-offline-eval][手记与验证]]。Fisher ISO 依赖 =coral-offline-eval= ，可单跑 =nix build .#coral-offline-eval --no-link -L= 。
+- [[file:../outputs/x86_64-linux/src/fisher.nix][fisher.nix]] 递归遍历锁图，新增公开来源先核实 =publicRepos= 。不要归档完整 flake 或 mysecrets。另带壁纸以及求值时读取的 Catppuccin starship、palette 产物。
+- [[file:../outputs/x86_64-linux/src/coral.nix][coral.nix]] 仅为 CoralInstall 使用 llm-agents 的惰性 overlay 和上游 pin。改回直接筛选 packages 会触发 Autolith 的额外下载。升级输入后重跑沙箱测试。
+- 已验证模拟硬件求值和五个 AI 包输出路径。Fisher、CoralInstall 和 ISO 均已构建，镜像含测试的全部 28 个路径，未收录 mysecrets 仓库。未实机安装。保留自动安装的联网构建能力，完全离线安装仍选适用的静态入口。
+
+** Coral 教程检查脚本
+:PROPERTIES:
+:CUSTOM_ID: coral-test
+:END:
+2026-12-26，[[file:smoothen-guide.org::#coral-test][操作与验证]]。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-test][教程]]是唯一命令来源。
+维护 =coral-test-menu= 和紧贴 caption 前的 =#+name: coral-test-名称-both= 或配对的 =-nu= 、 =-bash= 标记。
+多段在语言后缀前加 =-1= 、 =-2= 。只标记可独立运行的检查，保留交互和写盘边界。
+按 [[file:../AGENTS.md][仓库指引]]运行 =sync.py --write= 和 =quick= 。无参数的生成器只检查。离线快照未纳入 installer 目录。
+
+** WallessPKU 订阅
+:PROPERTIES:
+:CUSTOM_ID: wallesspku
+:END:
+2026-12-26，[[file:smoothen-guide.org::#wallesspku][手记]]、[[file:clash-verge.org::#wallesspku][验证和测试]]。共享 Clash 模块的 =tailscale-dns.conf= 在 DNS 修补前运行 =clash-profiles.py= 。保留当前选择，按 URL 去重，预留 =Rwallesspku1/2= 。手动直接启动不经过自启动服务。
+- Fisher 使用 mysecrets 的 topaz.yaml。Coral 用独立 SOPS 快照，换主机密钥需重新加密。CoralInstall 跳过订阅。启用模板后 SOPS 属性名需与输出名一致，保留 =ssh-authorized-keys/Topaz= 和原 =fisher_ssh_pub= 键。
+- 用户确认 Fisher Live 保留 ISO 内置密文和固定口令。地址轮换需更新 Coral、Live 快照，若换口令则配套更新 =secrets/fisher-live-passphrase.age= 。恢复文件仅供已安装的 Fisher，勿打包进镜像或打印明文。
+- 已测试合并和模拟登录解锁，未部署。下一步部署后核实两条订阅下载及 Live 实机弹窗。

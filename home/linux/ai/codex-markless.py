@@ -254,7 +254,7 @@ def active_main(sessions, session, pane):
     return None
 
 
-def thread_pane(sessions, thread):
+def thread_session(sessions, thread):
     result = subprocess.check_output(["tuios", "list-agents", "--all-sessions", "--json"])
     agents = [agent for agent in json.loads(result)["agents"] if agent.get("harness_id") == "codex"]
     matches = [agent for agent in agents if agent.get("agent_session_id") == str(thread)]
@@ -263,22 +263,21 @@ def thread_pane(sessions, thread):
         matches = [agent for agent in agents if agent.get("agent_session_id") == str(parent)]
     if len(matches) != 1:
         raise ValueError(f"expected one tuios pane for Codex thread {thread}, found {len(matches)}")
-    return matches[0]["window_id"], matches[0]["session"]
+    return matches[0]["session"]
 
 
 def main():
     parser = argparse.ArgumentParser(prog="codex-markless", description=__doc__)
     parser.add_argument("thread", nargs="?", type=UUID,
                         help="Codex thread UUID (default: CODEX_THREAD_ID)")
-    parser.add_argument("--split", action="store_true", help="open a right-hand tuios pane")
+    parser.add_argument("--split", action="store_true", help="open a new tuios window")
     parser.add_argument("--active-pane", action="store_true",
-                        help="split the focused Codex pane from a tuios command key")
+                        help="open a new tuios window for the focused Codex pane")
     parser.add_argument("--side-chats", action="store_true",
                         help="pick a related side chat, most recently active first")
     parser.add_argument("--directory-fallback", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--history", action="store_true", help="browse saved main and side chats")
     args = parser.parse_args()
-    pane = os.getenv("TUIOS_PANE_ID")
     session = os.getenv("TUIOS_SESSION")
     env_thread = os.getenv("CODEX_THREAD_ID") if not args.thread else None
     home = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex").resolve()
@@ -304,24 +303,18 @@ def main():
     if args.side_chats:
         args.thread = main_thread(sessions, args.thread)
     if args.split or args.active_pane:
-        if not pane and env_thread and not args.history:
+        if not session and env_thread and not args.history:
             try:
-                pane, session = thread_pane(sessions, args.thread)
+                session = thread_session(sessions, args.thread)
             except (ValueError, subprocess.CalledProcessError) as error:
                 parser.error(str(error))
-        if not pane:
-            parser.error("--split requires a tuios pane")
+        if not session:
+            parser.error("--split requires a tuios session")
         if not args.history:
             rollout_path(sessions, args.thread)
-        target = ["-w", pane, *(["-s", session] if session else [])]
-        keep_focus = not (args.side_chats or args.history)
-        if keep_focus:
-            # With --no-focus tuios otherwise leaves the preview behind the zoom.
-            subprocess.check_call(["tuios", "zoom-window", *target, "--off"],
-                                  stdout=subprocess.DEVNULL)
+        # tuios 0.13.3 takes the first positional argument as the window name.
         return subprocess.call([
-            "tuios", "split-window", "right", *target,
-            *(["--no-focus"] if keep_focus else []),
+            "tuios", "new-window", "-s", session, "Markless",
             "--", "env", f"CODEX_HOME={home}", os.environ["CODEX_MARKLESS_BIN"],
             *(["--side-chats"] if args.side_chats else []),
             *(["--directory-fallback"] if args.active_pane and args.side_chats else []),
