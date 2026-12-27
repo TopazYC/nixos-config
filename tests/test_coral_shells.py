@@ -306,6 +306,37 @@ class Comparison(unittest.TestCase):
 
 
 class Recovery(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("just"), "requires just")
+    def test_remote_deployment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            shutil.copyfile(ROOT / "justfile", base / "justfile")
+            (base / "nu").symlink_to(shutil.which("nu"))
+            rebuild = base / "nixos-rebuild"
+            rebuild.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > args\nexit "$STATUS"\n')
+            rebuild.chmod(0o700)
+            args = base / "args"
+            for params, mode, status in [
+                (["Coral"], "switch", 0),
+                (["Coral", "boot"], "boot", 0),
+                (["Coral", "switch"], "switch", 1),
+                (["Coral", "bad"], None, 0),
+                (["Coral; bad"], None, 0),
+            ]:
+                with self.subTest(params=params):
+                    args.unlink(missing_ok=True)
+                    env = dict(PATH=directory, HOME=directory, STATUS=str(status))
+                    proc = subprocess.run([shutil.which("just"), "remote", *params], cwd=base,
+                                          env=env, capture_output=True, text=True)
+                    self.assertEqual(proc.returncode == 0, bool(mode) and status == 0, proc.stderr)
+                    if mode:
+                        self.assertEqual(args.read_text().splitlines(), [
+                            mode, "--flake", ".#Coral", "--build-host", "coral",
+                            "--target-host", "coral", "--ask-sudo-password",
+                        ])
+                    else:
+                        self.assertFalse(args.exists())
+
     def test_deployment(self):
         for scenario, answer, expected in [
             ("fisher", None, "Fisher"),

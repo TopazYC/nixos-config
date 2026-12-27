@@ -950,6 +950,19 @@ just build-host Coral && just local boot
 成功后择时重启，重做[[#first-boot][第 5 步]]的登录、指纹和服务检查。确认无误后清理 U 盘及备份上的临时安装包。
 *保留目标机的 /var/lib/sops/coral.yaml* ，回滚到安装代可能仍需要它。
 
+*** 从 Fisher 更新已登记的 Coral
+:PROPERTIES:
+:CUSTOM_ID: coral-remote-deploy
+:END:
+
+首次登记和恢复仍按上面的本机流程操作。正式系统已能通过 Fisher 的 SSH 别名 =coral= 访问，且 Fisher 能读取锁定的私有输入时，日常更新可以省掉推送系统仓库和在 Coral 拉取的步骤。
+
+1. 在 Fisher 的系统仓库保存修改，确认新引用的文件已加入 Git。已跟踪文件可以有未暂存的修改。若改了私有仓库，仍要按上面的步骤更新私有输入和锁文件。
+2. 先保存远程应用的工作。更新 Biri 配置可能会重启整个虚拟桌面。在 Fisher 执行 =just remote Coral= ，按提示输入 Coral 上该用户的 sudo 密码。需要等到下次启动再应用时，改用 =just remote Coral boot= ，之后自行择时重启。
+3. 等命令成功退出。立即切换后或重启后，按[[#first-boot][第 5 步]]确认运行状态。若改了虚拟桌面，再按[[#coral-desktop][桌面验收]]重连。只完成构建时，正在运行的系统仍是旧版。
+
+命令使用 Fisher 工作区的 flake，构建和激活都在 Coral 完成。Coral 的仓库不会随之更新。如果配置用符号链接直接指向 Coral 的工作区，仍要同步对应文件。[[file:smoothen-guide.org::#smoothen-remote][构建和签名原理]]解释了为什么单独指定目标机曾在复制时失败。
+
 *** 已部署 Coral 补签名与正式系统验收
 :PROPERTIES:
 :CUSTOM_ID: coral-signing
@@ -1273,10 +1286,14 @@ Coral 旧的锁文件差异保存在 Git stash。新服务使用独立账号，�
 以前从终端启动独立的 Remmina 实例。现在 =secrets/default.nix= 在已登记的 Fisher 上额外创建 =coral-desktop.remmina= ，只在文件缺失时写入。双击连接后，=secrets/coral-desktop.py= 通过 Zenity 请求 sudo 授权，验证服务器，等发起请求的同一 Remmina 进程连接本机套接字。密码和证书不会写入连接条目。终端入口继续可用。这项改动只需在 Fisher 激活。
 =tests/coral-desktop.py= 增加取消、错误进程拒绝和授权连接测试，并限制 Noctalia 测试期间拉取插件。[[file:smoothen-guide.org::#coral-remmina-profile][手记]]讲解进程核验、图形测试结果与恢复方法。三份文档同步入口和验收范围。
 
-**** 未提交 · 2026-12-27，Biri 直接沿用 Fisher 的桌面快捷键
+**** 87e7b3c · 2026-12-27，Biri 直接沿用 Fisher 的桌面快捷键
 
 =modules/nixos/desktop/networking/remote-desktop.nix= 删除生成 Alt 别名的代码和远程启动文件中的整个 binds 块。原来按 Alt+2 会切到 Biri 的浏览器工作区，现在让终端收到这组键。桌面的 Cmd+数字、Cmd+Space 和 Cmd+Enter 均来自 =home/linux/gui/niri/conf/keybindings.kdl= 。专用虚拟输出、会话隔离和低延迟设置保留。仅需更新 Coral，切换前保存远程工作。
 =tests/coral-desktop.py= 逐个核对 Alt+数字的终端输入，改用共享快捷键操作窗口，改用 Biri 的 IPC 命令测试两种分辨率。三份文档同步操作与测试结果。[[file:smoothen-guide.org::#coral-desktop][手记]]区分了 Remmina 抓键和 Niri 放行。
+
+**** 未提交 · 2026-12-27，从 Fisher 让 Coral 构建并切换
+
+原先仅传 =--target-host coral= ，复制 Fisher 构建的未签名文件时被 Coral 拒绝。=justfile= 新增 =remote= ，将 =--build-host= 和 =--target-host= 都设为 =coral= ，用 =--ask-sudo-password= 请求远端提权。保留 =just local= 和原有信任设置。=tests/test_coral_shells.py= 用替身核对命令参数和退出状态。三份文档同步[[#coral-remote-deploy][日常部署流程]]及[[file:smoothen-guide.org::#smoothen-remote][原理与验证范围]]。
 
 *** 按功能回查 E 之后的源码
 

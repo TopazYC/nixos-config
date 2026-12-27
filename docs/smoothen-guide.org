@@ -106,12 +106,31 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 
 同一提交在 [[file:agent-notes.org][agent-notes.org]] 记录 Fisher 唤醒后 Magit 推送停顿的排查。GitHub 的 SSH 连接复用可能保留断网前的连接。只读的 =git ls-remote= 配合 =-S none= 可对比新连接与复用连接。关闭主连接会影响共享它的任务，记录里没有执行关闭操作。
 
+** 87e7b3c · 2026-12-27，Biri 直接沿用 Fisher 的桌面快捷键
+
+[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程模块]]移除 Biri 独有的快捷键。[[file:../tests/coral-desktop.py][回环测试]]按共享的 Super 键位操作桌面，并核对 Alt+数字进入终端。三份文档同步[[#coral-desktop][操作方法和验收范围]]。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-基于 =d71f75d= 。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程模块]]移除 Biri 独有的快捷键。[[file:../tests/coral-desktop.py][回环测试]]按共享的 Super 键位操作桌面，并核对 Alt+数字进入终端。三份文档同步[[#coral-desktop][操作方法和验收范围]]。
+基于 =87e7b3c= 。在 Fisher 改好配置后，运行 =just remote Coral= 就能让已登记的 Coral 自己构建并切换，无需先推送系统仓库。三份文档补记这次部署方式的调整。
+
+*** 为什么要让 Coral 自己构建
+:PROPERTIES:
+:CUSTOM_ID: smoothen-remote
+:END:
+
+1. 在 Fisher 的系统仓库里保存修改。Git 已跟踪的文件可以尚未暂存。新文件要先用 =git add= 纳入 Git，flake 才能读到。私有输入仍由锁文件指定。
+2. 保存 Biri 中的工作。要立即生效，执行 =just remote Coral= ，按提示输入 *Coral 上登录用户的 sudo 密码* 。若想留到下次开机，改用 =just remote Coral boot= ，它不会替你重启。
+3. 按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-remote-deploy][远程更新步骤]]验收。部署只更新系统，Coral 上的 Git 工作区保持原样。直接链接到那份工作区的配置仍要单独同步。
+
+只写 =--target-host coral= 时，Fisher 先构建，再把成品复制到 Coral。上次生成的 =coral-virtual-session.kdl= 没有 Coral 信任的签名，复制就停了。即使已输入 sudo 密码，接收文件的 Nix 守护进程仍会检查签名。现在同时指定 =--build-host coral= ，Fisher 求值并发送构建说明及所需输入，Coral 在自己的 Nix store 里生成系统，省去了跨机导入这批本地成品的步骤。无需修改 =trusted-users= 或关闭签名检查。
+
+[[file:../justfile][justfile]] 的 =remote= 配方把参数作为环境变量交给 Nushell。比如 =Coral= 在 =.#Coral= 中保留大小写，=str downcase= 只把 SSH 别名变为 =coral= 。=switch= 同时更新当前系统和下次启动项，=boot= 只更新下次启动项。[[file:../tests/test_coral_shells.py][Recovery.test_remote_deployment]] 在临时目录用记录参数的小脚本代替 =nixos-rebuild= ，检查两种模式、错误参数和失败状态，不接触真实系统。
+
+2026-12-27 在 Fisher 用 just 1.59.0、Nushell 0.117.0 和 Nix 2.35.6 验证。=quick= 四项通过。另在 Fisher 求值，经 SSH 把系统构建说明复制给 Coral，在 Coral 离线构建成功。实机验证到构建为止，尚未用新配方输入 sudo 密码、切换系统或设置启动代。
 
 * Coral 停在登录界面，能从 Fisher 打开桌面吗？
 :PROPERTIES:

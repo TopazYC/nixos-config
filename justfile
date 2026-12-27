@@ -132,6 +132,20 @@ local mode="switch" verbosity="normal":
   use {{utils_nu}} *;
   nixos-switch (hostname) {{mode}} {{verbosity}}
 
+# Build and deploy on the lowercase SSH alias, e.g. just remote Coral [switch|boot]
+[linux]
+[group('homelab')]
+remote $host $mode="switch":
+  #!/usr/bin/env -S nu -n
+  if $env.host !~ '^[A-Za-z0-9][A-Za-z0-9-]*$' {
+    error make {msg: "Expected a flake host name such as Coral"}
+  }
+  if $env.mode not-in ["switch" "boot"] {
+    error make {msg: "Expected switch or boot"}
+  }
+  let target = $env.host | str downcase
+  ^nixos-rebuild $env.mode --flake $".#($env.host)" --build-host $target --target-host $target --ask-sudo-password
+
 # Deploy the niri nixosConfiguration by hostname match
 # [linux]
 # [group('desktop')]
