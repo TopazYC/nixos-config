@@ -11,6 +11,7 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
+| [[#coral-hardware][Coral 的硬件文件要手工换吗？]] | 第一次切正式系统时运行 =hardware= ，先看差异，确有变化再替换。 | 两版构建和模拟检查通过，未部署 |
 | [[#codex-approve-for-me][Codex CLI 能默认替我审核请求吗？]] | Fisher 和 Coral 默认使用 Approve for me，保留工作区沙箱。 | 已求值并验证配置读取，未切换 |
 | [[#restic-garden][怎样把 Garden 备份到 Coral？]] | Fisher 每晚 22:00 运行 daily 组，手动用 =resticprofile daily.backup= 。 | 已切换，增量备份通过，原快照可读 |
 | [[#fisher-syncthing-shared][Fisher 更新系统后还会保留 Shared 吗？]] | 按手机已经使用的 ID 保留双向共享和 14 天回收站。 | 已核对运行配置和构建产物，未切换 |
@@ -19,7 +20,7 @@
 | [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | Coral 配置检查通过，待验真实签名 |
 | [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
-| [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 25 项，两版已核对 |
+| [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 26 项，两版已核对 |
 | [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 和 Coral 在图形登录时补齐，Fisher Live 输一次口令导入。 | 已构建，待部署实测 |
 | [[#markless-window][为什么打开问答预览后焦点跑了？]] | 新版会打开独立窗格，默认滚动布局下按 Alt+H 回去。 | 已验证预览内容，前台焦点待实测 |
 | [[#smoothen-bbfe1ca][为什么没改配置，Git 却显示触摸板文件变了？]] | 快捷键也会改写仓库里的开关。 | 已提交 |
@@ -151,6 +152,8 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 :CUSTOM_ID: smoothen-pending
 :END:
 
+2026-12-27，基于 =e80a63b= 。[[#coral-hardware][Coral 实机扫描]]替换通用模板，安装配置保留 USB 和虚拟机存储驱动。教程第 9 步增加 =hardware= 检查，重新生成 =installer/coral-test/check.nu= 和 =check.sh= 。
+
 2026-12-27，基于 =bb07c97= 。只补记[[#coral-sunshine-test][Sunshine 双机串流实验]]，正式入口继续使用 WayVNC。安装教程和交接页同步记录适用范围。
 
 2026-12-27，基于 =bb07c97= 。Fisher 和 Coral 在原有的系统级 Codex 配置里加入[[#codex-approve-for-me][自动审核默认值]]，保留 ccusage 状态栏和个人配置。
@@ -158,6 +161,35 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 2026-12-27，基于 =154d647= 。[[file:../modules/nixos/desktop/emacs.nix][Emacs 模块]]将 Doom 命令目录改为与自动克隆一致的 =$HOME/.config/emacs/bin= 。见[[#doom-path][Bash 和 Nu 为什么找不到 doom]]。
 
 2026-12-27，新增[[#restic-garden][Garden 备份]]。共享模块从空文件变成两端共同使用的目录清单。Fisher 第一版按目录生成定时器，随后按用户选择改为 resticprofile 管理任务，一个定时器按顺序运行整组。Coral 的仓库路径和目录规则保持不变。
+
+* Coral 的硬件文件要手工换吗？
+:PROPERTIES:
+:CUSTOM_ID: coral-hardware
+:END:
+
+** 照着做
+1. 第一次安装按[[file:2026-12-23-coral-fisher-walkthrough.org::#check-partitions][第 3 步]]选 =--static= 或 =--auto-hardware= 。前者适合硬件匹配且必须离线的现场，后者在写盘前按实机重建。已装好的 Coral 跳过这一项。
+2. 第一次切到正式密文时，按[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-check][第 9 步]]在 Coral 核对锁文件后运行 =hardware= 。静态安装在这里补扫，自动安装在这里复核。确认有实际差异才备份并替换。此时不要运行会格式化分区的安装器。
+3. 试解密和正式构建通过后，准备下一代并重启。验收后[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-sync][把差异同步回 Fisher]]。以后硬件不变时，不必每次部署都重扫。
+
+** 为什么切换密文不能代替扫描
+[[file:../hosts/coral/secrets.nix][密钥模块]]根据 =coral.install= 选择本机副本或锁定的私有输入。两种配置都导入同一条硬件文件路径。
+因此更换密文来源并不会刷新硬件清单。=hardware= 只把新清单打印出来，教程用临时文件保存它。比较时旧行带减号，新行带加号。确认后才替换仓库文件，下一次构建就能读到新驱动。
+
+** 一份硬件文件怎样进入第一代系统
+旧版[[file:../hosts/coral/hardware-configuration.nix][硬件文件]]预先列出常见磁盘控制器。实机扫描还识别了 USB 输入设备和 Intel 虚拟化支持。
+[[file:../hosts/coral/default.nix][主机入口]]导入这个文件，在 =coral.install= 为真时再补上 USB 和 VirtIO 存储支持。重新生成硬件文件时，这些备用项不会丢。启动模块各自的用途见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-hardware][驱动表]]。
+
+[[file:../hosts/fisher/install-coral.sh][Bash]] 和 [[file:../hosts/fisher/install-coral.nu][Nu]] 安装器原先就会在自动模式下复制镜像源码、替换副本里的硬件文件，再构建 CoralInstall。首次登录时，[[file:../home/hosts/seed-config.nix][初始化模块]]把这份源码放入家目录，补齐 Git 历史时保留本地文件。它不会自动向 Fisher 提交或推送扫描结果。
+
+** 验证范围
+2026-12-27，Coral 实机为 Intel Core i9-13900H，NixOS 27.05.20261215.0e38b80，Linux 7.3.9。
+在 Coral 运行 =nixos-generate-config --root /var/empty --show-hardware-config --no-filesystems= 只打印硬件配置。该版本普通用户直接扫描根目录仍会尝试读取 Btrfs 子卷，指定空目录可避开挂载探测，硬件信息仍取自实机。磁盘布局继续由共享模块管理。
+
+Nix 2.35.6 下 Fisher、Coral 和 CoralInstall 求值通过。后两者构建成功，核对了两份 initrd 的模块输入与 =modules-load.d/nixos.conf= 里的 =kvm-intel= 。
+用 Python 3.13.9 运行 =python3 -B tests/test_coral_shells.py Comparison.test_install -v= ，两种安装器的模拟用例通过。未重制 ISO、部署或重启实测。
+
+同日，Bash 5.3.20、Nu 0.117.0、nixfmt 1.5.0。=nu installer/coral-test/check.nu quick= 通过。用临时目录替代仓库和扫描命令，两版 =hardware= 对相同输入输出一致，主机错误、扫描失败、空输出和非法 Nix 均返回失败。分别模拟了本机扫描和从 Coral 取回文件，检查临时副本、替换结果及备份原文。未实际推送或覆盖远端文件。
 
 * Codex CLI 能默认替我审核请求吗？
 :PROPERTIES:
@@ -634,7 +666,7 @@ Niri 的 [[file:../home/linux/gui/niri/conf/noctalia-shell.kdl][Noctalia 片段]
 ** 照着做
 1. 在 Fisher 的配置仓库运行 =nix build .#Fisher --out-link result-fisher-iso= 。首次制盘时让 Fisher 联网，准备好锁定的源码。
 2. 按[[file:live-iso.org::*Ventoy 双镜像启动盘][启动盘说明]]替换 U 盘上的 Fisher ISO。只更新仓库或重启旧 U 盘，里面的文件不会变。
-3. 按[[file:2026-12-23-coral-fisher-walkthrough.org::#check-partitions][安装教程]]核对硬盘。通用驱动够用、现场完全没网时，选 =--static= 。需要现场扫描时，选 =--auto-hardware= ，保持网络可用。两种安装方式都会写盘，测试求值无需运行安装器。
+3. 按[[file:2026-12-23-coral-fisher-walkthrough.org::#check-partitions][安装教程]]核对硬盘。预置驱动适用、现场完全没网时，选 =--static= 。需要现场扫描时，选 =--auto-hardware= ，保持网络可用。两种安装方式都会写盘，测试求值无需运行安装器。
 4. 只想在制盘前验证，运行 =nix build .#coral-offline-eval --no-link -L= 。成功表示模拟硬件的系统构建说明可以在隔离环境里算出来。外层命令仍可能联网准备测试材料，实际测试在 Nix 构建沙箱内执行。
 
 ** 为什么系统已经能运行，还缺源码

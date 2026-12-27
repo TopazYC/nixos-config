@@ -19,7 +19,7 @@
 | 站在新机器旁，手里有 U 盘 | [[#live-start][第 1 步]] | 在 Coral 硬盘上安装，拔盘后能独立登录 |
 | 已经装好，想让 Fisher 今后能管理它 | [[#first-boot][第 5 步]]、[[#enroll][第 8 步]] | 核实主机身份，把正式密文纳入日常配置 |
 | 我只想从 Fisher 连上 Coral | [[#ssh-access][登录和信任的分工]]、[[#enroll][登记主机]]、[[#ssh-check][连接验收]] | 登记并让 Fisher 新配置生效后，输入 =ssh coral= |
-| 已装好，准备切到正式配置 | [[#lock-check][核对锁文件]]、[[#coral-recovery][判断能否回退]] | 分清旧快照、正式密文缺失和私有仓库访问失败 |
+| 已装好，准备切到正式配置 | [[#handover][第 9 步]]、[[#hardware-check][在 Coral 重扫硬件]]、[[#coral-recovery][判断能否回退]] | 用实机驱动和正式密文构建下一代，无需重装 |
 | 已装过一次，准备重装 | [[#reinstall][重装清单]] | 知道哪些可以复用，哪些必须更新 |
 | 只想读代码或查一个提交 | [[#start][按问题读]]、[[#history][从头读]]、[[#after-e][接着 E 读]]、[[#coral-dev][coral-dev 和未提交改动]] | 看懂每次改动前后的区别，找到源码和验证结果 |
 | 想少敲几行检查命令 | [[#coral-test][检查脚本速查]] | 选一项运行，Bash 和 Nu 均可 |
@@ -81,6 +81,7 @@
 | build | Fisher | 第 9 步，求值并构建 Fisher 和 Coral（可能联网） |
 | ssh | Fisher | 第 9 步，检查 SSH 参数并实际连接 Coral |
 | lock | Coral | 第 9 步，比较提交和工作区的锁文件 |
+| hardware | 已安装的 Coral | 第 9 步，只打印格式化后的实机硬件配置，不改仓库 |
 | registered | Coral | 第 9 步，查看私有输入是否有正式密文（可能联网） |
 | decrypt | Coral | 第 9 步，用本机身份试解密，丢弃明文（sudo、可能联网） |
 | signing | 正式 Coral | 第 9 步，检查 Git 签名设置和签名公钥指纹 |
@@ -501,7 +502,7 @@ Nu 中的 devices 保留了所有磁盘的记录，最后一行只显示两个�
 若类型不对，回到 GParted 检查 esp 标志。若有旧文件系统签名，先确认数据归属，不要直接擦除。
 记下两个分区的路径、大小和 PARTUUID，下一步要核对。无需自己格式化、挂载、建子卷、克隆仓库或生成硬件配置。
 
-*只选下面一个入口。* 希望全程离线且[[#disks][通用驱动]]覆盖这台电脑时，默认用第一行。
+*只选下面一个入口。* 要让第一次启动就使用现场扫描结果，选第三行。硬件和制盘时一致、希望全程离线时，先确认[[#coral-hardware][预置驱动]]适用，再选前两行之一。
 若数据分区在其他路径，把第二行里的示例路径换成实际目录。自动扫描模式也支持同样的路径参数。
 
 每一行的两列做同一件事。 *只执行一个格子里的命令。* 想沿用之前验证过的安装路径，就用中间一列。
@@ -511,9 +512,10 @@ Nu 中的 devices 保留了所有磁盘的记录，最后一行只显示两个�
 |------+---------------------+-------------------|
 | 离线，默认路径 | =sudo install-coral --static= | =sudo install-coral-nu --static= |
 | 离线，凭据在别处 | =sudo install-coral --static --provision '/实际挂载点/provision/coral'= | =sudo install-coral-nu --static --provision '/实际挂载点/provision/coral'= |
-| 联网，按实机重新扫描和构建 | =sudo install-coral --auto-hardware= | =sudo install-coral-nu --auto-hardware= |
+| 首次安装按实机扫描并重新构建，可能需要联网 | =sudo install-coral --auto-hardware= | =sudo install-coral-nu --auto-hardware= |
 
 旧快捷命令 =sudo nixos-install --system coral --no-channel= 仍然转给第一行的 Bash 入口，也要求默认路径下有包。
+选了静态安装也能在[[#hardware-check][第 9 步]]补做硬件扫描。那时从硬盘上的 Coral 操作，无需再从 U 盘启动。
 自动模式会先扫描、求值和构建。新版 Fisher Live 在制盘时已用模拟硬件验证[[file:smoothen-guide.org::#coral-offline-eval][断网求值]]。
 现场因硬件变化而缺少的构建材料仍可能需要下载。构建失败时尚未格式化。不要为了绕过错误去清盘。
 
@@ -767,6 +769,9 @@ git push
 :CUSTOM_ID: handover
 :END:
 
+这一轮是在已装好的系统上升级。先在 Fisher 更新锁文件并验证 SSH，再到 Coral 拉取配置、[[#hardware-check][重扫硬件]]、试解密和构建，最后重启验收。硬件文件有变化时记得[[#hardware-sync][带回 Fisher]]。
+*不要再运行 install-coral 或 install-coral-nu。* 这两个入口包含格式化步骤。=just local boot= 会读取你准备好的硬件文件，不会替你扫描。
+
 先在 Fisher 的 *系统配置仓库* 更新指向私有仓库的版本。这里的 flake.lock 和上一步的 .sops.yaml 各管一件事。
 前者选取哪个版本的文件，后者决定以后用 SOPS 创建或更新接收者时该给谁访问权。
 
@@ -865,12 +870,114 @@ git diff HEAD -- flake.lock
 |----------+--------|
 | Coral 的 HEAD 与 Fisher 不同 | 核对分支、推送和拉取结果，先找到登记后的提交。 |
 | HEAD 一致，工作区不同 | 查看差异。若仅是安装盘留下的旧锁文件，且 =git diff --cached -- flake.lock= 没有输出，先备份，再在仓库根目录执行 ~git restore --source=HEAD --worktree -- flake.lock~ 并复查。若有自己的改动，先合并。 |
-| 两者都一致 | 继续检查私有输入。无需为此清除硬件扫描或其他本地改动。 |
+| 两者都一致 | 先核对硬件，再检查私有输入。保留现有的本地改动。 |
 
 为什么会出现第二种情况？若登记后才首次补齐历史，Git 已经拿到最新提交，[[#seed][补齐脚本]]又保留了本地同名文件。
 此时 =Already up to date.= 与工作区仍用旧锁文件可以同时成立。不要对整个仓库做强制重置。
 
+*** 在已安装的 Coral 上重扫硬件，先比较再替换
+:PROPERTIES:
+:CUSTOM_ID: hardware-check
+:END:
+
+第一次从 =CoralInstall= 切到 =Coral= 时做一次。第 3 步选过 =--static= 的机器在这里补扫，选过 =--auto-hardware= 的机器在这里核对安装盘和现在的差别。以后硬件没变、只是轮换密钥时可以跳过。
+
+**** 1. 坐在 Coral 前，或者从 Fisher 登录 Coral
+
+从 Fisher 操作时，先在另一个终端执行 =ssh coral= 。接下来的命令都在 Coral 运行。进入 =~/nixos-config= ，确认已经拉取含 =hardware= 检查的版本。只选自己终端对应的一段，保持这个终端打开。
+
+#+caption: Nushell
+#+begin_src nu
+cd ~/nixos-config
+let file = (mktemp -d | path join hardware-configuration.nix)
+do {
+  nu installer/coral-test/check.nu hardware out> $file
+  let comparison = (diff -u hosts/coral/hardware-configuration.nix $file | complete)
+  if $comparison.exit_code > 1 { error make {msg: $comparison.stderr} }
+  print -n $comparison.stdout
+}
+#+end_src
+
+#+caption: Bash
+#+begin_src bash
+cd ~/nixos-config
+file="$(mktemp -d)/hardware-configuration.nix"
+bash installer/coral-test/check.sh hardware > "$file" &&
+  diff -u hosts/coral/hardware-configuration.nix "$file"
+#+end_src
+
+检查脚本只打印结果。上面的重定向把结果保存到新建的临时目录，仓库里的文件还没动。=diff= 发现差异会返回 1，这是正常的。任何扫描、格式化、读取文件的报错都要先处理，不能拿空文件替换。
+
+| 屏幕上看到什么 | 现在做什么 |
+|----------------+------------|
+| 扫描成功，比较没有输出 | 文件相同，直接去[[#coral-decrypt][检查正式密文]]。 |
+| 只有注释、排版、没用到的函数参数不同 | 不用替换。若安装时留下本地差异，仍要在部署后核对 Fisher 的版本。 |
+| 减号和加号旁的驱动、CPU 或平台变了 | 减号是当前文件，加号是新扫描。按[[#coral-hardware][驱动表]]确认新配置能读到启动盘，再做第 2 小步。 |
+| 出现挂载、交换分区、磁盘 UUID，或将删掉自己手加的配置 | 停下，不要整份覆盖。挂载由共享磁盘布局管理，手工设置要单独保留。 |
+
+**** 2. 确实需要替换时，先备份旧文件
+:PROPERTIES:
+:CUSTOM_ID: hardware-copy
+:END:
+
+留在刚才完成比较的终端。下面先保存原件到同一临时目录，成功后只替换一个文件。记下打印的备份路径，重启前用完它。若要保留到重启后，请另存到家目录。
+
+#+caption: Nushell
+#+begin_src nu
+do {
+  if (open --raw $file | str trim | is-empty) { error make {msg: '扫描结果为空'} }
+  print $"($file).before"
+  if ($"($file).before" | path exists) { error make {msg: '已经备份，请勿重复覆盖'} }
+  cp hosts/coral/hardware-configuration.nix $"($file).before"
+  cp $file hosts/coral/hardware-configuration.nix
+}
+#+end_src
+
+#+caption: Bash
+#+begin_src bash
+printf '%s\n' "$file.before"
+test -s "$file" && test ! -e "$file.before" &&
+  cp hosts/coral/hardware-configuration.nix "$file.before" &&
+  cp "$file" hosts/coral/hardware-configuration.nix ||
+  echo '替换未完成，请检查扫描结果和备份路径' >&2
+#+end_src
+
+若后面构建因新硬件配置失败，把临时目录里的 =hardware-configuration.nix.before= 复制回仓库的 =hosts/coral/hardware-configuration.nix= ，核对差异再继续。不要用整仓重置。启动后机器异常时，先从引导菜单选上一代系统。
+
+**** 3. 想看检查脚本实际做了什么
+
+上面已经跑过检查就不必再执行。下面是 =hardware= 的完整内容。它先核对主机名，避免采到 Fisher 的设备。空目录只限制挂载探测，驱动信息仍来自正在运行的机器。=--no-filesystems= 让输出不包含挂载定义，=nixfmt= 统一排版。
+
+#+name: coral-test-hardware-nu
+#+caption: Nushell
+#+begin_src nu
+do {
+  if (hostname) != 'Coral' { error make {msg: '请在已安装的 Coral 上扫描硬件'} }
+  let scan = (nixos-generate-config --root /var/empty --show-hardware-config --no-filesystems | complete)
+  if $scan.exit_code != 0 { error make {msg: $scan.stderr} }
+  if ($scan.stdout | str trim | is-empty) { error make {msg: '扫描结果为空'} }
+  $scan.stdout | nixfmt -
+}
+#+end_src
+
+#+name: coral-test-hardware-bash
+#+caption: Bash
+#+begin_src bash
+(
+  if [[ $(hostname) != Coral ]]; then
+    echo '请在已安装的 Coral 上扫描硬件' >&2
+    exit 1
+  fi
+  scan=$(nixos-generate-config --root /var/empty --show-hardware-config --no-filesystems) || exit 1
+  [[ -n ${scan//[[:space:]]/} ]] || { echo '扫描结果为空' >&2; exit 1; }
+  printf '%s\n' "$scan" | nixfmt -
+)
+#+end_src
+
 *** 让 Coral 今后也使用仓库里的正式凭据
+:PROPERTIES:
+:CUSTOM_ID: coral-decrypt
+:END:
 
 先在 Coral 仓库根目录单独检查锁定的私有输入。此命令不部署，也不会打印密文内容。
 
@@ -935,7 +1042,7 @@ fi
 =out> /dev/null= 只丢弃解密后的标准输出，报错仍然可见。不要删掉重定向，也不要用 =complete= 收集这里的解密输出。
 
 若解密没有通过，先停在当前能启动的系统，回到第 8 步核对指纹和提交。
-只有验证成功并准备切换时，才在 *Coral 本机* 运行下面这组命令。[[file:../justfile][just local]] 按当前主机名挑选配置，
+只有验证成功并准备切换时，才在 *Coral 本机* 运行下面这组命令。这里构建的是刚才核对过硬件文件的工作区。[[file:../justfile][just local]] 按当前主机名挑选配置，
 在 Fisher 上执行会选中 Fisher。 =boot= 先准备下一代，重启时生效。重启前保留本机登录手段。
 
 #+caption: Nushell
@@ -953,6 +1060,45 @@ just build-host Coral && just local boot
 
 成功后择时重启，重做[[#first-boot][第 5 步]]的登录、指纹和服务检查。确认无误后清理 U 盘及备份上的临时安装包。
 *保留目标机的 /var/lib/sops/coral.yaml* ，回滚到安装代可能仍需要它。
+
+*** 让 Fisher 也保存这份硬件配置
+:PROPERTIES:
+:CUSTOM_ID: hardware-sync
+:END:
+
+Coral 用新配置启动正常后，回到 *Fisher 自己的终端* 。新装时即使两次扫描相同，Fisher 的仓库也可能还是旧版。下次 =just remote Coral= 用的是 Fisher 这份源码，所以要核对一次。
+
+#+caption: Nushell
+#+begin_src nu
+cd ~/nixos-config
+let file = (mktemp -d | path join hardware-configuration.nix)
+do {
+  scp coral:nixos-config/hosts/coral/hardware-configuration.nix $file
+  let comparison = (diff -u hosts/coral/hardware-configuration.nix $file | complete)
+  if $comparison.exit_code > 1 { error make {msg: $comparison.stderr} }
+  print -n $comparison.stdout
+}
+#+end_src
+
+#+caption: Bash
+#+begin_src bash
+cd ~/nixos-config
+file="$(mktemp -d)/hardware-configuration.nix"
+scp coral:nixos-config/hosts/coral/hardware-configuration.nix "$file" &&
+  diff -u hosts/coral/hardware-configuration.nix "$file"
+#+end_src
+
+文件一致就结束。传输失败或 Fisher 有未合并的修改时先停下。若有差异，确认取回的是刚刚验收的版本，且内容只涉及硬件，再在 Fisher 用上面[[#hardware-copy][第 2 小步]]的同一段备份和复制命令。这里用的是 Fisher 新建的临时文件，不再扫描。
+
+回到 Fisher 仓库，运行上文 =build= 检查。确认构建通过、分支正确、只有预期的硬件差异需要提交后，执行下面两行。若只有注释或排版不同且不准备保留，可以跳过提交。
+
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
+git commit -m "chore(coral): refresh hardware configuration" -- hosts/coral/hardware-configuration.nix
+git push
+#+end_src
+
+Coral 上若有同一路径的本地差异，先在仓库外备份，再用 =git stash push -- hosts/coral/hardware-configuration.nix= 暂存这一个文件的修改，确认分支正确后执行 =git pull --ff-only= 。核对拉到的文件与备份一致。若有不同，保留 stash 并人工合并。相同就无需重新应用 stash。
 
 *** 从 Fisher 更新已登记的 Coral
 :PROPERTIES:
@@ -1349,6 +1495,12 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 基于 =bb07c97= ，只更新本教程、[[file:smoothen-guide.org::#coral-sunshine-test][实验手记]]和[[file:smoothen-handoff.org::#coral-desktop][交接页]]。[[file:../modules/nixos/desktop.nix][主 Niri]]需先在 Coral 登录，[[file:../modules/nixos/desktop/networking/remote-desktop.nix][独立 Biri]]由系统在开机时启动。Fisher 的 Moonlight 已分别收到两路画面。键鼠隔离和登录前连接尚未通过实机验收，安装、恢复和日常操作继续使用[[#coral-desktop][原有 WayVNC 流程]]。
 
+**** 未提交 · 2026-12-27，Coral 用实机扫描结果替换通用模板
+
+=hosts/coral/hardware-configuration.nix= 改用 Coral 的扫描值，=hosts/coral/default.nix= 为安装配置另保留 USB 与虚拟机存储驱动。
+[[#coral-hardware][第二章]]解释为什么现场重扫不会改变分区，[[#check-partitions][第 3 步]]说明何时选自动模式。已有系统不需要重新安装。
+本教程把[[#hardware-check][硬件复核]]放在正式部署前，新增 =hardware= 菜单项，由 =installer/coral-test/sync.py= 生成到 =check.nu= 和 =check.sh= 。两版只打印扫描结果，备份、替换和[[#hardware-sync][同步回 Fisher]]由操作者单独完成。
+
 *** 按功能回查 E 之后的源码
 
 | 要看哪条路径 | 现在多了什么 | 源码入口 |
@@ -1619,22 +1771,29 @@ Coral 也有 =/swap= 目录，但没有因此启用 Fisher 的交换文件。Fis
 这是原有经验，详见 [[file:fisher-disko.org::*从 UUID 迁移到 PARTLABEL][迁移记录]]，无需为了读这五次提交重新迁移。
 
 ** Coral 的硬件文件为什么能整份替换
+:PROPERTIES:
+:CUSTOM_ID: coral-hardware
+:END:
 
 启动顺序可以先记为“UEFI 固件 → systemd-boot → Linux 内核和 initrd → 找到根文件系统 → 正常系统”。
 initrd 是真实根目录还没挂上时用的小型临时环境。如果识别硬盘的驱动只保存在那块还读不到的硬盘里，就会卡在启动早期。
 
 主机入口把 =boot.loader.systemd-boot.enable= 和 =boot.loader.efi.canTouchEfiVariables= 都打开，决定引导方式并允许写 EFI 启动变量。
-[[file:../hosts/coral/hardware-configuration.nix][通用硬件文件]] 单独引入 NixOS 随附的 =installer/scan/not-detected.nix= ，并把下列模块放到 initrd 可用列表。
+最初 A 的通用清单兼顾多种磁盘。2026-12-27 在 Coral 扫描后，[[file:../hosts/coral/hardware-configuration.nix][硬件文件]] 保留 NixOS 随附的 =installer/scan/not-detected.nix= ，并按实机生成启动模块。
+[[file:../hosts/coral/default.nix][主机入口]]在 =coral.install= 为真时额外提供原来的 USB 和虚拟机存储驱动。下表前面三行来自实机，末两行是安装配置的补充。
 
 | 名称 | 主要照顾的设备 |
 |------+----------------|
 | nvme、vmd | NVMe 固态盘和经 Intel VMD 管理的设备 |
 | ahci | 常见 SATA 控制器 |
-| xhci_pci、usb_storage、uas、sd_mod | USB 控制器、USB 存储及相关磁盘支持 |
+| xhci_pci、usbhid | USB 控制器与键鼠等输入设备 |
+| usb_storage、uas、sd_mod | USB 存储及相关磁盘支持 |
 | virtio_pci、virtio_blk、virtio_scsi | QEMU 等虚拟机常见的虚拟存储设备 |
 
 “可用”表示启动早期能按需加载，不要求每台机器都加载全部驱动。这个清单也无法保证覆盖所有实体机。
-实机扫描时只换这一个文件，仍由主机模块提供引导、磁盘和服务。理解这种分工后，就能读懂下面的自动安装入口。
+扫描还识别出 Intel 处理器。=kvm-intel= 放在正常启动时加载的模块里，微码更新默认跟随可再分发固件开关。
+自动安装时只换临时源码中的硬件文件，磁盘挂载仍由共享布局提供。首次登录时，这份快照会进入新用户的仓库目录。
+Fisher 上的仓库不会自动收到它。若要从 Fisher 远程部署，先按[[#hardware-sync][第 9 步同步硬件文件]]，避免下一代又使用过时的版本。见[[file:smoothen-guide.org::#coral-hardware][扫描与验证记录]]。
 
 * 三、Fisher Live 怎样带上一套能离线安装的 Coral
 :PROPERTIES:
@@ -2071,7 +2230,7 @@ E 把目录创建移到条件分支外，原因是静态模式也要暂存解锁
 4. =--out-link= 把结果链接放在临时目录， Bash 用 =readlink -e= ，Nu 用 =path expand --strict= 取得真实 store 路径。后面的代码只需要 systemPath，一个安装流程就能接两种来源。
 
 如果扫描或构建命令失败，严格的 Shell 错误处理会使脚本在格式化前退出。可以排查缺少的输入、网络或空间。
-只有确定通用驱动适用时才考虑静态模式。自动分支也没有把通用布局换成另一套分区脚本，调用的仍是镜像提供的 formatMount。
+只有确定预置驱动适用时才考虑静态模式。自动分支也没有把通用布局换成另一套分区脚本，调用的仍是镜像提供的 formatMount。
 
 ** 确认之前查什么，确认之后写什么
 
@@ -2209,7 +2368,7 @@ Coral 在 =/etc/ssh/ssh_known_hosts= 中预置 [[https://docs.github.com/en/auth
 
 | 本地原有 | 远端克隆里 | 补齐后的结果 |
 |----------+------------+----------------|
-| 本机扫描的 hardware-configuration.nix | 同名通用文件 | 本地扫描保留，Git 可能显示修改 |
+| 本机扫描的 hardware-configuration.nix | 仓库里上次保存的扫描结果 | 本地扫描保留，Git 可能显示修改 |
 | 制作镜像时的 flake.lock | 已登记 Coral 的新版锁文件 | 历史指向新提交，工作区仍留旧文件。按[[#lock-check][第 9 步]]逐项核对 |
 | 快照中新加的模块 | 远端还没有 | 本地保留，登记新增意图 |
 | 缺少某篇文档 | 远端有 | 文件被复制过来 |

@@ -19,6 +19,7 @@ nu check.nu <名称>  /  bash check.sh <名称>
   build        Fisher · 第 9 步，求值并构建 Fisher 和 Coral（可能联网）
   ssh          Fisher · 第 9 步，检查 SSH 参数并实际连接 Coral
   lock         Coral · 第 9 步，比较提交和工作区的锁文件
+  hardware     已安装的 Coral · 第 9 步，只打印格式化后的实机硬件配置，不改仓库
   registered   Coral · 第 9 步，查看私有输入是否有正式密文（可能联网）
   decrypt      Coral · 第 9 步，用本机身份试解密，丢弃明文（sudo、可能联网）
   signing      正式 Coral · 第 9 步，检查 Git 签名设置和签名公钥指纹
@@ -98,6 +99,17 @@ MENU
     git rev-parse HEAD:flake.lock
     git hash-object flake.lock
     git diff HEAD -- flake.lock
+    ;;
+  hardware)
+    (
+      if [[ $(hostname) != Coral ]]; then
+        echo '请在已安装的 Coral 上扫描硬件' >&2
+        exit 1
+      fi
+      scan=$(nixos-generate-config --root /var/empty --show-hardware-config --no-filesystems) || exit 1
+      [[ -n ${scan//[[:space:]]/} ]] || { echo '扫描结果为空' >&2; exit 1; }
+      printf '%s\n' "$scan" | nixfmt -
+    )
     ;;
   registered)
     nix eval --json .#nixosConfigurations.Coral.config.coral.hasRepositorySecrets

@@ -26,6 +26,10 @@
 - 另看 =git status --short --branch= 、 =git diff --cached= 、 =git diff= 和 =git ls-files --others --exclude-standard= 。同一路径可同时有两层差异。未提交项标明状态，提交后用实际提交号归档，撤销后更新现状，保留有学习价值的过程。不要为了归档而暂存或提交文件。
 
 * 当前交接
+** Coral 硬件扫描
+首次切正式密文按[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-check][第 9 步]]在 Coral 拉取并核对锁文件后运行 =hardware= ，再试解密、构建和重启。脚本只输出候选文件，备份、替换和[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-sync][回传 Fisher]]单独操作。=just local boot= 不扫描。
+2026-12-27，[[file:smoothen-guide.org::#coral-hardware][实机扫描、构建及测试]]。=hosts/coral/hardware-configuration.nix= 来自 Coral，保留 =--no-filesystems= 。=hosts/coral/default.nix= 在安装配置补 USB 和 VirtIO 存储。两版安装器的 =--auto-hardware= 已在构建前替换快照，=--static= 使用制盘版本。从 Fisher 部署前需同步本地扫描差异。未部署。
+
 ** Codex CLI 自动审核
 2026-12-27，[[file:smoothen-guide.org::#codex-approve-for-me][手记]]。Fisher 和 Coral 的 =environment.etc."codex/config.toml".text= 以顶层 =workspace-write= 、 =on-request= 和 =auto_review= 对应 Approve for me。保留可写的个人配置与 tuios 集成。CLI 0.177.3 已验证配置读取，未部署。
 

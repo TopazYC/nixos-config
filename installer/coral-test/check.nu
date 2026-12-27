@@ -17,6 +17,7 @@ def main [item: string = 'help'] {
   build        Fisher · 第 9 步，求值并构建 Fisher 和 Coral（可能联网）
   ssh          Fisher · 第 9 步，检查 SSH 参数并实际连接 Coral
   lock         Coral · 第 9 步，比较提交和工作区的锁文件
+  hardware     已安装的 Coral · 第 9 步，只打印格式化后的实机硬件配置，不改仓库
   registered   Coral · 第 9 步，查看私有输入是否有正式密文（可能联网）
   decrypt      Coral · 第 9 步，用本机身份试解密，丢弃明文（sudo、可能联网）
   signing      正式 Coral · 第 9 步，检查 Git 签名设置和签名公钥指纹
@@ -100,6 +101,15 @@ def main [item: string = 'help'] {
       git rev-parse HEAD:flake.lock
       git hash-object flake.lock
       git diff HEAD -- flake.lock
+    }
+    'hardware' => {
+      do {
+        if (hostname) != 'Coral' { error make {msg: '请在已安装的 Coral 上扫描硬件'} }
+        let scan = (nixos-generate-config --root /var/empty --show-hardware-config --no-filesystems | complete)
+        if $scan.exit_code != 0 { error make {msg: $scan.stderr} }
+        if ($scan.stdout | str trim | is-empty) { error make {msg: '扫描结果为空'} }
+        $scan.stdout | nixfmt -
+      }
     }
     'registered' => {
       nix eval --json .#nixosConfigurations.Coral.config.coral.hasRepositorySecrets

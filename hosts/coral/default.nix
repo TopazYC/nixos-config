@@ -18,6 +18,16 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
+  # Keep USB and VM storage available in the offline installer after a hardware rescan.
+  boot.initrd.availableKernelModules = lib.mkIf config.coral.install [
+    "usb_storage"
+    "uas"
+    "sd_mod"
+    "virtio_pci"
+    "virtio_blk"
+    "virtio_scsi"
+  ];
+
   networking.hostName = "Coral";
   modules.resticBackup.role = "receiver";
   networking.networkmanager.enable = true;
