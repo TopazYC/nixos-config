@@ -77,7 +77,7 @@
 私有仓库已推送的 =39c7b89= 增加签名密文和对应规则。原锁还指向 =62fb0fc= ，单独拉取系统仓库不会选中新密文。
 这次只更新这一项的提交号、内容摘要和时间。该提交中的文档记录两台机器的实测结果，换机器构建时先核对锁定版本。
 
-Fisher 和 Coral 都需要 TigerVNC。[[file:../home/linux/gui/base/misc.nix][共享桌面配置]]在 Remmina、FreeRDP 旁将 =tigervnc= 加入 =home.packages= 。
+这一版给 Fisher 和 Coral 都安装 TigerVNC。[[file:../home/linux/gui/base/misc.nix][共享桌面配置]]在 Remmina、FreeRDP 旁将 =tigervnc= 加入 =home.packages= 。
 Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入临时 Nix shell 的步骤。两台机器分别部署后生效，使用同一配置的新镜像也会带上它。安装软件包不会开启 VNC 服务。
 
 ** d33d883 · 2026-12-27，用 Fisher 的 sudo 授权打开独立桌面
@@ -86,15 +86,18 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 =hosts/coral/provision.py= 新增登记命令，=hosts/coral/default.nix= 的开关移入 =hosts/coral/secrets.nix= ，共享服务分离账号。
 =secrets/default.nix= 在 Fisher 安装 =secrets/coral-desktop.py= 。新增测试、教程、手记、交接页和两版检查脚本的变化见[[#coral-desktop][下文]]和[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-dev][逐提交教程]]。
 
+** 571008d · 2026-12-27，让 Biri 复用 Niri
+
+基于 =d33d883= 。三份文档补充双机激活、连接结果和提交号。=home/linux/gui/niri/conf/libinput.kdl= 启用 =off= ，禁用 Fisher 触摸板，Coral 无触摸板。开关的原理见[[#smoothen-bbfe1ca][此前说明]]。
+[[#coral-desktop][Biri 复用 Niri]]。=home/linux/gui/niri/conf/config.kdl= 和 =keybindings.kdl= 把本地专用的启动命令和按键移到 =spawn-at-startup.kdl= 。
+=modules/nixos/desktop/networking/remote-desktop.nix= 组合共享配置和远程专用文件，原先将远程 Mod 统一设成 Alt，后来发现会拦截 tuios 的按键。=tests/coral-desktop.py= 增加窗口大小、终端网格、顶栏、启动器、工作区和切换分辨率的验收。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-27，基于 =d33d883= 。三份文档补充实机验收和提交号。Fisher 的 =home/linux/gui/niri/conf/libinput.kdl= 另有未提交的 =off= 行，触摸板开关的原理见[[#smoothen-bbfe1ca][此前说明]]。未改动这项设置。
-
-[[#coral-desktop][Biri 复用 Niri]]。=home/linux/gui/niri/conf/config.kdl= 和 =keybindings.kdl= 把本地专用的启动命令和按键移到 =spawn-at-startup.kdl= 。
-=modules/nixos/desktop/networking/remote-desktop.nix= 改为组合共享配置和远程专用文件。=tests/coral-desktop.py= 增加窗口大小、终端网格、顶栏、启动器、工作区和切换分辨率的验收。
+2026-12-27，基于 =571008d= 。=modules/nixos/desktop/networking/remote-desktop.nix= 恢复 Super，给少量按键提供 Alt 备用组合。=tests/coral-desktop.py= 检查九组 Alt 按键是否真正到达终端，另测 Super 切换工作区。=secrets/default.nix= 把查看器换成 Remmina，=secrets/coral-desktop.py= 生成临时连接配置，测试同步检查配置和进程隔离。三份文档归档上一版，更新[[#coral-desktop][按键和行列数的排查方法]]。
 
 * Coral 停在登录界面，能从 Fisher 打开桌面吗？
 :PROPERTIES:
@@ -105,9 +108,9 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 
 ** 照着做
 1. 初次开通按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][登记与部署步骤]]在两台机器切换到同一套凭据。确认 Tailscale 允许 Fisher 到 Coral 的 5900 端口，MagicDNS 可以解析 =coral= 。
-2. 在 Fisher 的普通终端执行 =coral-desktop= ，不要在前面加 sudo。输入 Fisher 的 sudo 密码。无需手抄 VNC 密码、另存证书或启动 SSH 隧道。
-3. 新版连接后会出现 Noctalia 顶栏和最大化的 Foot。远程把共享键位里的 Mod 解释成 Alt，本地继续用 Super。按 F12 也能开终端。切换前的 =d33d883= 仍用 Super 和 Fuzzel。
-4. 直接断开查看器，应用会留在 Coral。重启 Coral 或重启 =coral-desktop= 会终止远程应用，先保存文件。只重启 =coral-wayvnc= 时只会断开连接。
+2. 在 Fisher 本地 Niri 的终端执行 =coral-desktop= ，不要在前面加 sudo。输入 Fisher 的 sudo 密码。无需手抄 VNC 密码、另存证书或启动 SSH 隧道。
+3. Remmina 自动全屏并抓取键盘，连接后会出现 Noctalia 顶栏和最大化的 Foot。按 Cmd+2 切到远程浏览器工作区，Cmd+1 回到终端。按 Cmd+Esc 把快捷键交还 Fisher。远程和本地的 Mod 都是 Super（Cmd）。查看器没抓住键盘时，用下表中的备用键。按 F12 也能开终端。切换前的 =d33d883= 仍用 Super 和 Fuzzel。
+4. 将鼠标移到屏幕顶边，从 Remmina 工具栏断开，应用会留在 Coral。重启 Coral 或重启 =coral-desktop= 会终止远程应用，先保存文件。只重启 =coral-wayvnc= 时只会断开连接。
 
 ** 如何让终端显示更多内容
 新版安装在 Coral 一侧，更新前先保存远程工作。查看器按键仍可能被 Fisher 的其他软件占用，下面的组合都在远程窗口获得焦点时使用。
@@ -116,17 +119,24 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 |----------+--------|
 | 打开 Noctalia 启动器或新终端 | Alt+Enter 或 Alt+Space |
 | 切换工作区 | Alt+1 至 5、Alt+0 |
-| 聚焦左、右列或查看概览 | Alt+H、Alt+L 或 Alt+O |
-| 切换当前列最大化或窗口全屏 | Alt+F 或 Alt+Shift+F |
+| 聚焦左、右列或查看概览 | Alt+左、Alt+右 或 Alt+O |
+| 切换当前列最大化或窗口全屏 | Alt+F11 或 Alt+Shift+F |
 | 把虚拟屏调大到 2560×1440 | Ctrl+Shift+F12 |
 | 恢复 1920×1080，尤其是看不见边缘时 | Ctrl+Shift+F11 |
 
+*** 为什么要分清谁先接到键盘事件
+按 Cmd+2 时，Fisher 上的 Niri 最先有机会切换工作区。查看器要申请暂时停用本地快捷键，才能把这组键送给 Coral。Fisher 的 =keybindings.kdl= 给 Cmd+Esc 设置 =allow-inhibiting=false= ，它仍由本地响应。只有当前窗口已发出申请，这个开关才有作用。
+旧版 TigerVNC 1.16.2 用 Ctrl+Alt+G 抓键盘，Ctrl+Alt+Enter 切全屏。Fisher 的版本链接 FLTK 1.3.11 和 X11，抓键盘后仍可能被外层 Niri 截住。先用 Cmd+2 观察哪边切换，避免用关闭窗口的键试错。
+=571008d= 让全部 Mod 变成 Alt，导致 Alt+Q 可能关闭整个 Foot。现在 =builtins.readFile= 读取共享键位，按行筛选单行定义，仅为回车、空格、方向键、工作区数字、O 和 Shift+F 增加 Alt 副本。改成多行语法后要复查副本。Alt+F11 单独控制整列宽度。Alt+H/J/K/L、F、R、Q、T、S 继续传给终端里的 tuios。
+2026-12-27，隔离测试用 =stty raw -echo= 让临时终端直接交出按键字节，逐个比对上述九个 Alt 组合收到的 Esc 前缀和字母。另在两层临时 Biri 之间用原生 Wayland 的 Remmina 1.4.44 和启动器生成的临时 VNC 配置验证。查看器聚焦时 Cmd+2 切换内层，Cmd+Esc 后 Cmd+3 切换外层。鼠标离开窗口可能释放抓取。实际窗口为 1920×1080。远端切到 2560×1440 时，查看器仍占满本地屏幕，鼠标从本地 (1600,810) 映射到远端 (2132,1078)，切回 1080p 后为 (1599,809)。这是模拟输入，实体 Fisher 的键盘、真实网络和原 tuios 会话仍需验收。
+
+*** 远程桌面怎样复用配置
 Fisher 和 Coral 的本地 Niri 继续使用原来的启动项。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程模块]]用 =pkgs.linkFarm= 在 Nix store 拼出一个目录。
 主入口、普通键位、窗口规则和 Noctalia 图层样式来自[[file:../home/linux/gui/niri/conf/config.kdl][同一套 KDL]]，工作区来自 Coral 的 Home Manager 配置。
 本地的 =spawn-at-startup.kdl= 集中处理物理设备、锁屏、退出和主机脚本。远程给同名入口提供独立内容，保留隔离的 Wayland 和 D-Bus。
 修改共享文件后，本地可以热加载，远程要重新构建和切换 Coral 才能读到新的快照。
 
-2026-12-27，旧版 Coral 的远程 Foot 是 930×1032，tuios 所在终端只有 93 列、43 行，本地当时有 254 列、57 行。终端给程序多少行列还取决于窗口和字体。
+2026-12-27，旧版 Coral 的远程 Foot 是 930×1032，tuios 所在终端只有 93 列、43 行，当时同一远程 tuios 内部的命令却有 124 列、53 行，超过外层容纳的尺寸，可能解释缺行。本地当时有 254 列、57 行。终端给程序多少行列还取决于窗口和字体。
 现在复用 =windowrules.kdl= 的 =open-maximized true= ，远程启动的 Foot 沿用配置的字体家族，用 9.5 磅取代 13 磅。本地字号不变。
 保留 1 倍缩放，默认仍为 1080p。尝试 0.75 倍时，WayVNC 起初报告逻辑尺寸，取帧时要求客户端调整大小，不支持该扩展的测试客户端断开。最终改用按键切换真实输出模式。
 [[file:../tests/coral-desktop.py][隔离测试]]测得 272 列、60 行，Biri 64218b5 与 Noctalia 5.8.0 显示顶栏和启动器。另在 Xvfb 的 TigerVNC 1.16.2 窗口里发送键盘事件，Alt+1、Alt+2、Alt+Enter 及两种分辨率来回切换均通过。
@@ -138,7 +148,9 @@ Fisher 和 Coral 的本地 Niri 继续使用原来的启动项。[[file:../modul
 - *交给服务* 。[[file:../hosts/coral/secrets.nix][Coral]] 和 [[file:../secrets/default.nix][Fisher]] 上的 sops-nix 在激活时将各自的项目解到 =/run/secrets/coral-vnc/= ，属主 root、权限 0400。Fisher 不解服务器私钥。Coral 上 systemd 用 =LoadCredential= 把服务所需的三项交给专用账号。它在自己的 =/run/coral-wayvnc/= 里写 0600 的配置，Topaz 没有读取权限。
 - *每次授权* 。[[file:../secrets/coral-desktop.py][启动器]]用 =sudo -k= 忽略先前的 sudo 缓存，仅提权读取固定的两个文件。口令经管道进入启动器内存，不放进命令参数、环境变量或家目录。sudo 最终仍遵守本机策略，免密规则会影响是否提示输入。
 - *验证服务器* 。Python 的 asyncio 负责网络读写。启动器只接受 X509Plain，先通过 TLS 检查主机名和证书，并逐字节比对登记的证书，再提交 VNC 用户名和随机口令。失败时直接退出。不要绕过证书检查，应核对两台机器的锁文件和激活版本。
-- *显示画面* 。启动器只为刚才启动的 TigerVNC 进程开放一次本机 Unix 套接字，用内核提供的 PID 和 UID 核对身份，连接后立即取消监听。TigerVNC 的 None 日志只描述本机这一段，跨机器的连接始终加密。查看器以普通用户运行，关闭后再次启动需要重新授权。
+- *显示画面* 。启动器只为刚才启动的 Remmina 进程开放一次本机 Unix 套接字，用内核提供的 PID 和 UID 核对身份，连接后立即取消监听。临时的 =coral.remmina= 只指定本机套接字和界面设置，不含密码或证书。跨机器的连接始终加密。查看器以普通用户运行，关闭后再次启动需要重新授权。
+- *单独启动查看器* 。=secrets/default.nix= 把 Nix store 中 Remmina 的完整路径交给 Python。它先记住 Fisher 的 Wayland 套接字绝对路径，再给这个子进程分配独立的家目录、运行目录和配置目录，移除会话总线地址。这样已打开的 Remmina 不会代为连接，也就不会因进程号不同而被拒绝。退出时清理临时目录。原来的 Remmina 连接和偏好保持不变。
+- *显示和按键选项* 。=GDK_BACKEND= 选用 wayland，=keyboard_grab= 设为 1 申请抓键，=viewmode= 设为 4 启动全屏，=scale= 设为 1 把画面缩放到窗口。缩放只能改变看到的大小。要让应用得到更多空间，用 Ctrl+Shift+F12 改变 Coral 的输出分辨率。字太小时用 Ctrl+Shift+F11 还原。
 - *保护范围* 。此举阻止普通进程直接读取长期凭据。已控制 Topaz 会话的程序仍可能操作用户桌面，已授权的远程桌面也能访问 Topaz 的文件。旧版本留下的 =/var/lib/coral-wayvnc/= 文件不再被新服务读取，本次迁移轮换了口令和证书。回退旧代会恢复旧机制。
 
 ** 两个桌面怎样分开

@@ -115,7 +115,8 @@ def main(system, root):
     (root / ".config/foot").mkdir()
     (root / ".config/foot/foot.ini").write_text(
         "[main]\ndpi-aware=no\nresize-keep-grid=no\n"
-        "shell=/bin/sh -c 'sleep 0.5; stty size >> grid; sleep 60'\n[csd]\npreferred=none\n")
+        "shell=/bin/sh -c 'sleep 0.5; stty size >> grid; stty raw -echo; cat > keys'\n"
+        "[csd]\npreferred=none\n")
     state = root / "state"
     state.mkdir(mode=0o700)
     # Simulate LoadCredential with throwaway data. Never touch /run/secrets.
@@ -187,7 +188,15 @@ def main(system, root):
                         sock.sendall(struct.pack(">BBHI", 4, down, 0, key))
 
             alt, ctrl, shift = 0xffe9, 0xffe3, 0xffe1
-            chord(alt, ord("2"))
+            keys = root / "keys"
+            wait_for(compositor, keys.exists)
+            for key in "hjklfrqts":
+                chord(alt, ord(key))
+            expected = b"".join(b"\x1b" + bytes([key]) for key in b"hjklfrqts")
+            wait_for(compositor, lambda: keys.stat().st_size >= len(expected))
+            assert keys.read_bytes() == expected
+            print("OK: tuios Alt shortcuts reach Foot")
+            chord(0xffeb, ord("2"))  # Super, when the viewer grabs the keyboard
             wait_for(compositor, lambda: workspace() == "2browser")
             chord(alt, ord("1"))
             wait_for(compositor, lambda: workspace() == "1terminal")
@@ -204,20 +213,20 @@ def main(system, root):
             wait_for(compositor, lambda: screen()["width"] == 2560)
             chord(ctrl, shift, 0xffc8)  # F11
             wait_for(compositor, lambda: screen()["width"] == 1920)
-            print("OK: Noctalia bar, maximized Foot, Alt workspace keys, 1080p/1440p")
+            print("OK: Noctalia bar, maximized Foot, Super/Alt workspace keys, 1080p/1440p")
             first = windows()[0]["id"]
             # Unmaximize both windows, then scroll back to the first column.
-            chord(alt, ord("f"))
+            chord(alt, 0xffc8)  # F11
             wait_for(compositor, lambda: windows()[0]["layout"]["window_size"][0] < 1500)
             chord(0xffc9)
             wait_for(compositor, lambda: len(windows()) == 2)
-            chord(alt, ord("f"))
+            chord(alt, 0xffc8)
             wait_for(compositor, lambda: all(w["layout"]["window_size"][0] < 1500 for w in windows()))
             def focused():
                 return next(w["id"] for w in windows() if w["is_focused"])
 
             assert focused() != first
-            chord(alt, ord("h"))
+            chord(alt, 0xff51)  # Left
             wait_for(compositor, lambda: focused() == first)
             time.sleep(0.6)
             for buttons in (0, 1, 0):
@@ -240,9 +249,17 @@ async def test_launcher(address, state):
         await client["login"](reader, writer, certificate, password)
         probe = state / "viewer"
         probe.write_text(f"""#!{sys.executable}
-import socket, sys
+import configparser, os, socket, sys
+config = configparser.ConfigParser()
+config.read(sys.argv[-1])
+profile = config["remmina"]
+assert profile["protocol"] == "VNC" and profile["keyboard_grab"] == "1"
+assert profile["scale"] == "1" and profile["viewmode"] == "4"
+assert profile["server"].startswith("unix:///") and "password" not in profile
+assert os.environ["GDK_BACKEND"] == "wayland" and "DBUS_SESSION_BUS_ADDRESS" not in os.environ
+assert os.environ["XDG_RUNTIME_DIR"] == os.path.dirname(sys.argv[-1])
 sock = socket.socket(socket.AF_UNIX)
-sock.connect(sys.argv[-1])
+sock.connect(profile["server"].removeprefix("unix://"))
 read = sock.makefile('rb').read
 sock.sendall(read(12))
 assert read(2) == bytes([1,1])

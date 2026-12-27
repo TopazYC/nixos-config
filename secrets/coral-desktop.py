@@ -1,4 +1,4 @@
-"""Authenticate the remote RFB session, then attach the unprivileged TigerVNC GUI."""
+"""Authenticate the remote RFB session, then attach an unprivileged Remmina window."""
 import asyncio
 import ctypes
 import os
@@ -83,15 +83,34 @@ async def forward(reader, writer):
         await writer.drain()
 
 
+def viewer_environment(tmp):
+    # Keep Remmina from handing the profile to an existing D-Bus instance.
+    # Preserve the compositor socket before isolating its runtime directory.
+    env = os.environ.copy()
+    display = env.get("WAYLAND_DISPLAY") or "wayland-0"
+    env.update(WAYLAND_DISPLAY=os.path.join(env.get("XDG_RUNTIME_DIR", ""), display),
+               GDK_BACKEND="wayland", HOME=tmp, XDG_RUNTIME_DIR=tmp,
+               XDG_CONFIG_HOME=tmp + "/config", XDG_CACHE_HOME=tmp + "/cache",
+               XDG_DATA_HOME=tmp + "/data", XDG_STATE_HOME=tmp + "/state",
+               GSETTINGS_BACKEND="memory", GIO_USE_VFS="local")
+    for key in ("DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "WAYLAND_SOCKET"):
+        env.pop(key, None)
+    return env
+
+
 async def display(binary, remote, upstream):
-    with tempfile.TemporaryDirectory(prefix="coral-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="coral-", dir="/tmp") as tmp:
         path = str(Path(tmp) / "display.sock")
+        profile = Path(tmp) / "coral.remmina"
+        profile.write_text(
+            f"[remmina]\nname=Coral\nprotocol=VNC\nserver=unix://{path}\n"
+            "keyboard_grab=1\nscale=1\nviewmode=4\n")
         with socket.socket(socket.AF_UNIX) as listener:
             listener.setblocking(False)
             listener.bind(path)
             listener.listen(1)
             viewer = await asyncio.create_subprocess_exec(
-                binary, "-SecurityTypes", "None", "-ReconnectOnError=0", path)
+                binary, "--no-tray-icon", "-c", str(profile), env=viewer_environment(tmp))
             try:
                 async with asyncio.timeout(15):
                     local, downstream = await attach(viewer, listener)

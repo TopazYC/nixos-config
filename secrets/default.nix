@@ -94,7 +94,7 @@ in
   environment.systemPackages = lib.optional hasVnc (
     pkgs.writeShellScriptBin "coral-desktop" ''
       exec ${pkgs.python3}/bin/python3 -I ${./coral-desktop.py} \
-        ${pkgs.tigervnc}/bin/vncviewer ${pkgs.coreutils}/bin/cat
+        ${pkgs.remmina}/bin/remmina ${pkgs.coreutils}/bin/cat
     ''
   );
 

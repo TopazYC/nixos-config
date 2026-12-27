@@ -31,10 +31,10 @@
 :CUSTOM_ID: coral-desktop
 :END:
 2026-12-27，[[file:smoothen-guide.org::#coral-desktop][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][部署]]。只做独立桌面。旧版 =b3d9aa3= 在两端直连验证过，实测时本地已登录。=0953974= 加入 TigerVNC。
-- 私有仓库 =3b2a28a= 已推送。=coral-provision vnc= 生成全新凭据，切勿覆盖或打印。双机共享密码和证书，服务器私钥仅 Coral 可解。Fisher 的 =coral-desktop= 通过 sudo 读取 root 专属文件，校验 TLS，再把本机连接交给 TigerVNC。服务账号 coral-wayvnc 通过 ACL 访问 Biri 的 Wayland 套接字。
+- 私有仓库 =3b2a28a= 已推送。=coral-provision vnc= 生成全新凭据，切勿覆盖或打印。双机共享密码和证书，服务器私钥仅 Coral 可解。Fisher 的 =coral-desktop= 通过 sudo 读取 root 专属文件，校验 TLS，再把本机连接交给查看器。服务账号 coral-wayvnc 通过 ACL 访问 Biri 的 Wayland 套接字。
 - 双机已运行 =d33d883= ，Coral 旧锁差异保存在 Git stash。服务、套接字 ACL、Topaz 不能直接读新密码及 Tailscale 5900 握手已核对。真实启动器已登录，确认 TigerVNC 进程与双向传输。=/var/lib/coral-wayvnc/= 仅供旧代使用。冷启动停在 greetd、本地登录注销待验。
 
-- 2026-12-27 工作区版改用共享 KDL 和独立 Noctalia，远程 Mod 为 Alt，F12 开 Foot，Ctrl+Shift+F12/F11 切 1440p/1080p。Coral 构建和回环通过，隔离 TigerVNC 窗口实测工作区、启动器及分辨率切换。新版本尚未部署，原 tuios 缺行待验。不要把 Fisher 的触摸板开关差异混入部署。
+- =571008d= 复用共享 KDL 和独立 Noctalia，触摸板禁用对 Coral 无影响。该版 Mod=Alt 与 tuios 冲突。工作区恢复 Super，保留 Alt+数字、Alt+Enter、方向键等备用键。F12 开 Foot，Ctrl+Shift+F12/F11 切 1440p/1080p。Fisher 的 coral-desktop 换为原生 Wayland 的 Remmina 1.4.44，沿用 sudo、证书固定和子进程校验。双层隔离测试通过，全屏缩放、Cmd+2 传到远端、Cmd+Esc 释放。双机待激活，无需动私库。旧机远程 Foot 93×43、内部 PTY 124×53，切换后需复核。
 
 ** Coral 的 Git 签名
 :PROPERTIES:

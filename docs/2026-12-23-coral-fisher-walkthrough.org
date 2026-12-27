@@ -1013,8 +1013,8 @@ ss -ltn 'sport = :5900'
 两行 =active= 说明进程活着。再核对最后一张表中本地监听地址是否为上一行的 Tailscale IPv4 加端口 5900。
 尚未获得地址时服务可能正在等待。若出现通配监听或校园网地址，暂停连接并排查监听来源。
 
-在 Fisher 的普通终端运行 =coral-desktop= ，按提示输入 Fisher 的 sudo 密码。[[file:smoothen-guide.org::#coral-desktop][启动器]]自动验证证书和登录，再打开 TigerVNC。保持 Coral 本地停在登录提示，远程按 F12 打开新终端。
-新版应有 Noctalia 顶栏，按 Alt+Enter 打开启动器，Alt+2 和 Alt+1 切换工作区。需要更多行列可按 Ctrl+Shift+F12 切到 1440p，Ctrl+Shift+F11 返回 1080p。
+在 Fisher 本地 Niri 的终端运行 =coral-desktop= ，按提示输入 Fisher 的 sudo 密码。[[file:smoothen-guide.org::#coral-desktop][启动器]]自动验证证书和登录，再全屏打开 Remmina。无需在 Remmina 手动新建连接。保持 Coral 本地停在登录提示，远程按 F12 打开新终端。
+新版应有 Noctalia 顶栏。按 Cmd+2 和 Cmd+1 在远端切换工作区。按 Cmd+Esc 后，本地 Niri 重新接收快捷键。若一开始就切到了 Fisher，回到查看器，按 Alt+Enter 打开启动器，Alt+2 和 Alt+1 切换工作区。需要更多行列可按 Ctrl+Shift+F12 切到 1440p，Ctrl+Shift+F11 返回 1080p。
 在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
 重装清空数据盘后要重新获取凭据和证书。启用此功能无需修改七字段安装包。
 
@@ -1242,15 +1242,23 @@ E 能让 Coral 用密码进入桌面。现在要从另一台机器登录，需�
 [[file:../secrets/default.nix][Fisher 配置]]把共享值设为 root 只读，安装[[file:../secrets/coral-desktop.py][启动器]]。详见[[#coral-desktop][部署步骤]]和[[file:smoothen-guide.org::#coral-desktop][连接过程与测试边界]]。
 =tests/test_coral_provision.py= 检查双接收者和私钥隔离，=tests/coral-desktop.py= 测试登录和拒绝错误证书。本文的 provision 项更新依赖，两版生成脚本同步。
 
-**** 未提交 · 2026-12-27，记录双机切换并让 Biri 复用 Niri 配置
+**** 571008d · 2026-12-27，记录双机切换并让 Biri 复用 Niri 配置
 
 本页、[[file:smoothen-guide.org::#coral-desktop][操作手记]]和[[file:smoothen-handoff.org::#coral-desktop][交接页]]补充新版实测。两台机器运行代和启动代都已匹配。
 Coral 旧的锁文件差异保存在 Git stash。新服务使用独立账号，普通用户不能直接读取新密码。Fisher 的 =coral-desktop= 已通过 Tailscale 登录，启动普通用户的 TigerVNC，收发数据正常。
-工作区另有 =home/linux/gui/niri/conf/libinput.kdl= 的触摸板禁用设置，仅核对了差异，未修改它。
+同一提交中 =home/linux/gui/niri/conf/libinput.kdl= 取消 =off= 前的注释，禁用了 Fisher 的触摸板。Coral 没有触摸板，虚拟桌面也使用自己的输入文件。
 
 以前 Biri 使用一份精简配置，终端只占半屏。现在 [[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程模块]]把本地 Niri 的布局、窗口规则、键位和工作区组装进虚拟桌面。远程单独启动 Noctalia，Mod 改用 Alt，减少被本地 Super 快捷键截走的情况。
 =home/linux/gui/niri/conf/config.kdl= 和 =keybindings.kdl= 中的本机控制移到同目录的 =spawn-at-startup.kdl= ，远程不加载这些指令。
 [[file:../tests/coral-desktop.py][测试]]测量终端行列，检查顶栏、按键、分辨率及断线重连。[[file:smoothen-guide.org::#coral-desktop][手记]]记录旧版现场尺寸和新版隔离测试结果。此改动切换时会重启远程会话，先保存工作，无需重新生成凭据。
+
+**** 未提交 · 2026-12-27，把终端和桌面的快捷键分开
+
+上一版把所有 Mod 组合交给 Alt，导致 tuios 的 Alt+Q 可能关掉整个终端。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程模块]]恢复 Super，从 =keybindings.kdl= 提取少数桌面动作并加上 Alt 备用组合。用 Alt+方向键移动桌面焦点，Alt+H/J/K/L 留给 tuios。按键的传递顺序见[[file:smoothen-guide.org::#coral-desktop][操作手记]]。
+[[file:../tests/coral-desktop.py][回环测试]]把测试窗口改为记录键盘字节。核对九组 Alt 组合到达 Foot，再用 Super+2 和 Alt+1 切换。列最大化测试改用 Alt+F11，向左聚焦改用 Alt+左。本页、手记和交接页同步说明实测范围。
+
+=secrets/default.nix= 将启动器调用的程序从 TigerVNC 换成 Remmina，旧软件仍可单独使用。=secrets/coral-desktop.py= 先验证证书并登录，再创建无密码的临时连接文件。Remmina 只连接本机 Unix 套接字。它使用独立的运行目录，避免把连接转交给已有的 Remmina 窗口。=tests/coral-desktop.py= 读取该文件核对抓键、全屏、缩放与本机连接地址。两个隔离桌面间的图形测试已验证 Cmd 透传和释放，详见[[file:smoothen-guide.org::#coral-desktop][手记]]。
+已有凭据的机器无需重新登记。Fisher 切换后使用新查看器，Coral 切换后应用新版键位。先保存远程工作，切换 Coral 会重启独立桌面。
 
 *** 按功能回查 E 之后的源码
 
