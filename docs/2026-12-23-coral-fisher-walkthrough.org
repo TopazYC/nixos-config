@@ -1474,32 +1474,38 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 [[file:../justfile][justfile]] 用 =str lowercase= 替换已弃用的 =str downcase= 。[[#coral-remote-deploy][远程更新]]仍保留 flake 名 =Coral= ，只把 SSH 别名转成 =coral= 。
 同次提交在[[file:../home/base/core/theme.nix][主题模块]]注释掉重复的缓存开关，Catppuccin 缓存仍由[[file:../modules/base/nix.nix][系统模块]]配置。
 
-**** 未提交 · 2026-12-27，让 Bash 和 Nu 找到 Doom
+**** bb07c97 · 2026-12-27，让 Bash 和 Nu 找到 Doom
 
 [[file:../modules/nixos/desktop/emacs.nix][共享 Emacs 模块]]以前依赖稍后才可能设置的 =XDG_CONFIG_HOME= ，登录时可能把 =/emacs/bin= 加入 PATH。
 改用 =$HOME/.config/emacs/bin= 后，命令搜索目录和框架实际下载位置一致。Coral 与 CoralInstall 都使用这份配置，Fisher Live 仍跳过自动克隆。见[[file:smoothen-guide.org::#doom-path][原理和验证范围]]。
 
-**** 未提交 · 2026-12-27，Coral 为 Fisher 准备备份目录
+**** bb07c97 · 2026-12-27，Coral 为 Fisher 准备备份目录
 
 以前[[file:../modules/nixos/base/restic-backup.nix][Restic 模块]]只有占位。现在[[file:../hosts/coral/default.nix][Coral]] 选择接收端，按目录清单生成 tmpfiles 的 =d= 规则，新建时设置为 0700，重复执行不清空内容。
 [[file:../hosts/fisher/default.nix][Fisher]] 在日常系统已登记 Coral 时，最初按目录分别创建备份服务和定时器。后来改为从同一份清单生成 resticprofile 配置，用一个定时器每天 22:00 顺序执行 daily 组。
 仓库路径和口令保持原样，切换工具后可直接读取此前的快照。Fisher Live 关闭磁盘配置，因此不发送。见[[#restic-garden][安装后的验收和重装保护]]。
 
-**** 未提交 · 2026-12-27，Codex CLI 默认自动审核
+**** e80a63b · 2026-12-27，Codex CLI 默认自动审核
 
 [[file:../hosts/fisher/configuration.nix][Fisher]] 与 [[file:../hosts/coral/default.nix][Coral]] 原先只在 =/etc/codex/config.toml= 配置状态栏。
 现在两处在第一个 TOML 表之前声明工作区沙箱、按请求审批和自动审核。CoralInstall 与新构建的 Fisher Live 也会继承各自主机的默认值。
 这只影响读取该配置的 Codex 会话，安装器仍按原流程等待写盘确认。见[[file:smoothen-guide.org::#codex-approve-for-me][选项解释和验收]]。
 
-**** 未提交 · 2026-12-27，验证 Sunshine 的两种画面来源
+**** e80a63b · 2026-12-27，验证 Sunshine 的两种画面来源
 
-基于 =bb07c97= ，只更新本教程、[[file:smoothen-guide.org::#coral-sunshine-test][实验手记]]和[[file:smoothen-handoff.org::#coral-desktop][交接页]]。[[file:../modules/nixos/desktop.nix][主 Niri]]需先在 Coral 登录，[[file:../modules/nixos/desktop/networking/remote-desktop.nix][独立 Biri]]由系统在开机时启动。Fisher 的 Moonlight 已分别收到两路画面。键鼠隔离和登录前连接尚未通过实机验收，安装、恢复和日常操作继续使用[[#coral-desktop][原有 WayVNC 流程]]。
+基于 =bb07c97= ，只更新本教程、[[file:smoothen-guide.org::#coral-sunshine-test][实验手记]]和[[file:smoothen-handoff.org::#coral-desktop][交接页]]。[[file:../modules/nixos/desktop.nix][主 Niri]]需先在 Coral 登录，[[file:../modules/nixos/desktop/networking/remote-desktop.nix][独立 Biri]]由系统在开机时启动。Fisher 的 Moonlight 已分别收到两路画面。当时尚未实测键鼠隔离和登录前连接，安装、恢复和日常操作继续使用[[#coral-desktop][原有 WayVNC 流程]]。
 
-**** 未提交 · 2026-12-27，Coral 用实机扫描结果替换通用模板
+**** ff5bf16 · 2026-12-27，Coral 用实机扫描结果替换通用模板
 
 =hosts/coral/hardware-configuration.nix= 改用 Coral 的扫描值，=hosts/coral/default.nix= 为安装配置另保留 USB 与虚拟机存储驱动。
 [[#coral-hardware][第二章]]解释为什么现场重扫不会改变分区，[[#check-partitions][第 3 步]]说明何时选自动模式。已有系统不需要重新安装。
 本教程把[[#hardware-check][硬件复核]]放在正式部署前，新增 =hardware= 菜单项，由 =installer/coral-test/sync.py= 生成到 =check.nu= 和 =check.sh= 。两版只打印扫描结果，备份、替换和[[#hardware-sync][同步回 Fisher]]由操作者单独完成。
+
+**** 未提交 · 2026-12-27，集中硬件设置并验证 Sunshine 键鼠
+
+基于 =ff5bf16= 。[[file:../hosts/coral/default.nix][主机入口]]原先直接导入硬件扫描文件，并在入口选择内核、引导和安装版存储模块。现在改为导入[[file:../hosts/coral/hardware.nix][主机硬件模块]]。手写设置和新增的 Intel iHD 驱动都放在这里，自动扫描仍只替换原来的文件。Coral 与 CoralInstall 已求值、构建，两块 Intel GPU 都在新驱动目录下通过 VA-API 测试。未切换系统。
+
+[[file:../overlays/sunshine-wayland/default.nix][独立覆盖包]]用[[file:../overlays/sunshine-wayland/wayland-input.patch][补丁]]接入[[file:../overlays/sunshine-wayland/wayland-input.inc][Wayland 虚拟键鼠]]。Fisher 通过 Moonlight 分别控制 Coral 的无头桌面和已登录主屏。两次均观察到预期按键、指针移动、点击和滚动。[[file:smoothen-guide.org::#coral-sunshine-input][手记]]记录做法与边界，[[file:smoothen-handoff.org::#coral-desktop][交接页]]保留部署结论。未启用常驻 Sunshine，安装和恢复仍按[[#coral-desktop][WayVNC 流程]]。
 
 *** 按功能回查 E 之后的源码
 
@@ -1778,9 +1784,9 @@ Coral 也有 =/swap= 目录，但没有因此启用 Fisher 的交换文件。Fis
 启动顺序可以先记为“UEFI 固件 → systemd-boot → Linux 内核和 initrd → 找到根文件系统 → 正常系统”。
 initrd 是真实根目录还没挂上时用的小型临时环境。如果识别硬盘的驱动只保存在那块还读不到的硬盘里，就会卡在启动早期。
 
-主机入口把 =boot.loader.systemd-boot.enable= 和 =boot.loader.efi.canTouchEfiVariables= 都打开，决定引导方式并允许写 EFI 启动变量。
+[[file:../hosts/coral/default.nix][主机入口]]导入[[file:../hosts/coral/hardware.nix][手写硬件模块]]。这个模块把 =boot.loader.systemd-boot.enable= 和 =boot.loader.efi.canTouchEfiVariables= 都打开，决定引导方式并允许写 EFI 启动变量。
 最初 A 的通用清单兼顾多种磁盘。2026-12-27 在 Coral 扫描后，[[file:../hosts/coral/hardware-configuration.nix][硬件文件]] 保留 NixOS 随附的 =installer/scan/not-detected.nix= ，并按实机生成启动模块。
-[[file:../hosts/coral/default.nix][主机入口]]在 =coral.install= 为真时额外提供原来的 USB 和虚拟机存储驱动。下表前面三行来自实机，末两行是安装配置的补充。
+手写硬件模块导入扫描结果，在 =coral.install= 为真时额外提供原来的 USB 和虚拟机存储驱动。下表前面三行来自实机，末两行是安装配置的补充。
 
 | 名称 | 主要照顾的设备 |
 |------+----------------|
@@ -1792,7 +1798,7 @@ initrd 是真实根目录还没挂上时用的小型临时环境。如果识别�
 
 “可用”表示启动早期能按需加载，不要求每台机器都加载全部驱动。这个清单也无法保证覆盖所有实体机。
 扫描还识别出 Intel 处理器。=kvm-intel= 放在正常启动时加载的模块里，微码更新默认跟随可再分发固件开关。
-自动安装时只换临时源码中的硬件文件，磁盘挂载仍由共享布局提供。首次登录时，这份快照会进入新用户的仓库目录。
+手写硬件模块还选择内核并向 =hardware.graphics.extraPackages= 加入 =intel-media-driver= ，让应用能使用 Intel 硬件视频编解码。自动安装时只换临时源码中的 =hardware-configuration.nix= ，手写设置不会被覆盖，磁盘挂载仍由共享布局提供。首次登录时，这份快照会进入新用户的仓库目录。
 Fisher 上的仓库不会自动收到它。若要从 Fisher 远程部署，先按[[#hardware-sync][第 9 步同步硬件文件]]，避免下一代又使用过时的版本。见[[file:smoothen-guide.org::#coral-hardware][扫描与验证记录]]。
 
 * 三、Fisher Live 怎样带上一套能离线安装的 Coral

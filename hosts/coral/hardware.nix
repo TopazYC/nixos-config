@@ -1,0 +1,28 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+{
+  # The installer replaces only the machine-generated scan.
+  imports = [ ./hardware-configuration.nix ];
+
+  boot.loader.systemd-boot.enable = true;
+  boot.loader.efi.canTouchEfiVariables = true;
+
+  # Keep USB and VM storage available in the offline installer after a hardware rescan.
+  boot.initrd.availableKernelModules = lib.mkIf config.coral.install [
+    "usb_storage"
+    "uas"
+    "sd_mod"
+    "virtio_pci"
+    "virtio_blk"
+    "virtio_scsi"
+  ];
+
+  boot.kernelPackages = pkgs.linuxPackages_latest;
+
+  # Both Iris Xe and Arc use iHD for VA-API. Keep this outside the hardware scan.
+  hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
+}

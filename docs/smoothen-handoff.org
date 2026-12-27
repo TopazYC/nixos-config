@@ -28,7 +28,7 @@
 * 当前交接
 ** Coral 硬件扫描
 首次切正式密文按[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-check][第 9 步]]在 Coral 拉取并核对锁文件后运行 =hardware= ，再试解密、构建和重启。脚本只输出候选文件，备份、替换和[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-sync][回传 Fisher]]单独操作。=just local boot= 不扫描。
-2026-12-27，[[file:smoothen-guide.org::#coral-hardware][实机扫描、构建及测试]]。=hosts/coral/hardware-configuration.nix= 来自 Coral，保留 =--no-filesystems= 。=hosts/coral/default.nix= 在安装配置补 USB 和 VirtIO 存储。两版安装器的 =--auto-hardware= 已在构建前替换快照，=--static= 使用制盘版本。从 Fisher 部署前需同步本地扫描差异。未部署。
+2026-12-27，[[file:smoothen-guide.org::#coral-hardware][实机扫描、构建及测试]]。=hosts/coral/hardware-configuration.nix= 来自 Coral，保留 =--no-filesystems= 。手写硬件设置集中在 =hosts/coral/hardware.nix= ，包括引导、内核、Intel iHD 和安装版的 USB 与 VirtIO 存储支持。重扫只换 =hardware-configuration.nix= 。两版安装器的 =--auto-hardware= 已在构建前替换快照，=--static= 使用制盘版本。从 Fisher 部署前需同步本地扫描差异。未部署。
 
 ** Codex CLI 自动审核
 2026-12-27，[[file:smoothen-guide.org::#codex-approve-for-me][手记]]。Fisher 和 Coral 的 =environment.etc."codex/config.toml".text= 以顶层 =workspace-write= 、 =on-request= 和 =auto_review= 对应 Approve for me。保留可写的个人配置与 tuios 集成。CLI 0.177.3 已验证配置读取，未部署。
@@ -68,7 +68,9 @@ Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofil
 - 2026-12-27 用户要求远端键位跟 Fisher 一致。=87e7b3c= 删除远程专用 binds，保留共享 Super 键位，勿为 Biri 重新添加 Alt 别名。两机 tuios 0.13.3 与两个受管配置相同。隔离测试中 Alt+数字进入 Foot，单按右 Ctrl 切换 Remmina 抓键。构建通过，仅 Coral 待切换，先保存远程工作。
 - 2026-12-27 在 Fisher 用 =just remote Coral= 更新正式系统，或加 =boot= 留待重启。单用 target-host 曾被拒收未签名产物，两端参数均指定 SSH 别名 =coral= 可在目标机构建。保留签名检查与现有 trusted-users。不会同步 Coral 仓库。见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-remote-deploy][远程更新]]。
 
-- 2026-12-27，[[file:smoothen-guide.org::#coral-sunshine-test][Sunshine 双机实验]]。临时加载 Intel iHD 后，主 Niri 和现有 Biri 均可加密串流到 Fisher 的 Moonlight。保留 WayVNC。Coral 的 Topaz 不能写 uinput，Biri 屏蔽输入设备，勿直接放开给主桌面。键鼠隔离、登录前连接和原生 UDP 仍待验。未部署 Sunshine。
+- 2026-12-27，[[file:smoothen-guide.org::#coral-sunshine-test][Sunshine 双机实验]]。临时加载 Intel iHD 后，主 Niri 和现有 Biri 均可加密串流到 Fisher 的 Moonlight。保留 WayVNC。Coral 的 Topaz 不能写 uinput，Biri 屏蔽输入设备，勿直接放开给主桌面。原版未验证键鼠。
+
+- 2026-12-27，[[file:smoothen-guide.org::#coral-sunshine-input][独立 sunshine-wayland 包]]通过两路键鼠实测，优先无头。使用目标会话的 Wayland 虚拟键鼠协议，保留输入设备隔离。两版 Coral 构建通过，新驱动目录在 Iris Xe 和 Arc A370M 上均验证成功，未切换系统。测试配对已清理。保留正式 WayVNC，未部署 Sunshine。登录前、并发和原生 UDP 待验。
 
 ** Coral 的 Git 签名
 :PROPERTIES:

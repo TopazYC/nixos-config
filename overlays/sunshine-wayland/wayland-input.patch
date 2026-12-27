@@ -1,0 +1,101 @@
+--- a/third-party/libvirtualhid/src/platform/linux/uhid_backend.cpp
++++ b/third-party/libvirtualhid/src/platform/linux/uhid_backend.cpp
+@@ -58,4 +58,11 @@
+ #endif
+
++#include <cstdlib>
++#include <type_traits>
++#include <sys/mman.h>
++#include <xkbcommon/xkbcommon.h>
++#include "keyboard.h"
++#include "pointer.h"
++
+ // lib includes
+ #include <libevdev/libevdev-uinput.h>
+@@ -3862,26 +3869,14 @@
+
+     /**
+-     * @brief Linux/FreeBSD platform backend backed by UHID and/or uinput.
++     * @brief Wayland-only keyboard and mouse for the selected compositor.
+      */
++    #include "wayland-input.inc"
++
+     class LinuxUhidBackend final: public Backend {
+     public:
+       LinuxUhidBackend() {
+-        const auto uhid_accessible = can_access_uhid();
+-        const auto uinput_accessible = can_access_uinput();
+-        const auto xtest_accessible = can_use_xtest();
+-#if defined(__FreeBSD__)
+-        capabilities_.backend_name = "freebsd-uinput";
+-#else
+-        capabilities_.backend_name = "linux-uhid-uinput";
+-#endif
+-        capabilities_.supports_virtual_hid = uhid_accessible || uinput_accessible;
+-        capabilities_.supports_gamepad = uhid_accessible || uinput_accessible;
+-        capabilities_.supports_keyboard = uinput_accessible || xtest_accessible;
+-        capabilities_.supports_mouse = uinput_accessible || xtest_accessible;
+-        capabilities_.supports_touchscreen = uinput_accessible;
+-        capabilities_.supports_trackpad = uinput_accessible;
+-        capabilities_.supports_pen_tablet = uinput_accessible;
+-        capabilities_.supports_output_reports = uhid_accessible || uinput_accessible;
+-        capabilities_.supports_xtest_fallback = xtest_accessible;
++        capabilities_.backend_name = "wayland";
++        capabilities_.supports_keyboard = true;
++        capabilities_.supports_mouse = true;
+       }
+
+@@ -3937,45 +3932,17 @@
+       }
+
+-      BackendKeyboardCreationResult create_keyboard(DeviceId id, const CreateKeyboardOptions &options) override {
+-        const auto fd = open_uinput(O_RDWR | O_CLOEXEC | O_NONBLOCK);
+-        if (fd < 0) {
+-          return create_xtest_keyboard();
++      BackendKeyboardCreationResult create_keyboard(DeviceId, const CreateKeyboardOptions &) override {
++        auto keyboard = std::make_unique<WaylandKeyboard>();
++        if (!keyboard->init()) {
++          return {OperationStatus::failure(ErrorCode::backend_unavailable, "Wayland virtual keyboard unavailable"), nullptr};
+         }
+-
+-        auto keyboard = std::make_unique<UinputKeyboard>(fd);
+-        if (const auto status = keyboard->create(id, options); !status.ok()) {
+-          static_cast<void>(keyboard->close());
+-          auto fallback = create_xtest_keyboard();
+-          if (fallback) {
+-            return fallback;
+-          }
+-          return {status, nullptr};
+-        }
+-
+         return {OperationStatus::success(), std::move(keyboard)};
+       }
+
+-      BackendMouseCreationResult create_mouse(DeviceId id, const CreateMouseOptions &options) override {
+-        const auto relative_fd = open_uinput(O_RDWR | O_CLOEXEC | O_NONBLOCK);
+-        if (relative_fd < 0) {
+-          return create_xtest_mouse();
+-        }
+-
+-        const auto absolute_fd = open_uinput(O_RDWR | O_CLOEXEC | O_NONBLOCK);
+-        if (absolute_fd < 0) {
+-          static_cast<void>(system_close(relative_fd));
+-          return create_xtest_mouse();
+-        }
+-
+-        auto mouse = std::make_unique<UinputMouse>(relative_fd, absolute_fd);
+-        if (const auto status = mouse->create(id, options); !status.ok()) {
+-          static_cast<void>(mouse->close());
+-          auto fallback = create_xtest_mouse();
+-          if (fallback) {
+-            return fallback;
+-          }
+-          return {status, nullptr};
++      BackendMouseCreationResult create_mouse(DeviceId, const CreateMouseOptions &) override {
++        auto mouse = std::make_unique<WaylandMouse>();
++        if (!mouse->init()) {
++          return {OperationStatus::failure(ErrorCode::backend_unavailable, "Wayland virtual pointer unavailable"), nullptr};
+         }
+-
+         return {OperationStatus::success(), std::move(mouse)};
+       }

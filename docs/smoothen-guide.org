@@ -147,20 +147,26 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 [[#smoothen-remote][远程部署]]在 [[file:../justfile][justfile]] 中把已弃用的 =str downcase= 换成 =str lowercase= ，仍用 =just remote Coral= 。
 [[file:../home/base/core/theme.nix][主题配置]]注释掉 =cache.enable= ，[[file:../modules/base/nix.nix][系统模块]]已经为两台机器提供 Catppuccin 缓存地址和公钥。
 
+** bb07c97 · 2026-12-27，备份 Garden 并修复 Doom 路径
+
+[[#restic-garden][Garden 备份]]的共享模块从空文件变成两端共同使用的目录清单。Fisher 第一版按目录生成定时器，随后按用户选择改为 resticprofile 管理任务，一个定时器按顺序运行整组。Coral 的仓库路径和目录规则保持不变。
+
+[[file:../modules/nixos/desktop/emacs.nix][Emacs 模块]]将 Doom 命令目录改为与自动克隆一致的 =$HOME/.config/emacs/bin= 。见[[#doom-path][Bash 和 Nu 为什么找不到 doom]]。
+
+** e80a63b · 2026-12-27，设置 Codex 默认审核并记录画面测试
+
+Fisher 和 Coral 在原有的系统级 Codex 配置里加入[[#codex-approve-for-me][自动审核默认值]]，保留 ccusage 状态栏和个人配置。同次提交在本页、安装教程和交接页记录[[#coral-sunshine-test][Sunshine 双机串流实验]]，正式入口继续使用 WayVNC。
+
+** ff5bf16 · 2026-12-27，部署前复核硬件
+
+[[#coral-hardware][Coral 实机扫描]]替换通用模板，安装配置保留 USB 和虚拟机存储驱动。教程第 9 步增加 =hardware= 检查，重新生成 =installer/coral-test/check.nu= 和 =check.sh= 。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-27，基于 =e80a63b= 。[[#coral-hardware][Coral 实机扫描]]替换通用模板，安装配置保留 USB 和虚拟机存储驱动。教程第 9 步增加 =hardware= 检查，重新生成 =installer/coral-test/check.nu= 和 =check.sh= 。
-
-2026-12-27，基于 =bb07c97= 。只补记[[#coral-sunshine-test][Sunshine 双机串流实验]]，正式入口继续使用 WayVNC。安装教程和交接页同步记录适用范围。
-
-2026-12-27，基于 =bb07c97= 。Fisher 和 Coral 在原有的系统级 Codex 配置里加入[[#codex-approve-for-me][自动审核默认值]]，保留 ccusage 状态栏和个人配置。
-
-2026-12-27，基于 =154d647= 。[[file:../modules/nixos/desktop/emacs.nix][Emacs 模块]]将 Doom 命令目录改为与自动克隆一致的 =$HOME/.config/emacs/bin= 。见[[#doom-path][Bash 和 Nu 为什么找不到 doom]]。
-
-2026-12-27，新增[[#restic-garden][Garden 备份]]。共享模块从空文件变成两端共同使用的目录清单。Fisher 第一版按目录生成定时器，随后按用户选择改为 resticprofile 管理任务，一个定时器按顺序运行整组。Coral 的仓库路径和目录规则保持不变。
+2026-12-27，基于 =ff5bf16= 。按用户要求，Coral 手写的硬件设置集中到[[file:../hosts/coral/hardware.nix][主机硬件模块]]，保留可整份替换的扫描文件。[[#coral-sunshine-input][Wayland 键鼠实验]]先测独立桌面，再测主屏。两种模式都保留，未替换 WayVNC。
 
 * Coral 的硬件文件要手工换吗？
 :PROPERTIES:
@@ -178,7 +184,7 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 
 ** 一份硬件文件怎样进入第一代系统
 旧版[[file:../hosts/coral/hardware-configuration.nix][硬件文件]]预先列出常见磁盘控制器。实机扫描还识别了 USB 输入设备和 Intel 虚拟化支持。
-[[file:../hosts/coral/default.nix][主机入口]]导入这个文件，在 =coral.install= 为真时再补上 USB 和 VirtIO 存储支持。重新生成硬件文件时，这些备用项不会丢。启动模块各自的用途见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-hardware][驱动表]]。
+[[file:../hosts/coral/default.nix][主机入口]]现在只需导入[[file:../hosts/coral/hardware.nix][手写的硬件模块]]。它再导入扫描文件，统一选择内核、EFI 引导和 Intel 媒体驱动，在 =coral.install= 为真时补上 USB 和 VirtIO 存储支持。重新生成硬件文件时，这些备用项不会丢。启动模块各自的用途见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-hardware][驱动表]]。
 
 [[file:../hosts/fisher/install-coral.sh][Bash]] 和 [[file:../hosts/fisher/install-coral.nu][Nu]] 安装器原先就会在自动模式下复制镜像源码、替换副本里的硬件文件，再构建 CoralInstall。首次登录时，[[file:../home/hosts/seed-config.nix][初始化模块]]把这份源码放入家目录，补齐 Git 历史时保留本地文件。它不会自动向 Fisher 提交或推送扫描结果。
 
@@ -447,11 +453,41 @@ Sunshine 只监听回环地址，关闭键鼠、手柄、音频和 UPnP，要求
 
 在 Coral 用不获取焦点的 Wayland 图层每帧画一条时间标记，在 Fisher 用 grim 读取 Moonlight 画面对应区域。主屏和独立桌面分别读到 138、136 个不同时间戳。取样完成时间减去绘制时间的中位数分别为 49、36 ms，按 SSH 往返测得 Coral 时钟慢约 4 至 5 ms 做校正。结果包含取样等待和 SSH 转发，不含实体屏幕显示和键鼠输入。两次测试的源分辨率和 GPU 不同，不能仅凭差值判断合成器性能。首轮独立桌面曾因抖动只渲染约 56 FPS。未测原生 UDP 直连、持续大幅滚动或同负载 VNC 对照。
 
-**** 为什么还保留原来的连接
+**** e80a63b 的原版 Sunshine 为什么只有画面
 
 WayVNC 通过目标 Wayland 会话注入事件。这个版本的 Sunshine 在 =src/platform/virtualhid_input.cpp= 和 =third-party/libvirtualhid/src/platform/linux/uhid_backend.cpp= 中为键鼠选择 uinput 或 XTest。测试进程没有 X 显示，Coral 的 Topaz 打开 =/dev/uinput= 返回权限不足。Biri 还通过 =InaccessiblePaths= 屏蔽了 =/dev/input= 。只让 Sunshine 写入虚拟设备，不能保证事件进入 =seat-remote= ，并有误操作主桌面的风险。未放开权限或注入按键。
 
 测试前后 coral-desktop 和 coral-wayvnc 的主进程号未变，重启计数均为零。结束后 Fisher 从 Coral 的 5900 端口收到 RFB 3.8 握手。正式配置、Remmina 条目和原凭据均未变更。
+
+*** 两个桌面怎样各自接收 Moonlight 键鼠
+:PROPERTIES:
+:CUSTOM_ID: coral-sunshine-input
+:END:
+
+2026-12-27，基于 =ff5bf16= 的未提交实验。用同一个 Wayland 会话捕获画面和投递键鼠。独立桌面继续由 WayVNC 提供日常访问。两次串流按顺序进行，测试进程退出后不会留下可连接的 Sunshine 服务。
+
+**** 先确认视频驱动
+Coral 内核 7.3.9 用 i915 驱动 Iris Xe 和 Arc A370M。硬件扫描能列出开机要加载的模块，应用要使用视频编码器还需用户空间的 iHD。实机旧环境在两个渲染节点都找不到 =iHD_drv_video.so= 。先临时试过单个驱动包，随后把 =pkgs.intel-media-driver= 加入[[file:../hosts/coral/hardware.nix][硬件模块]]的 =hardware.graphics.extraPackages= 。驱动在主机入口短暂验证后按用户要求移入这个模块。
+
+=just eval-host Coral= 、=just eval-host CoralInstall= 及对应的 =just build-host= 均通过。两份系统都含同一份 graphics-drivers，安装版仍有 USB 和 VirtIO 存储支持。把这份驱动目录的构建说明交给 Coral 用 Nix 构建，让本次测试进程的 =LIBVA_DRIVERS_PATH= 指向其 =lib/dri= 。libva-utils 2.24.0 确认两个节点都使用 Intel iHD 26.3.5，支持 H.264 和 HEVC 编码，Arc 还报告 AV1 编码能力。实际串流只测了 H.264。尚未切换系统，旧环境的默认路径仍缺驱动。
+
+**** 怎样复测
+1. 在相同版本的仓库使用 =nix build --no-link --print-out-paths .#nixosConfigurations.Coral.pkgs.sunshine-wayland= 构建独立包。本次从 Fisher 发送构建说明，在 Coral 编译。在返回目录中使用 =bin/sunshine= ，原版服务依然关闭。
+2. 每次只启动一个测试实例。使用临时家目录、独立配对和仅监听回环地址的配置。沿用[[#coral-sunshine-test][前一轮]]的 wlr 捕获、VA-API 编码和加密设置，开启键鼠，仍关闭手柄、音频和 UPnP。清除 =DISPLAY= 和 =WAYLAND_SOCKET= ，指定 =WAYLAND_DISPLAY= 为 =wayland-1= 。按下表选择运行目录和渲染设备。设备编号是当次实机值，重启后先核对 PCI 设备对应关系。
+3. Fisher 的 Moonlight Qt 6.2.0 使用独立 Biri 中的全屏窗口，开启绝对鼠标模式。测试通过 SSH 转发 TCP 和封装后的 UDP。目标桌面打开临时全屏 wev 1.1.0，确认焦点在它上面，再从客户端发送 Shift+A、松开 Shift、b、移动、左键按下和松开、向下滚动。对照另一桌面的焦点和内核输入设备列表。
+4. 断开后关闭测试窗口、Sunshine 和隧道，清理两端临时配对。检查 WayVNC 是否仍能返回 RFB 握手。正式的 Remmina 连接与密码不参与测试。
+
+| 顺序与目标 | XDG_RUNTIME_DIR | 渲染节点 | Moonlight 渲染 | 主机平均处理 | wev 收到的横坐标 |
+|------------+-----------------+----------+----------------+--------------+------------------|
+| 1. Biri 64218b5，1920×1080 | /run/coral-desktop | renderD129 | 59.98 FPS | 3.9 ms | 925 到约 965 |
+| 2. Niri 26.04，2560×1440 | /run/user/1000 | renderD128 | 60.11 FPS | 5.7 ms | 1234 到 1286 |
+
+Fisher 两次都从 1920×1080 的 x=925 移到 965。主桌面的坐标约乘以 4/3。两边分别收到大写 A、小写 b、左键按下和释放及垂直滚动。另一桌面的焦点窗口 ID 均未变，未出现 Sunshine 内核输入设备。测试前后 coral-desktop 和 coral-wayvnc 主进程号不变，重启计数为零，Fisher 仍收到 RFB 3.8 握手。未测试登录前、两路并发、断线时按住修饰键、手柄、音频或直连 UDP。
+
+**** 为什么键鼠不需要设备权限
+[[file:../overlays/sunshine-wayland/default.nix][覆盖包]]保留原版 Sunshine 2026.914.233613，另用 =overrideAttrs= 构建一个变体。wayland-scanner 根据 wtype 和 wlr-protocols 附带的 XML 生成客户端接口。[[file:../overlays/sunshine-wayland/wayland-input.patch][补丁]]让 libvirtualhid 只提供 Wayland 键鼠，创建失败也不回退到 uinput 或 XTest。升级 Sunshine 或 libvirtualhid 后需重新构建并复测。
+
+[[file:../overlays/sunshine-wayland/wayland-input.inc][事件处理]]沿用上游的按键和按钮映射。虚拟键盘提交 XKB 键位表和修饰键状态，虚拟指针按捕获区域的宽高传送绝对位置，也支持相对移动。每个设备只绑定所选套接字内的座席。原有的 =seat-remote= 和 =InaccessiblePaths= 不变。这个设计解决事件投递，两个桌面仍使用同一 Unix 用户，不构成账户间的安全隔离。
 
 *** 为什么一次切换能占满上传
 :PROPERTIES:
