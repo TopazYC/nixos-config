@@ -1298,12 +1298,17 @@ Coral 旧的锁文件差异保存在 Git stash。新服务使用独立账号，�
 
 原先仅传 =--target-host coral= ，复制 Fisher 构建的未签名文件时被 Coral 拒绝。=justfile= 新增 =remote= ，将 =--build-host= 和 =--target-host= 都设为 =coral= ，用 =--ask-sudo-password= 请求远端提权。保留 =just local= 和原有信任设置。=tests/test_coral_shells.py= 用替身核对命令参数和退出状态。三份文档同步[[#coral-remote-deploy][日常部署流程]]及[[file:smoothen-guide.org::#smoothen-remote][原理与验证范围]]。
 
-**** 未提交 · 2026-12-27，Coral 复用 Fisher 的 Doom 首次克隆
+**** 8b9bf48 · 2026-12-27，Coral 复用 Fisher 的 Doom 首次克隆
 
 以前安装了 Emacs 本体，新用户仍要手动下载 Doom。[[file:../hosts/coral/default.nix][Coral 主机模块]]现在把 =doom.autoClone= 设为真。
 [[file:../outputs/x86_64-linux/src/coral.nix][正式配置与 CoralInstall]] 共用这份模块，因此从硬盘第一次启动就能用。Fisher Live 自身不启动这些服务。
 [[file:../modules/nixos/desktop/emacs.nix][共享 Emacs 模块]]通过 Home Manager 生成两个独立的用户服务，用 HTTPS 取框架、用本机 SSH 登录密钥取个人配置。
 下载发生在用户会话里，离线制盘和写盘都不要求访问这两个仓库。已有 Git 仓库会跳过，详见[[file:smoothen-guide.org::#fisher-doom][验收、重试和插件安装]]。
+
+**** 未提交 · 2026-12-27，Fisher 保留已有的 Shared 共享
+
+[[file:../hosts/fisher/syncthing.nix][Fisher 主机模块]]原先只声明 RimeSync，重新应用时可能移除在界面里添加的 Shared 共享关系。现在沿用它的原 ID、手机对端和回收站设置。
+Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或共享目录内容。Coral 仍关闭 Syncthing。见[[file:smoothen-guide.org::#fisher-syncthing-shared][原理与验收]]。
 
 *** 按功能回查 E 之后的源码
 
@@ -1429,7 +1434,7 @@ grep -E '^(trusted-public-keys|extra-trusted-public-keys) =' /etc/nix/nix.conf
 *** Syncthing 的设备身份
 
 [[file:../modules/nixos/desktop/networking/syncthing.nix][公共模块]]定义运行用户、配置目录、管理界面和防火墙规则。
-[[file:../hosts/fisher/syncthing.nix][Fisher 的主机模块]]定义手机对端及 =RimeSync= 共享。Coral 暂时关闭 Syncthing，等待单独配置共享关系。
+[[file:../hosts/fisher/syncthing.nix][Fisher 的主机模块]]定义手机对端及 =RimeSync= 和 =Shared= 两个共享。Coral 暂时关闭 Syncthing，等待单独配置共享关系。
 
 启用 Syncthing 的主机首次运行该服务时生成自己的证书和设备 ID。保存本机的 =cert.pem= 和 =key.pem= 可在重装时延续该设备的身份。
 三台机器做全互联时，共用一套 Nix 模板和对端 ID 清单即可，每台只把另外两台填进

@@ -26,6 +26,9 @@
 - 另看 =git status --short --branch= 、 =git diff --cached= 、 =git diff= 和 =git ls-files --others --exclude-standard= 。同一路径可同时有两层差异。未提交项标明状态，提交后用实际提交号归档，撤销后更新现状，保留有学习价值的过程。不要为了归档而暂存或提交文件。
 
 * 当前交接
+** Fisher 的 Syncthing
+2026-12-27，[[file:smoothen-guide.org::#fisher-syncthing-shared][手记与验收]]。=hosts/fisher/syncthing.nix= 声明手机的两个共享。保留 =RimeSync= 原 ID 和 =Shared= 的 =mnrxg-iebkw= 、14 天回收站。启用 =overrideFolders= 时先核对运行清单再切换。Fisher 已构建，未激活，待手机联网验收。
+
 ** Fisher 与 Coral 的 Doom 首次克隆
 :PROPERTIES:
 :CUSTOM_ID: fisher-doom

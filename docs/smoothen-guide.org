@@ -11,6 +11,7 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
+| [[#fisher-syncthing-shared][Fisher 更新系统后还会保留 Shared 吗？]] | 按手机已经使用的 ID 保留双向共享和 14 天回收站。 | 已核对运行配置和构建产物，未切换 |
 | [[#fisher-doom][新装 Fisher 或 Coral 后要手动下载 Doom 吗？]] | 登录后分别补齐 Doom 框架和个人配置，插件仍在本机手动安装。 | 两机配置均已构建，待激活 |
 | [[#coral-desktop][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 正式系统开机启动独立 Biri 桌面，Fisher 通过 Tailscale 连接。 | 双机已连通，复用 Niri 的新版待部署 |
 | [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | Coral 配置检查通过，待验真实签名 |
@@ -130,12 +131,40 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 
 2026-12-27 在 Fisher 用 just 1.59.0、Nushell 0.117.0 和 Nix 2.35.6 验证。=quick= 四项通过。另在 Fisher 求值，经 SSH 把系统构建说明复制给 Coral，在 Coral 离线构建成功。实机验证到构建为止，尚未用新配方输入 sudo 密码、切换系统或设置启动代。
 
+** 8b9bf48 · 2026-12-27，Fisher 和 Coral 首次下载 Doom
+
+两个首次克隆服务从临时放置的 =home/hosts/fisher.nix= 移入[[file:../modules/nixos/desktop/emacs.nix][共享 Emacs 模块]]。[[file:../hosts/fisher/configuration.nix][Fisher]] 和 [[file:../hosts/coral/default.nix][Coral]] 各自选择何时启用。见[[#fisher-doom][下载、安装和验收]]。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-27，基于 =c3e394c= 。两个首次克隆服务从临时放置的 =home/hosts/fisher.nix= 移入[[file:../modules/nixos/desktop/emacs.nix][共享 Emacs 模块]]。[[file:../hosts/fisher/configuration.nix][Fisher]] 和 [[file:../hosts/coral/default.nix][Coral]] 各自选择何时启用。见[[#fisher-doom][下载、安装和验收]]。
+2026-12-27，基于 =8b9bf48= 。[[file:../hosts/fisher/syncthing.nix][Fisher 的 Syncthing 配置]]补入已有的 [[#fisher-syncthing-shared][Shared 文件夹]]，原来的 RimeSync 保持不变。
+
+* Fisher 更新系统后还会保留 Shared 吗？
+:PROPERTIES:
+:CUSTOM_ID: fisher-syncthing-shared
+:END:
+
+** 照着做
+1. 在 Fisher 上打开 [[http://127.0.0.1:8384][Syncthing 管理页]]。已有 =Shared= 和 =RimeSync= ，无需重新添加、配对或移动文件。
+2. 下次切换到新版系统后，展开 =Shared= ，确认路径是 =~/Syncthing/Shared= ，共享设备是 =REDMI-K80U= ，版本控制为回收站，清理期限 14 天。
+3. 等手机连上后，用一个无敏感内容的临时文件测试，确认手机收到，再从手机修改，检查 Fisher 能否收到修改。
+
+** 为什么已经能用还要写进 Nix
+Fisher 的运行配置有两个文件夹，旧系统的初始化脚本只列了 =RimeSync= 。当前 =overrideFolders= 为真，
+=syncthing-init.service= 再次对齐配置时会移除清单外的共享关系。移除共享会停止同步，本地目录仍在。
+
+[[file:../hosts/fisher/syncthing.nix][主机模块]]把 =folders.Shared= 加到同一份清单。=label= 是界面名称，=path= 使用[[file:../modules/nixos/desktop/networking/syncthing.nix][公共模块]]的同步根目录，
+=id= 沿用手机已知的 =mnrxg-iebkw= 。=devices= 只填手机名称，NixOS 会查出对应的设备 ID，Fisher 自己的身份继续由本机证书决定。
+=sendreceive= 允许双向传递修改。=versioning.type= 设为 =trashcan= ，从对端收到覆盖或删除时，Fisher 会把原文件移入回收站。
+=cleanoutDays= 保留原值字符串 =14= ，=cleanupIntervalS= 设为 3600 秒，每小时检查一次过期版本。这个设置只用于 Shared。
+
+** 验证范围
+2026-12-27，Fisher，Syncthing 2.2.0，NixOS 27.05.20261215.0e38b80。用 =syncthing cli config folders mnrxg-iebkw dump-json= 核对运行参数。
+=just eval-host Fisher= 和 =just build-host Fisher= 通过。生成的初始化脚本引用两个共享，Shared 的 ID、路径、对端、同步方向和回收站参数与运行配置相符。
+尚未切换系统。检查时两个文件夹均空闲，无待拉取项或错误，手机未连接，未验证新配置下的双向传输。
 
 * 新装 Fisher 或 Coral 后要手动下载 Doom 吗？
 :PROPERTIES:

@@ -16,5 +16,21 @@
       path = "${config.modules.desktop.syncthing.syncDir}/RimeSync";
       devices = [ "REDMI-K80U" ];
     };
+
+    folders.Shared = {
+      id = "mnrxg-iebkw";
+      label = "Shared";
+      path = "${config.modules.desktop.syncthing.syncDir}/Shared";
+      devices = [ "REDMI-K80U" ];
+      type = "sendreceive";
+      versioning = {
+        type = "trashcan";
+        params = {
+          cleanoutDays = "14";
+          maxSize = "0";
+        };
+        cleanupIntervalS = 3600;
+      };
+    };
   };
 }
