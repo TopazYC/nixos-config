@@ -107,7 +107,9 @@ def main(system, root, measure=None):
 
     desktop, env = unit("desktop")
     vnc, server_env = unit("wayvnc")
-    env.update(NOCTALIA_STATE_HOME=str(root / "noctalia-state"), GIO_USE_VFS="local")
+    # Keep Noctalia's background plugin catalog fetch out of the temporary home.
+    env.update(NOCTALIA_STATE_HOME=str(root / "noctalia-state"), GIO_USE_VFS="local",
+               GIT_ALLOW_PROTOCOL="")
     shell = root / ".config/noctalia"
     shell.mkdir(parents=True)
     baseline = Path(__file__).resolve().parents[1] / "home/linux/gui/base/noctalia/config.toml"
@@ -299,6 +301,61 @@ open(__file__ + '.ok','x').close()
         finally:
             writer.close()
     print("OK: launcher, private viewer socket, untrusted certificate rejected")
+    await test_profile(client, address, state)
+
+
+async def test_profile(client, address, state):
+    """Exercise the GUI relay with test credentials and no real sudo or desktop."""
+    path = state / "profile" / "display.sock"
+    profile = client["profile_text"](path, "/test/launcher --preconnect")
+    assert "precommand=/test/launcher --preconnect\n" in profile and "password" not in profile
+    original = asyncio.open_connection
+
+    async def loopback(host, port, **kwargs):
+        assert (host, port) == ("coral", 5900)
+        return await original(*address)
+
+    def sudo(args, *, stdout, env):
+        assert args[:4] == ["/run/wrappers/bin/sudo", "-k", "-A", "--"]
+        assert env["SUDO_ASKPASS"] == "/test/askpass" and stdout == subprocess.PIPE
+        data = (state / "password").read_bytes() + (state / "certificate").read_bytes()
+        return subprocess.CompletedProcess(args, 1 if cancel else 0, data)
+
+    with patch("subprocess.run", sudo), patch("asyncio.open_connection", loopback):
+        for cancel, wrong_peer in [(True, False), (False, True), (False, False)]:
+            r, w = os.pipe()
+            pidfd = os.pidfd_open(os.getpid())
+            try:
+                async with asyncio.timeout(8):
+                    task = asyncio.create_task(client["serve_profile"](
+                        os.getppid() if wrong_peer else os.getpid(), pidfd, w,
+                        path, "cat", "/test/askpass"))
+                    if not cancel:
+                        while not path.is_socket() and not task.done():
+                            await asyncio.sleep(.01)
+                        if task.done():
+                            await task
+                        assert os.read(r, 1) == b"1"
+                        reader, writer = await asyncio.open_unix_connection(str(path))
+                        if not wrong_peer:
+                            writer.write(await reader.readexactly(12))
+                            assert await reader.readexactly(2) == bytes([1, 1])
+                            writer.write(bytes([1, 1]))
+                            assert await reader.readexactly(8) == bytes.fromhex("0000000007800438")
+                        writer.close()
+                    try:
+                        await task
+                    except ValueError as exc:
+                        assert (cancel and "sudo" in str(exc)) or (wrong_peer and "viewer" in str(exc))
+                    else:
+                        assert not cancel and not wrong_peer
+                    assert not path.exists()
+            finally:
+                if cancel:
+                    os.close(w)
+                os.close(r)
+                os.close(pidfd)
+    print("OK: Remmina profile, cancelled prompt, peer rejection, one-shot relay")
 
 
 async def measure_switches(address, state, binary, env):

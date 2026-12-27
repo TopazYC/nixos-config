@@ -29,6 +29,14 @@ let
   registration = "${mysecrets}/secrets/coral-host.json";
   vnc = "${mysecrets}/secrets/coral-vnc.yaml";
   hasVnc = builtins.pathExists vnc;
+  coralSocket = "${config.users.users.${myvars.username}.home}/.cache/coral-desktop/display.sock";
+  coralAskpass = pkgs.writeShellScript "coral-askpass" ''
+    exec ${pkgs.zenity}/bin/zenity --password --title="Fisher · sudo · Coral 远程桌面"
+  '';
+  coralProfile = pkgs.runCommand "coral-desktop.remmina" { } ''
+    ${pkgs.python3}/bin/python3 -I ${./coral-desktop.py} --profile \
+      ${lib.escapeShellArg coralSocket} '/run/current-system/sw/bin/coral-desktop --preconnect' > "$out"
+  '';
   vncSecret = key: {
     inherit key;
     sopsFile = builtins.path {
@@ -72,27 +80,46 @@ in
       extraHostNames = [ "[coral]:35555" ];
     };
   };
-  home-manager.users.${myvars.username} = lib.optionalAttrs hasLogin {
-    imports = [ ../home/hosts/ssh-identity.nix ];
-    programs.ssh.settings.coral = {
-      HostName = coral.address;
-      User = myvars.username;
-      Port = 35555;
-      IdentityFile = "~/.ssh/id_ed25519";
-      IdentitiesOnly = true;
-      HostKeyAlias = "coral";
-      HostKeyAlgorithms = "ssh-ed25519";
-      StrictHostKeyChecking = true;
-      # Manual entries for other hosts remain writable. A stale key in this
-      # file must never override the verified system pin for the managed alias.
-      UserKnownHostsFile = "none";
-      UpdateHostKeys = false;
-      ControlPath = "none";
+  home-manager.users.${myvars.username} =
+    { lib, config, ... }:
+    {
+      imports = lib.optional hasLogin ../home/hosts/ssh-identity.nix;
+      # Remmina replaces symlinked profiles on first use. Seed a writable file
+      # once, preserving user changes and other connections on later switches.
+      home.activation = lib.optionalAttrs hasVnc {
+        coralRemmina = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+          profile=${lib.escapeShellArg config.xdg.dataHome}/remmina/coral-desktop.remmina
+          if [[ ! -e "$profile" && ! -L "$profile" ]]; then
+            run ${pkgs.coreutils}/bin/install -Dm600 ${coralProfile} "$profile"
+          fi
+        '';
+      };
+      programs.ssh.settings = lib.optionalAttrs hasLogin {
+        coral = {
+          HostName = coral.address;
+          User = myvars.username;
+          Port = 35555;
+          IdentityFile = "~/.ssh/id_ed25519";
+          IdentitiesOnly = true;
+          HostKeyAlias = "coral";
+          HostKeyAlgorithms = "ssh-ed25519";
+          StrictHostKeyChecking = true;
+          # Manual entries for other hosts remain writable. A stale key in this
+          # file must never override the verified system pin for the managed alias.
+          UserKnownHostsFile = "none";
+          UpdateHostKeys = false;
+          ControlPath = "none";
+        };
+      };
     };
-  };
 
   environment.systemPackages = lib.optional hasVnc (
     pkgs.writeShellScriptBin "coral-desktop" ''
+      if [[ "$1" == --preconnect ]]; then
+        exec ${pkgs.python3}/bin/python3 -I ${./coral-desktop.py} --preconnect \
+          ${pkgs.remmina}/bin/.remmina-wrapped ${lib.escapeShellArg coralSocket} \
+          ${pkgs.coreutils}/bin/cat ${coralAskpass}
+      fi
       exec ${pkgs.python3}/bin/python3 -I ${./coral-desktop.py} \
         ${pkgs.remmina}/bin/remmina ${pkgs.coreutils}/bin/cat
     ''

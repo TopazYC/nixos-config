@@ -12,6 +12,24 @@
 本文件记录一些"代码里看不出来"的决策和坑，目的是让新开的 agent 会话读一遍
 就能恢复上下文，不必翻几 MB 的 transcript。
 
+* Fisher 唤醒后 Magit 推送停在 Pushing to github.com
+2026-12-27，Emacs 31.1、Magit 4.7.0、Git 2.56.1、OpenSSH 10.6p2。
+[[file:../home/base/tui/ssh.nix][SSH 配置]]让 GitHub 沿用 =ControlMaster auto= 和 =ControlPersist yes=，
+空闲时一直保留主连接。=ServerAliveInterval 0= 关闭了 SSH 层的探活。
+当天 16:02 休眠前后 Wi-Fi 断开再接入，Clash TUN 重新选择了出口。
+旧连接仍显示 =ESTAB=，但 =ss -ntpi= 显示约 18 分钟没有收到数据。
+休眠断网是可能的诱因，无法确定旧连接在哪一段失效。
+
+在本仓库对比下面两条只读查询。第二条用 =-S none= 临时绕开连接复用。
+#+begin_src sh
+timeout 15s git ls-remote origin refs/heads/coral-dev
+timeout 15s git -c 'core.sshCommand=ssh -S none -o BatchMode=yes' ls-remote origin refs/heads/coral-dev
+#+end_src
+这次新连接能立即读到分支，换用新主连接后 Magit 推送成功，=git push --dry-run=
+也显示已同步。若只有复用时卡住，先用 =ssh -O channels git@github.com= 检查，
+确认没有其他任务依赖它后，可用 =ssh -O exit git@github.com= 关闭该主连接再重试。
+这会中断复用它的全部会话。本次复查时连接已更换，未执行关闭操作。
+
 * Fisher 切换系统时退回 greetd
 若日志同时出现 =tmp.mount= 重启、系统 D-Bus 断开和 logind 无法创建会话，先核对
 新旧 fstab 的设备路径。[[file:fisher-disko.org][Fisher 磁盘管理]]记录了从 UUID 迁移到 PARTLABEL 时的启动和回退步骤。
