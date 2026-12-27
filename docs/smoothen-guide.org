@@ -127,7 +127,7 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 
 只写 =--target-host coral= 时，Fisher 先构建，再把成品复制到 Coral。上次生成的 =coral-virtual-session.kdl= 没有 Coral 信任的签名，复制就停了。即使已输入 sudo 密码，接收文件的 Nix 守护进程仍会检查签名。现在同时指定 =--build-host coral= ，Fisher 求值并发送构建说明及所需输入，Coral 在自己的 Nix store 里生成系统，省去了跨机导入这批本地成品的步骤。无需修改 =trusted-users= 或关闭签名检查。
 
-[[file:../justfile][justfile]] 的 =remote= 配方把参数作为环境变量交给 Nushell。比如 =Coral= 在 =.#Coral= 中保留大小写，=str downcase= 只把 SSH 别名变为 =coral= 。=switch= 同时更新当前系统和下次启动项，=boot= 只更新下次启动项。[[file:../tests/test_coral_shells.py][Recovery.test_remote_deployment]] 在临时目录用记录参数的小脚本代替 =nixos-rebuild= ，检查两种模式、错误参数和失败状态，不接触真实系统。
+[[file:../justfile][justfile]] 的 =remote= 配方把参数作为环境变量交给 Nushell。比如 =Coral= 在 =.#Coral= 中保留大小写，=str lowercase= 只把 SSH 别名变为 =coral= 。=switch= 同时更新当前系统和下次启动项，=boot= 只更新下次启动项。[[file:../tests/test_coral_shells.py][Recovery.test_remote_deployment]] 在临时目录用记录参数的小脚本代替 =nixos-rebuild= ，检查两种模式、错误参数和失败状态，不接触真实系统。
 
 2026-12-27 在 Fisher 用 just 1.59.0、Nushell 0.117.0 和 Nix 2.35.6 验证。=quick= 四项通过。另在 Fisher 求值，经 SSH 把系统构建说明复制给 Coral，在 Coral 离线构建成功。实机验证到构建为止，尚未用新配方输入 sudo 密码、切换系统或设置启动代。
 
@@ -139,6 +139,8 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
+
+2026-12-27，[[#smoothen-remote][远程部署]]在 =justfile= 中把已弃用的 =str downcase= 换成 =str lowercase= ，仍用 =just remote Coral= 。
 
 2026-12-27，基于 =8b9bf48= 。[[file:../hosts/fisher/syncthing.nix][Fisher 的 Syncthing 配置]]补入已有的 [[#fisher-syncthing-shared][Shared 文件夹]]，原来的 RimeSync 保持不变。
 

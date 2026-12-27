@@ -12,7 +12,8 @@
     # theme support); the v26.05 tag still references the old option name.
     # Remove this line once the catppuccin input moves past the rename.
     gemini-cli.enable = false;
-    cache.enable = true;
+    # modules/base/nix.nix already configures this cache and its key system-wide.
+    # cache.enable = true;
     # one of "latte", "frappe", "macchiato", "mocha"
     flavor = "mocha";
     # one of "blue", "flamingo", "green", "lavender", "maroon", "mauve", "peach", "pink", "red", "rosewater", "sapphire", "sky", "teal", "yellow"

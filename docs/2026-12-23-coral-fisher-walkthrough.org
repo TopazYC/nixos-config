@@ -1310,6 +1310,10 @@ Coral 旧的锁文件差异保存在 Git stash。新服务使用独立账号，�
 [[file:../hosts/fisher/syncthing.nix][Fisher 主机模块]]原先只声明 RimeSync，重新应用时可能移除在界面里添加的 Shared 共享关系。现在沿用它的原 ID、手机对端和回收站设置。
 Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或共享目录内容。Coral 仍关闭 Syncthing。见[[file:smoothen-guide.org::#fisher-syncthing-shared][原理与验收]]。
 
+**** 未提交 · 2026-12-27，更新远程部署的小写转换命令
+
+[[file:../justfile][justfile]] 用 =str lowercase= 替换已弃用的 =str downcase= 。[[#coral-remote-deploy][远程更新]]仍保留 flake 名 =Coral= ，只把 SSH 别名转成 =coral= 。
+
 *** 按功能回查 E 之后的源码
 
 | 要看哪条路径 | 现在多了什么 | 源码入口 |

@@ -143,7 +143,7 @@ remote $host $mode="switch":
   if $env.mode not-in ["switch" "boot"] {
     error make {msg: "Expected switch or boot"}
   }
-  let target = $env.host | str downcase
+  let target = $env.host | str lowercase
   ^nixos-rebuild $env.mode --flake $".#($env.host)" --build-host $target --target-host $target --ask-sudo-password
 
 # Deploy the niri nixosConfiguration by hostname match
