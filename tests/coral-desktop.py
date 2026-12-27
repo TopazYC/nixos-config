@@ -203,46 +203,48 @@ def main(system, root, measure=None):
                     for key in keys:
                         sock.sendall(struct.pack(">BBHI", 4, down, 0, key))
 
-            alt, ctrl, shift = 0xffe9, 0xffe3, 0xffe1
+            alt, super_key = 0xffe9, 0xffeb
             keys = root / "keys"
             wait_for(compositor, keys.exists)
-            for key in "hjklfrqts":
-                chord(alt, ord(key))
-            expected = b"".join(b"\x1b" + bytes([key]) for key in b"hjklfrqts")
+            shortcuts = b"1234567890hjklfrqtso"
+            for key in shortcuts:
+                chord(alt, key)
+            expected = b"".join(b"\x1b" + bytes([key]) for key in shortcuts)
             wait_for(compositor, lambda: keys.stat().st_size >= len(expected))
             assert keys.read_bytes() == expected
-            print("OK: tuios Alt shortcuts reach Foot")
-            chord(0xffeb, ord("2"))  # Super, when the viewer grabs the keyboard
+            assert workspace() == "1terminal"
+            print("OK: Alt+digits and tuios shortcuts reach Foot without switching Biri workspaces")
+            chord(super_key, ord("2"))
             wait_for(compositor, lambda: workspace() == "2browser")
-            chord(alt, ord("1"))
+            chord(super_key, ord("1"))
             wait_for(compositor, lambda: workspace() == "1terminal")
             def panel():
                 return any(layer["namespace"] == "noctalia-panel" for layer in query("layers"))
 
-            chord(alt, 0xff0d)  # Enter
+            chord(super_key, 0xff0d)  # Enter
             wait_for(compositor, panel)
             chord(0xff1b)  # Escape
             wait_for(compositor, lambda: not panel())
             # Advertise DesktopSize before changing the server's output mode.
             sock.sendall(struct.pack(">BBHii", 2, 0, 2, 0, -223))
-            chord(ctrl, shift, 0xffc9)  # F12
-            wait_for(compositor, lambda: screen()["width"] == 2560)
-            chord(ctrl, shift, 0xffc8)  # F11
-            wait_for(compositor, lambda: screen()["width"] == 1920)
-            print("OK: Noctalia bar, maximized Foot, Super/Alt workspace keys, 1080p/1440p")
+            for width, height in [(2560, 1440), (1920, 1080)]:
+                subprocess.run([binary, "msg", "output", "HEADLESS-1", "mode",
+                                f"{width}x{height}"], env=env, check=True)
+                wait_for(compositor, lambda: screen()["width"] == width)
+            print("OK: Noctalia bar, maximized Foot, Super workspace keys, 1080p/1440p")
             first = windows()[0]["id"]
             # Unmaximize both windows, then scroll back to the first column.
-            chord(alt, 0xffc8)  # F11
+            chord(super_key, ord("f"))
             wait_for(compositor, lambda: windows()[0]["layout"]["window_size"][0] < 1500)
-            chord(0xffc9)
+            chord(super_key, ord(" "))
             wait_for(compositor, lambda: len(windows()) == 2)
-            chord(alt, 0xffc8)
+            chord(super_key, ord("f"))
             wait_for(compositor, lambda: all(w["layout"]["window_size"][0] < 1500 for w in windows()))
             def focused():
                 return next(w["id"] for w in windows() if w["is_focused"])
 
             assert focused() != first
-            chord(alt, 0xff51)  # Left
+            chord(super_key, 0xff51)  # Left
             wait_for(compositor, lambda: focused() == first)
             time.sleep(0.6)
             for buttons in (0, 1, 0):
@@ -251,7 +253,7 @@ def main(system, root, measure=None):
             ids = {w["id"] for w in windows()}
         with connect(address, state):
             assert ids == {w["id"] for w in windows()}
-        print("OK: TLS, authenticated 1920x1080 frames, F12, mouse focus, reconnect")
+        print("OK: TLS, authenticated 1920x1080 frames, Super+Space, mouse focus, reconnect")
         asyncio.run(test_launcher(address, state))
 
 

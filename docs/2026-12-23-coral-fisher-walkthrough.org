@@ -1013,8 +1013,8 @@ ss -ltn 'sport = :5900'
 两行 =active= 说明进程活着。再核对最后一张表中本地监听地址是否为上一行的 Tailscale IPv4 加端口 5900。
 尚未获得地址时服务可能正在等待。若出现通配监听或校园网地址，暂停连接并排查监听来源。
 
-在 Fisher 重新打开系统安装的 Remmina，双击 Coral。只在刚主动发起连接时，在「Fisher · sudo · Coral 远程桌面」输入 Fisher 的 sudo 密码。[[file:smoothen-guide.org::#coral-remmina-profile][启动器]]自动验证证书和登录，再全屏显示桌面。也可以在普通终端执行 =coral-desktop= 。取消图形授权后若出现连接失败提示，关闭后再双击即可。保持 Coral 本地停在登录提示，远程按 F12 打开新终端。
-新版应有 Noctalia 顶栏。按 Cmd+2 和 Cmd+1 在远端切换工作区。按 Cmd+Esc 后，本地 Niri 重新接收快捷键。若一开始就切到了 Fisher，回到查看器，按 Alt+Enter 打开启动器，Alt+2 和 Alt+1 切换工作区。需要更多行列可按 Ctrl+Shift+F12 切到 1440p，Ctrl+Shift+F11 返回 1080p。
+在 Fisher 重新打开系统安装的 Remmina，双击 Coral。只在刚主动发起连接时，在「Fisher · sudo · Coral 远程桌面」输入 Fisher 的 sudo 密码。[[file:smoothen-guide.org::#coral-remmina-profile][启动器]]自动验证证书和登录，再全屏显示桌面。也可以在普通终端执行 =coral-desktop= 。取消图形授权后若出现连接失败提示，关闭后再双击即可。保持 Coral 本地停在登录提示，远程按 Cmd+Space 打开新终端。
+新版应有 Noctalia 顶栏。抓键时 Cmd+2 和 Cmd+1 切换 Biri 工作区，Cmd+Enter 打开启动器。聚焦 tuios 时按 Alt+2 和 Alt+1，只有终端内部的工作区应当变化。单按右 Ctrl 或点 Remmina 工具栏的键盘按钮切换抓键。Cmd+Esc 只控制 Niri 对当前窗口的快捷键放行。
 若画面切换卡顿，先确认已重开 Fisher 的查看器，再检查 Coral 的远程工作区是否瞬间切换。参见[[file:smoothen-guide.org::#coral-vnc-bandwidth][传输量与编码]]。在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
 重装清空数据盘后要重新获取凭据和证书。启用此功能无需修改七字段安装包。
 
@@ -1266,12 +1266,17 @@ Coral 旧的锁文件差异保存在 Git stash。新服务使用独立账号，�
 
 原版每次切换都在发大量未经压缩的像素。=secrets/coral-desktop.py= 现在写入画质 2，依次请求 Tight、ZRLE、Raw。Fisher 切换后重新连接即可用压缩。=modules/nixos/desktop/networking/remote-desktop.nix= 只关闭远程 Biri 的合成器动画，减少滑动时反复刷新。Coral 需要切换系统，先保存远程工作。=tests/coral-desktop.py= 验证连接文件并加入可选双层桌面流量测量。[[file:smoothen-guide.org::#coral-vnc-bandwidth][测试方法和实测表]]区分了空白背景与正式壁纸。
 
-**** 未提交 · 2026-12-27，核对部署进度，加入 Remmina 主窗口入口
+**** d71f75d · 2026-12-27，核对部署进度，加入 Remmina 主窗口入口
 
 三份文档补记 =cfe4107= 的版本与验收。Fisher 当前运行系统与启动代均已切换，核对了启动器里的压缩参数。Coral 已快进到相同版本，实机构建与隔离测试的系统路径一致，尚待切换。实际网络中的流量和延迟还需重连后验证。
 
 以前从终端启动独立的 Remmina 实例。现在 =secrets/default.nix= 在已登记的 Fisher 上额外创建 =coral-desktop.remmina= ，只在文件缺失时写入。双击连接后，=secrets/coral-desktop.py= 通过 Zenity 请求 sudo 授权，验证服务器，等发起请求的同一 Remmina 进程连接本机套接字。密码和证书不会写入连接条目。终端入口继续可用。这项改动只需在 Fisher 激活。
 =tests/coral-desktop.py= 增加取消、错误进程拒绝和授权连接测试，并限制 Noctalia 测试期间拉取插件。[[file:smoothen-guide.org::#coral-remmina-profile][手记]]讲解进程核验、图形测试结果与恢复方法。三份文档同步入口和验收范围。
+
+**** 未提交 · 2026-12-27，Biri 直接沿用 Fisher 的桌面快捷键
+
+=modules/nixos/desktop/networking/remote-desktop.nix= 删除生成 Alt 别名的代码和远程启动文件中的整个 binds 块。原来按 Alt+2 会切到 Biri 的浏览器工作区，现在让终端收到这组键。桌面的 Cmd+数字、Cmd+Space 和 Cmd+Enter 均来自 =home/linux/gui/niri/conf/keybindings.kdl= 。专用虚拟输出、会话隔离和低延迟设置保留。仅需更新 Coral，切换前保存远程工作。
+=tests/coral-desktop.py= 逐个核对 Alt+数字的终端输入，改用共享快捷键操作窗口，改用 Biri 的 IPC 命令测试两种分辨率。三份文档同步操作与测试结果。[[file:smoothen-guide.org::#coral-desktop][手记]]区分了 Remmina 抓键和 Niri 放行。
 
 *** 按功能回查 E 之后的源码
 

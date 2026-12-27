@@ -34,10 +34,12 @@
 - 私有仓库 =3b2a28a= 已推送。=coral-provision vnc= 生成全新凭据，切勿覆盖或打印。双机共享密码和证书，服务器私钥仅 Coral 可解。Fisher 的 =coral-desktop= 通过 sudo 读取 root 专属文件，校验 TLS，再把本机连接交给查看器。服务账号 coral-wayvnc 通过 ACL 访问 Biri 的 Wayland 套接字。
 - 双机已运行 =d33d883= ，Coral 旧锁差异保存在 Git stash。服务、套接字 ACL、Topaz 不能直接读新密码及 Tailscale 5900 握手已核对。真实启动器已登录，确认 TigerVNC 进程与双向传输。=/var/lib/coral-wayvnc/= 仅供旧代使用。冷启动停在 greetd、本地登录注销待验。
 
-- =571008d= 复用共享 KDL 和独立 Noctalia，触摸板禁用对 Coral 无影响。该版 Mod=Alt 与 tuios 冲突。=49780ef= 恢复 Super，保留 Alt+数字、Alt+Enter、方向键等备用键。F12 开 Foot，Ctrl+Shift+F12/F11 切 1440p/1080p。Fisher 的 coral-desktop 换为原生 Wayland 的 Remmina 1.4.44，沿用 sudo、证书固定和子进程校验。双层隔离测试通过，全屏缩放、Cmd+2 传到远端、Cmd+Esc 释放。双机已激活，外层终端已由 93×43 变成 272×60，内层观察到 124×53。
-- 2026-12-27 用户优先低延迟。=49780ef= 默认 Remmina 与 WayVNC 协商成 Raw。=cfe4107= 改用 Tight 优先、仅远程关闭动画。[[file:smoothen-guide.org::#coral-vnc-bandwidth][双层 Biri 实测]]四次切换 141.82 MB 降至 2.56 MB。Fisher 已激活，Coral 同步并构建通过。Coral 切换前先保存工作，切换后在 Fisher 重新连接。
+- =571008d= 复用共享 KDL 和独立 Noctalia，触摸板禁用对 Coral 无影响。该版 Mod=Alt 与 tuios 冲突。=49780ef= 恢复 Super，但仍有与 tuios 冲突的 Alt 别名。Fisher 的 coral-desktop 换为原生 Wayland 的 Remmina 1.4.44，沿用 sudo、证书固定和子进程校验。双层隔离测试通过，全屏缩放、Cmd+2 传到远端、Cmd+Esc 释放。双机已激活，外层终端已由 93×43 变成 272×60，内层观察到 124×53。
+- 2026-12-27 用户优先低延迟。=49780ef= 默认 Remmina 与 WayVNC 协商成 Raw。=cfe4107= 改用 Tight 优先、仅远程关闭动画。[[file:smoothen-guide.org::#coral-vnc-bandwidth][双层 Biri 实测]]四次切换 141.82 MB 降至 2.56 MB。实机已核对 Coral 运行该低延迟版。
 
-- 2026-12-27 Fisher 工作区新增[[file:smoothen-guide.org::#coral-remmina-profile][Remmina 主窗口 Coral 条目]]，仅首次创建可写配置，不能用易被覆盖的符号链接。系统版 Remmina 发起 precommand，Zenity 交给 sudo 验证，pidfd 和 SO_PEERCRED 限定原进程，保留终端入口。Fisher 构建通过，双层桌面模拟 sudo 验证取消与重试，真实授权待验。无需改 Coral 或私库。
+- 2026-12-27 Fisher 已激活 =d71f75d= ，新增[[file:smoothen-guide.org::#coral-remmina-profile][Remmina 主窗口 Coral 条目]]，仅首次创建可写配置，不能用易被覆盖的符号链接。系统版 Remmina 发起 precommand，Zenity 交给 sudo 验证，pidfd 和 SO_PEERCRED 限定原进程，保留终端入口。Fisher 构建通过，双层桌面模拟 sudo 验证取消与重试，真实授权待验。无需改 Coral 或私库。
+
+- 2026-12-27 用户要求远端键位跟 Fisher 一致。工作区删除远程专用 binds，保留共享 Super 键位，勿为 Biri 重新添加 Alt 别名。两机 tuios 0.13.3 与两个受管配置相同。隔离测试中 Alt+数字进入 Foot，单按右 Ctrl 切换 Remmina 抓键。构建通过，仅 Coral 待切换，先保存远程工作。
 
 ** Coral 的 Git 签名
 :PROPERTIES:

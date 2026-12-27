@@ -16,15 +16,6 @@ let
   # inside an immutable configuration directory belonging to this Biri build.
   niriHome = config.home-manager.users.${user};
   shared = ../../../../home/linux/gui/niri/conf;
-  # Keep Mod = Super. Only mirror selected one-line bindings behind Alt:
-  # tuios needs Alt+H/J/K/L, F, R, Q, T and S inside the terminal.
-  altBindings = lib.concatMapStringsSep "\n" (line: lib.replaceStrings [ "Mod+" ] [ "Alt+" ] line) (
-    lib.filter (
-      line:
-      builtins.match "[[:space:]]*Mod\\+(Return|Space|Left|Down|Up|Right|[0-5]|O|Shift\\+F) .*" line
-      != null
-    ) (lib.splitString "\n" (builtins.readFile (shared + "/keybindings.kdl")))
-  );
   # Keep Foot's configured family, colours and shell. Only terminal launches
   # inside this desktop get the denser grid, including the shared Mod+Space.
   remoteFoot = pkgs.writeShellScriptBin "foot" ''
@@ -36,6 +27,7 @@ let
   '';
   desktopConfig = pkgs.linkFarm "coral-desktop-config" {
     "config.kdl" = shared + "/config.kdl";
+    # Use the local bindings verbatim. Alt+digits belong to tuios.
     "keybindings.kdl" = shared + "/keybindings.kdl";
     "windowrules.kdl" = shared + "/windowrules.kdl";
     "noctalia-shell.kdl" = shared + "/noctalia-shell.kdl";
@@ -50,14 +42,6 @@ let
       animations { off; }
       spawn-at-startup "noctalia"
       spawn-at-startup "foot"
-      binds {
-          ${altBindings}
-          F12 { spawn "foot"; }
-          Alt+F11 { maximize-column; }
-          Alt+Tab { toggle-overview; }
-          Ctrl+Shift+F11 { spawn "niri" "msg" "output" "HEADLESS-1" "mode" "1920x1080"; }
-          Ctrl+Shift+F12 { spawn "niri" "msg" "output" "HEADLESS-1" "mode" "2560x1440"; }
-      }
     '';
   };
 in
