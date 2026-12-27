@@ -19,6 +19,7 @@
   boot.loader.efi.canTouchEfiVariables = true;
 
   networking.hostName = "Coral";
+  modules.resticBackup.role = "receiver";
   networking.networkmanager.enable = true;
   networking.firewall.enable = true;
 

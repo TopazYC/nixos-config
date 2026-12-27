@@ -24,6 +24,7 @@
 | 只想读代码或查一个提交 | [[#start][按问题读]]、[[#history][从头读]]、[[#after-e][接着 E 读]]、[[#coral-dev][coral-dev 和未提交改动]] | 看懂每次改动前后的区别，找到源码和验证结果 |
 | 想少敲几行检查命令 | [[#coral-test][检查脚本速查]] | 选一项运行，Bash 和 Nu 均可 |
 | 在 Fisher 打开独立图形桌面 | [[#coral-desktop][第 9 步的桌面验收]] | 正式 Coral 可以停在本地登录界面，远程窗口独立保留。 |
+| 让 Coral 保存 Fisher 的 Garden | [[#restic-garden][备份与重装须知]] | 分清空目录、已初始化的仓库和可恢复的快照。 |
 | 遇到报错或想看实测 | [[#trouble][按现象排查]]、[[#evidence][分版本验证记录]] | 判断能否安全重试，分清模拟测试和实机结果 |
 
 *先备份要保留的数据。* 这条流程面向新装。第 2 步写分区表，第 4 步确认后格式化。
@@ -615,7 +616,7 @@ HTTPS 克隆成功也可能没有 SSH 访问权。补齐后可在 Coral 上运�
 能读到提交号才说明当前身份可以读取这个 SSH 远端。私有输入的授权还需在第 9 步单独验证。
 自动安装留下的硬件配置可能显示为本地修改，请保留。若同时看到 flake.lock 有改动，按[[#lock-check][第 9 步]]核对。详见[[#seed][首次启动与 Git 补齐]]。
 
-使用 Doom Emacs 时，用户登录后还会分别下载框架和个人配置。等两份仓库就绪再按[[file:smoothen-guide.org::#fisher-doom][手记]]完成首次安装。
+使用 Doom Emacs 时，用户登录后还会分别下载框架和个人配置。等两份仓库就绪，按[[file:smoothen-guide.org::#fisher-doom][手记]]核对个人配置，再在 Bash 或 Nu 中运行 =doom install= 完成首次安装。
 若只有框架，确认 Coral 的 GitHub 登录公钥有权读取 EmacsConfig。暂时离线可以继续安装后的其他步骤。
 
 ** 7. 准备远程管理，离开前再重启验收
@@ -1037,6 +1038,18 @@ ss -ltn 'sport = :5900'
 2026-12-26 旧版服务实测时 Coral 本地已经登录。两个系统服务已启用，Fisher 通过 Tailscale 直连正式端口，证书校验、登录、画面、键鼠和重连通过。
 [[file:smoothen-guide.org::#coral-desktop][实测记录]]区分了临时测试和正式服务。冷启动停在 greetd、本地登录注销和图形查看器仍待验证。
 
+*** 让 Coral 接收 Garden 备份
+:PROPERTIES:
+:CUSTOM_ID: restic-garden
+:END:
+
+*重装 Coral 前* ，先把 =~/Backup= 下的完整仓库另存到不会被格式化的设备，并确认能从副本读取旧快照。重装 Fisher 前要单独保管 Restic 口令。
+两台机器的系统配置都无法凭空重建历史快照。重装后先恢复仓库、口令和主机登记，再恢复定时任务，避免把空仓库的首次备份误当成原来的历史。
+
+Coral 和 CoralInstall 启动时会准备 Topaz 的 =~/Backup/Garden= 。只运行构建命令看不到实际目录。
+完成[[#ssh-check][SSH 连接验收]]后，由已安装的 Fisher 以 Topaz 身份通过 resticprofile 运行 Restic。Coral 只需现有 SFTP 服务，不需要收到仓库口令。
+按[[file:smoothen-guide.org::#restic-garden][手记]]触发一次备份，在 Fisher 查看快照，再恢复到独立目录检查内容。看到目录存在只说明存放位置已经就绪。
+
 *** 正式密文缺失时，怎样确认回退
 :PROPERTIES:
 :CUSTOM_ID: coral-recovery
@@ -1305,14 +1318,26 @@ Coral 旧的锁文件差异保存在 Git stash。新服务使用独立账号，�
 [[file:../modules/nixos/desktop/emacs.nix][共享 Emacs 模块]]通过 Home Manager 生成两个独立的用户服务，用 HTTPS 取框架、用本机 SSH 登录密钥取个人配置。
 下载发生在用户会话里，离线制盘和写盘都不要求访问这两个仓库。已有 Git 仓库会跳过，详见[[file:smoothen-guide.org::#fisher-doom][验收、重试和插件安装]]。
 
-**** 未提交 · 2026-12-27，Fisher 保留已有的 Shared 共享
+**** 7542080 · 2026-12-27，Fisher 保留已有的 Shared 共享
 
 [[file:../hosts/fisher/syncthing.nix][Fisher 主机模块]]原先只声明 RimeSync，重新应用时可能移除在界面里添加的 Shared 共享关系。现在沿用它的原 ID、手机对端和回收站设置。
 Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或共享目录内容。Coral 仍关闭 Syncthing。见[[file:smoothen-guide.org::#fisher-syncthing-shared][原理与验收]]。
 
-**** 未提交 · 2026-12-27，更新远程部署的小写转换命令
+**** 154d647 · 2026-12-27，更新远程部署的小写转换命令
 
 [[file:../justfile][justfile]] 用 =str lowercase= 替换已弃用的 =str downcase= 。[[#coral-remote-deploy][远程更新]]仍保留 flake 名 =Coral= ，只把 SSH 别名转成 =coral= 。
+同次提交在[[file:../home/base/core/theme.nix][主题模块]]注释掉重复的缓存开关，Catppuccin 缓存仍由[[file:../modules/base/nix.nix][系统模块]]配置。
+
+**** 未提交 · 2026-12-27，让 Bash 和 Nu 找到 Doom
+
+[[file:../modules/nixos/desktop/emacs.nix][共享 Emacs 模块]]以前依赖稍后才可能设置的 =XDG_CONFIG_HOME= ，登录时可能把 =/emacs/bin= 加入 PATH。
+改用 =$HOME/.config/emacs/bin= 后，命令搜索目录和框架实际下载位置一致。Coral 与 CoralInstall 都使用这份配置，Fisher Live 仍跳过自动克隆。见[[file:smoothen-guide.org::#doom-path][原理和验证范围]]。
+
+**** 未提交 · 2026-12-27，Coral 为 Fisher 准备备份目录
+
+以前[[file:../modules/nixos/base/restic-backup.nix][Restic 模块]]只有占位。现在[[file:../hosts/coral/default.nix][Coral]] 选择接收端，按目录清单生成 tmpfiles 的 =d= 规则，新建时设置为 0700，重复执行不清空内容。
+[[file:../hosts/fisher/default.nix][Fisher]] 在日常系统已登记 Coral 时，最初按目录分别创建备份服务和定时器。后来改为从同一份清单生成 resticprofile 配置，用一个定时器每天 22:00 顺序执行 daily 组。
+仓库路径和口令保持原样，切换工具后可直接读取此前的快照。Fisher Live 关闭磁盘配置，因此不发送。见[[#restic-garden][安装后的验收和重装保护]]。
 
 *** 按功能回查 E 之后的源码
 

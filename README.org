@@ -8,6 +8,7 @@ This is my first try to learn NixOS and build my own configuration block by bloc
 3. ssh and 
 4. wifi
 5. fisher live luks: emacs, ssh, github.
+6. detailed restic plan.
 ** BUGs
 1. there is a vsock bug of systemd on Hyper-V. This will be solved in v360 in the future.`
    But I will not use NixOS in Hyper-V later.

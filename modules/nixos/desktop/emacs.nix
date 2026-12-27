@@ -147,7 +147,8 @@ in
       ty
     ];
 
-    environment.variables.PATH = [ "$XDG_CONFIG_HOME/emacs/bin" ];
+    # Match doomCheckout even before Home Manager sets XDG_CONFIG_HOME.
+    environment.variables.PATH = [ "$HOME/.config/emacs/bin" ];
 
     home-manager.users.${myvars.username}.systemd.user.services = mkIf cfg.doom.autoClone {
       bootstrap-doom-core = doomCheckout "emacs" "https://github.com/doomemacs/doomemacs.git";

@@ -1,4 +1,5 @@
 {
+  config,
   myvars,
   lib,
   pkgs,
@@ -34,11 +35,14 @@ in
     #  ./preservation.nix
     #  ./secureboot.nix
 
-    #  ./restic.nix
-
     #  # others
     #  ./ai
   ];
+
+  # Only installed Fisher with Coral's verified SSH identity may send backups.
+  modules.resticBackup.role = lib.mkIf (
+    config.disko.enableConfig && config.programs.ssh.knownHosts ? coral
+  ) "sender";
 
   # Zram consumes physical memory for compression, which can cause a deadlock and system hang if the model size approaches the physical memory limit.
   # Disable the whole module (zram device + its swappiness=180 sysctl tunings); this host uses a disk swapfile instead.

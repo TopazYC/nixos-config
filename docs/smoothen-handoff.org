@@ -26,6 +26,14 @@
 - 另看 =git status --short --branch= 、 =git diff --cached= 、 =git diff= 和 =git ls-files --others --exclude-standard= 。同一路径可同时有两层差异。未提交项标明状态，提交后用实际提交号归档，撤销后更新现状，保留有学习价值的过程。不要为了归档而暂存或提交文件。
 
 * 当前交接
+** Fisher → Coral 的 Garden 备份
+:PROPERTIES:
+:CUSTOM_ID: restic-garden
+:END:
+2026-12-27，[[file:smoothen-guide.org::#restic-garden][操作与验证]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#restic-garden][重装须知]]。=modules/nixos/base/restic-backup.nix= 的 =folders= 是两端唯一清单。仅 Garden，每天 22:00，可手动启动，不自动清理。Fisher Live 不发送。Coral 和 CoralInstall 仅准备目录。重装前保住完整仓库及 Fisher 的独立口令文件，切勿输出口令。
+实机仓库已初始化，首份快照 =74e0ae44= 通过结构检查和单文件恢复比对。保留 Fisher 的 =~/.local/share/restic/coral-password= ，不要重新生成。Coral 的目录规则已构建，未部署。
+Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofile-daily.timer= ，旧 timer 已移除，不要另跑 =resticprofile schedule= 。手动 =daily.backup= 从 =69515394= 增量生成 =de79729a= 。保留 ~continue-on-error = false~ ，0.33.1 开启后实测可掩盖前一项失败。自动初始化只允许在备份前且 Restic 返回 10 时执行。
+
 ** Fisher 的 Syncthing
 2026-12-27，[[file:smoothen-guide.org::#fisher-syncthing-shared][手记与验收]]。=hosts/fisher/syncthing.nix= 声明手机的两个共享。保留 =RimeSync= 原 ID 和 =Shared= 的 =mnrxg-iebkw= 、14 天回收站。启用 =overrideFolders= 时先核对运行清单再切换。Fisher 已构建，未激活，待手机联网验收。
 
@@ -33,6 +41,8 @@
 :PROPERTIES:
 :CUSTOM_ID: fisher-doom
 :END:
+2026-12-27，[[file:smoothen-guide.org::#doom-path][命令路径]]随 Emacs 启用。保持 =$HOME/.config/emacs/bin= 与 =doomCheckout= 一致，Fisher 系统初始化 PATH 时 =XDG_CONFIG_HOME= 可能尚为空。Bash、Nu 模拟查找通过，待整机求值和重新登录验收。
+
 2026-12-27，[[file:smoothen-guide.org::#fisher-doom][手记与验收]]。=modules/nixos/desktop/emacs.nix= 定义 =modules.editors.emacs.doom.autoClone= 和两个用户服务，默认关闭。=hosts/fisher/configuration.nix= 按 =config.disko.enableConfig= 启用，Fisher Live 跳过。=hosts/coral/default.nix= 为 Coral 和 CoralInstall 启用，使用 Coral 自己的 GitHub 登录密钥，保留 =latex.enable = false;= 。已有 Git 仓库不动，不自动拉取或执行 Doom 命令。尚未激活。核对时 Fisher 框架为 =01d68aa= ，个人配置为 =6c8732d= ，两份工作区均干净。首次克隆跟随远端默认分支，后续对齐需复核版本。
 
 ** Coral 独立虚拟桌面

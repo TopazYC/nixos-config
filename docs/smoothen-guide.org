@@ -11,8 +11,9 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
+| [[#restic-garden][怎样把 Garden 备份到 Coral？]] | Fisher 每晚 22:00 运行 daily 组，手动用 =resticprofile daily.backup= 。 | 已切换，增量备份通过，原快照可读 |
 | [[#fisher-syncthing-shared][Fisher 更新系统后还会保留 Shared 吗？]] | 按手机已经使用的 ID 保留双向共享和 14 天回收站。 | 已核对运行配置和构建产物，未切换 |
-| [[#fisher-doom][新装 Fisher 或 Coral 后要手动下载 Doom 吗？]] | 登录后分别补齐 Doom 框架和个人配置，插件仍在本机手动安装。 | 两机配置均已构建，待激活 |
+| [[#fisher-doom][新装 Fisher 或 Coral 后怎样用 Doom？]] | 登录后自动克隆，两个仓库就绪后可在 Bash 或 Nu 中运行 =doom install= 。 | 克隆服务已构建，PATH 已模拟验证，待部署 |
 | [[#coral-desktop][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 正式系统开机启动独立 Biri 桌面，Fisher 通过 Tailscale 连接。 | 双机已连通，复用 Niri 的新版待部署 |
 | [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | Coral 配置检查通过，待验真实签名 |
 | [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
@@ -135,14 +136,97 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 
 两个首次克隆服务从临时放置的 =home/hosts/fisher.nix= 移入[[file:../modules/nixos/desktop/emacs.nix][共享 Emacs 模块]]。[[file:../hosts/fisher/configuration.nix][Fisher]] 和 [[file:../hosts/coral/default.nix][Coral]] 各自选择何时启用。见[[#fisher-doom][下载、安装和验收]]。
 
+** 7542080 · 2026-12-27，保留手机共享
+
+[[file:../hosts/fisher/syncthing.nix][Fisher 的 Syncthing 配置]]补入已有的 [[#fisher-syncthing-shared][Shared 文件夹]]，原来的 RimeSync 保持不变。
+
+** 154d647 · 2026-12-27，更新 Nu 写法，去掉重复的缓存声明
+
+[[#smoothen-remote][远程部署]]在 [[file:../justfile][justfile]] 中把已弃用的 =str downcase= 换成 =str lowercase= ，仍用 =just remote Coral= 。
+[[file:../home/base/core/theme.nix][主题配置]]注释掉 =cache.enable= ，[[file:../modules/base/nix.nix][系统模块]]已经为两台机器提供 Catppuccin 缓存地址和公钥。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-27，[[#smoothen-remote][远程部署]]在 =justfile= 中把已弃用的 =str downcase= 换成 =str lowercase= ，仍用 =just remote Coral= 。
+2026-12-27，基于 =154d647= 。[[file:../modules/nixos/desktop/emacs.nix][Emacs 模块]]将 Doom 命令目录改为与自动克隆一致的 =$HOME/.config/emacs/bin= 。见[[#doom-path][Bash 和 Nu 为什么找不到 doom]]。
 
-2026-12-27，基于 =8b9bf48= 。[[file:../hosts/fisher/syncthing.nix][Fisher 的 Syncthing 配置]]补入已有的 [[#fisher-syncthing-shared][Shared 文件夹]]，原来的 RimeSync 保持不变。
+2026-12-27，新增[[#restic-garden][Garden 备份]]。共享模块从空文件变成两端共同使用的目录清单。Fisher 第一版按目录生成定时器，随后按用户选择改为 resticprofile 管理任务，一个定时器按顺序运行整组。Coral 的仓库路径和目录规则保持不变。
+
+* 怎样把 Garden 备份到 Coral？
+:PROPERTIES:
+:CUSTOM_ID: restic-garden
+:END:
+
+** 照着做
+
+1. *先保管好口令* 。Fisher 的 =~/.local/share/restic/coral-password= 是解锁仓库的随机口令文件，权限 0600。请在独立的密码管理器中安全保存一份。它没有进入 Git、安装盘或 Coral。只剩下 Coral 的数据和 SSH 密钥，无法恢复文件。
+2. 在 Fisher 的家目录以 Topaz 运行下表中的命令。先用第一行确认选中 =/etc/resticprofile/profiles.json= 。在其他项目里若有同名配置，可显式用 =resticprofile -c /etc/resticprofile/profiles.json daily.backup= 。
+3. 错过 22:00 时，持久定时器会在下次启动后补一次。若当时 Coral 离线，连接恢复后手动重试。定时任务的日志用 =journalctl -u resticprofile-daily.service -n 30= 查看。
+4. 想取回文件，先选一个不存在的新目录。下面把最新快照里 Garden 的内容恢复到家目录下的 Garden-recovered，再验证写出的内容。需要旧版本时把 =latest= 换成快照 ID。确认文件无误后再挑出需要的部分。
+
+| 想做什么 | 命令 |
+|----------+------|
+| 列出任务与分组 | =resticprofile profiles= |
+| 一次备份 daily 组中的所有目录 | =resticprofile daily.backup= |
+| 只备份 Garden | =resticprofile garden.backup= |
+| 查看 Garden 历史快照 | =resticprofile garden.snapshots= |
+| 检查 Garden 仓库结构 | =resticprofile garden.check= |
+| 看下一次自动备份时间 | =systemctl list-timers resticprofile-daily.timer= |
+
+#+begin_src sh
+resticprofile garden.restore latest:/home/Topaz/Garden --target ~/Garden-recovered --verify
+#+end_src
+
+** 为什么 Coral 上看不到原来的文件名
+
+打开[[file:../modules/nixos/base/restic-backup.nix][共享模块]]。=folders= 里的每个名字都对应一个源目录和一个独立仓库。
+[[file:../hosts/coral/default.nix][Coral]] 选择 =receiver= ，系统激活或启动时由 systemd-tmpfiles 创建 =~/Backup= 和 =~/Backup/Garden= 。
+=d= 表示目录，=:0700= 只在新建时设置仅所有者可访问的权限。再次应用配置不会清空仓库，单纯构建也不触碰实际家目录。
+
+[[file:../hosts/fisher/default.nix][已安装的 Fisher]] 启用磁盘配置且已经登记 Coral 主机公钥时选择 =sender= 。
+任务以 Topaz 运行，通过已有的 [[file:../secrets/default.nix][SSH 别名 coral]] 连接 35555 端口。SSH 负责登录，Restic 负责加密。
+
+Restic 把文件分块，保存加密的数据和索引。后续快照复用已有数据块。Coral 的目录里会看到 =data= 、 =index= 和 =snapshots= 等内部结构。
+在 Fisher 上删除文件不会直接删除历史快照。当前没有配置自动清理，长期使用要留意 Coral 的空间。
+
+** 为什么一条 daily.backup 能管很多目录
+
+第一版的 =services.restic.backups= 为每个目录生成一个服务和定时器。即使修改同一行就能统一调整时间，几个定时器仍可能同时触发。
+新版把执行顺序交给 [[https://creativeprojects.github.io/resticprofile/configuration/v2/][resticprofile 的 v2 分组]]，把每天几点启动交给 NixOS。只保留 =resticprofile-daily.timer= ，无需再运行 =resticprofile schedule= 。
+
+1. =map profile folders= 逐项处理目录名。=Garden= 生成名为 =garden= 的配置，源目录和仓库路径保留大写。=lib.listToAttrs= 把这些配置按名字排成一张表，=pkgs.formats.json= 生成 JSON，里面只记录口令文件路径。
+2. =map lib.toLower folders= 保留清单顺序，把小写名字交给 =groups.daily.profiles= 。假设依次列出 Garden 和 Notes，=daily.backup= 会先执行 =garden.backup= ，成功后再执行 =notes.backup= 。若前者失败，整组停止，可以单独运行后者。
+3. 只有备份才运行 =backup.run-before= 。它检查源目录，再让 Restic 尝试读取仓库配置。仅在返回 10 表示仓库不存在时初始化。口令错误或连接失败会报错。查看快照和恢复文件都不触发建仓。
+4. =systemd.timers.resticprofile-daily.timerConfig.OnCalendar= 决定整组的触发时间。改时间只需在 Fisher 重新激活。定时服务固定读取 Nix 生成的配置，手动运行也能使用同一份配置。各任务的锁文件用来防止手动和定时任务同时运行同一个配置。
+
+** 增加目录、停止备份或重装
+
+例如要增加 =~/Notes= ，将清单改为 ~folders = [ "Garden" "Notes" ];~ 。使用家目录下的单层目录名，以英文字母开头，后面可用英文字母、数字、下划线和连字符。转成小写后各不相同，=daily= 留给组名。
+先在 Coral 激活，再在 Fisher 激活。新增仓库为 =~/Backup/Notes= ，任务名为 =notes= ，共用上述口令文件。
+要停止备份，从清单移除名字并重新部署，旧仓库保留。重装任一主机前先读[[file:2026-12-23-coral-fisher-walkthrough.org::#restic-garden][保全备份的步骤]]。
+
+** 第一版验证记录（切换到 resticprofile 前）
+
+2026-12-27，Nix 2.35.6、nixpkgs 0e38b80、Restic 0.20.0、systemd 262.2。Fisher、Coral 和 CoralInstall 求值通过，Fisher 和 Coral 构建通过。
+核对了生成的用户、源路径、SFTP 目标、定时器及两条目录规则。临时根目录中验证两层新目录权限均为 0700。用两个小文件做两次快照，修改其中一个后，完整读取检查通过。按快照子路径恢复并逐文件比较一致。
+
+首次实机备份在 Coral 已有的 =~/Backup= 下新建权限为 0700 的 =Garden= 仓库。直接运行 Restic 得到快照 =74e0ae44= ，共 3,694 个文件，5.102 GiB，耗时约 332 秒。
+用构建产物里的快捷命令读取快照列表，=check= 检查仓库结构通过。用 =dump= 读回一个样本，管道交给 =cmp= 与原文件逐字节比较一致。未对真实仓库进行全量恢复。Coral 本次未切换系统。
+
+Fisher 已切换。定时器状态为 =enabled= 和 =active (waiting)= ，首次计划运行时间为 2026-12-27 22:00。手动启动同一服务，退出码为 0。
+快照 =69515394= 以上一份为基础，3,694 个文件全部复用，两个目录元数据变化，实际新增存储 583 字节。普通用户再次查询已看到两份快照。
+第一版的 =restic-coral-garden= 命令在首次启动服务前需要加 =--no-cache= ，因为当时由 systemd 创建专用缓存。新版用 Topaz 的常规 Restic 缓存。
+
+** resticprofile 验证记录
+
+2026-12-27，resticprofile 0.33.1、Restic 0.20.0。用两个临时目录分别建立仓库，确认 daily 组先处理 Garden 再处理 Notes。按子路径恢复样本，校验并逐字节比对通过。
+让第一个任务的备份前检查返回 19。开启 =continue-on-error= 时第二项仍完成，整组返回 0。关闭后整组返回 1，systemd 能识别失败，所以保留关闭设置。
+用实际生成的 JSON 和备份前脚本替换为临时路径及测试口令，确认查快照不会建仓，第一次备份会建仓，第二次复用首份快照，恢复并比对样本成功。换成错误口令时脚本返回失败，原仓库配置未改。
+Fisher、Coral、CoralInstall 求值通过，两台日常系统构建通过。切换前用生成的配置执行 =garden.snapshots= ，在 Coral 读到原来的两份快照。
+Fisher 实机切换后，=restic-backups-coral-garden.timer= 已移除，=resticprofile-daily.timer= 已启用，下一次计划时间为当晚 22:00。
+在家目录用 =resticprofile profiles= 确认配置来源和组成员。手动执行 =resticprofile -c /etc/resticprofile/profiles.json daily.backup= ，以上一份 =69515394= 为基础生成 =de79729a= ，复用 3,694 个文件，新增存储 583 字节。三份快照均可见。验证时尚未到首次定时触发时间。
 
 * Fisher 更新系统后还会保留 Shared 吗？
 :PROPERTIES:
@@ -180,7 +264,21 @@ Fisher 的运行配置有两个文件夹，旧系统的初始化脚本只列了 
    journalctl --user -b -u bootstrap-doom-core.service -u bootstrap-doom-config.service --no-pager
    #+end_src
 2. 服务在后台下载。等两份仓库都就绪，分别运行 =git -C ~/.config/emacs status --short --branch= 和 =git -C ~/.config/doom status --short --branch= 。已有文件可能显示为本地修改，要保留的内容先核对。已有仓库时服务显示条件不满足属于预期。
-3. 全新安装且已有自己的配置时，确认 =~/.config/doom/init.el= 是自己的版本，再运行 =~/.config/emacs/bin/doom install= 。已有安装改过模块或包声明时运行 =~/.config/emacs/bin/doom sync= ，完成后重启 Emacs。不要用 sudo 运行这两条命令。
+3. 切换到含 PATH 修复的系统后，注销桌面并重新登录。Bash 输入 =command -v doom= ，Nu 输入 =which doom= ，路径应为 =/home/Topaz/.config/emacs/bin/doom= 。
+4. 首次安装时先确认 =~/.config/doom/init.el= 是自己的版本，再运行 =doom install= 。已有安装改过模块或包声明时运行 =doom sync= ，完成后重启 Emacs。不要用 sudo。旧会话里可以直接用 =~/.config/emacs/bin/doom install= 。
+
+** Bash 和 Nu 为什么找不到 doom
+:PROPERTIES:
+:CUSTOM_ID: doom-path
+:END:
+终端会依次去 =PATH= 列出的目录里找命令。原来的 =environment.variables.PATH= 用 =$XDG_CONFIG_HOME/emacs/bin= 。
+Fisher 登录时先加载系统环境，Home Manager 随后才设置 =XDG_CONFIG_HOME= 。前一步展开变量时得到空字符串，留下 =/emacs/bin= ，之后给变量赋值也不会重新拼接路径。
+
+[[file:../modules/nixos/desktop/emacs.nix][Emacs 模块]]现在直接用登录时已有的 =$HOME= 拼出克隆脚本的目标目录，再加 =/bin= 。
+Bash 和 Nu 继承同一份搜索路径。登录时目录可以还不存在，框架下载完成后再次输入命令就能找到它。克隆服务不会自动执行安装。
+
+2026-12-27，Fisher，Nix 2.35.6、Bash 5.3.20、Nu 0.117.0。单独求值模块的 PATH，在子进程里清除 =XDG_CONFIG_HOME= ，用当前 =/etc/set-environment= 的 PATH 赋值模拟登录。
+旧值展开为 =/emacs/bin= ，替换为新值后，两种终端均找到上面的可执行文件。沙箱无法写 Nix 缓存锁，整机求值未完成。未激活新系统或运行插件安装。
 
 ** 三层配置各管什么
 [[file:../modules/nixos/desktop/emacs.nix][系统模块]]提供 Emacs、vterm 和外部工具。原先只有这些软件，新家目录里还没有 Doom。
