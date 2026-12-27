@@ -26,6 +26,9 @@
 - 另看 =git status --short --branch= 、 =git diff --cached= 、 =git diff= 和 =git ls-files --others --exclude-standard= 。同一路径可同时有两层差异。未提交项标明状态，提交后用实际提交号归档，撤销后更新现状，保留有学习价值的过程。不要为了归档而暂存或提交文件。
 
 * 当前交接
+** Codex CLI 自动审核
+2026-12-27，[[file:smoothen-guide.org::#codex-approve-for-me][手记]]。Fisher 和 Coral 的 =environment.etc."codex/config.toml".text= 以顶层 =workspace-write= 、 =on-request= 和 =auto_review= 对应 Approve for me。保留可写的个人配置与 tuios 集成。CLI 0.177.3 已验证配置读取，未部署。
+
 ** Fisher → Coral 的 Garden 备份
 :PROPERTIES:
 :CUSTOM_ID: restic-garden
@@ -60,6 +63,8 @@ Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofil
 
 - 2026-12-27 用户要求远端键位跟 Fisher 一致。=87e7b3c= 删除远程专用 binds，保留共享 Super 键位，勿为 Biri 重新添加 Alt 别名。两机 tuios 0.13.3 与两个受管配置相同。隔离测试中 Alt+数字进入 Foot，单按右 Ctrl 切换 Remmina 抓键。构建通过，仅 Coral 待切换，先保存远程工作。
 - 2026-12-27 在 Fisher 用 =just remote Coral= 更新正式系统，或加 =boot= 留待重启。单用 target-host 曾被拒收未签名产物，两端参数均指定 SSH 别名 =coral= 可在目标机构建。保留签名检查与现有 trusted-users。不会同步 Coral 仓库。见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-remote-deploy][远程更新]]。
+
+- 2026-12-27，[[file:smoothen-guide.org::#coral-sunshine-test][Sunshine 双机实验]]。临时加载 Intel iHD 后，主 Niri 和现有 Biri 均可加密串流到 Fisher 的 Moonlight。保留 WayVNC。Coral 的 Topaz 不能写 uinput，Biri 屏蔽输入设备，勿直接放开给主桌面。键鼠隔离、登录前连接和原生 UDP 仍待验。未部署 Sunshine。
 
 ** Coral 的 Git 签名
 :PROPERTIES:

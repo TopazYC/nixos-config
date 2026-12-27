@@ -11,6 +11,7 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
+| [[#codex-approve-for-me][Codex CLI 能默认替我审核请求吗？]] | Fisher 和 Coral 默认使用 Approve for me，保留工作区沙箱。 | 已求值并验证配置读取，未切换 |
 | [[#restic-garden][怎样把 Garden 备份到 Coral？]] | Fisher 每晚 22:00 运行 daily 组，手动用 =resticprofile daily.backup= 。 | 已切换，增量备份通过，原快照可读 |
 | [[#fisher-syncthing-shared][Fisher 更新系统后还会保留 Shared 吗？]] | 按手机已经使用的 ID 保留双向共享和 14 天回收站。 | 已核对运行配置和构建产物，未切换 |
 | [[#fisher-doom][新装 Fisher 或 Coral 后怎样用 Doom？]] | 登录后自动克隆，两个仓库就绪后可在 Bash 或 Nu 中运行 =doom install= 。 | 克隆服务已构建，PATH 已模拟验证，待部署 |
@@ -150,9 +151,36 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 :CUSTOM_ID: smoothen-pending
 :END:
 
+2026-12-27，基于 =bb07c97= 。只补记[[#coral-sunshine-test][Sunshine 双机串流实验]]，正式入口继续使用 WayVNC。安装教程和交接页同步记录适用范围。
+
+2026-12-27，基于 =bb07c97= 。Fisher 和 Coral 在原有的系统级 Codex 配置里加入[[#codex-approve-for-me][自动审核默认值]]，保留 ccusage 状态栏和个人配置。
+
 2026-12-27，基于 =154d647= 。[[file:../modules/nixos/desktop/emacs.nix][Emacs 模块]]将 Doom 命令目录改为与自动克隆一致的 =$HOME/.config/emacs/bin= 。见[[#doom-path][Bash 和 Nu 为什么找不到 doom]]。
 
 2026-12-27，新增[[#restic-garden][Garden 备份]]。共享模块从空文件变成两端共同使用的目录清单。Fisher 第一版按目录生成定时器，随后按用户选择改为 resticprofile 管理任务，一个定时器按顺序运行整组。Coral 的仓库路径和目录规则保持不变。
+
+* Codex CLI 能默认替我审核请求吗？
+:PROPERTIES:
+:CUSTOM_ID: codex-approve-for-me
+:END:
+
+** 照着做
+1. 要在本机应用新版配置，保存工作后在仓库根目录运行 =just local= 。其他机器要各自部署，已有 Live 盘仍使用原来的系统配置。
+2. 新开终端运行 =codex= ，在新会话里输入 =/permissions= ，查看是否选中 =Approve for me= 。想亲自审核时，在同一菜单选 =Ask for approval= 。
+3. 若新会话与预期不同，检查 =~/.codex/config.toml= 、项目配置和启动参数有没有覆盖系统默认值。组织策略也可能限制可用选项。
+
+** 谁决定一次请求能不能执行
+[[file:../hosts/fisher/configuration.nix][Fisher]] 和 [[file:../hosts/coral/default.nix][Coral]] 原先只在系统配置中启用 ccusage 状态栏。
+NixOS 的 =environment.etc= 把两处声明分别生成到各自的 =/etc/codex/config.toml= 。新增三项写在 =[features]= 之前，属于 TOML 顶层，避免被读成实验功能开关。
+
+- ~sandbox_mode = "workspace-write"~ 允许在工作区内写文件，保留沙箱边界。
+- ~approval_policy = "on-request"~ 允许 Codex 在需要额外权限时发起请求。
+- ~approvals_reviewer = "auto_review"~ 把符合条件的请求交给自动审核。比如需要越过沙箱边界时，审核可能同意，也可能拒绝。详见[[https://learn.chatgpt.com/docs/sandboxing][官方权限说明]]。
+
+要长期恢复手动审核，可在相应主机把审核者改为 ="user"= 并重新部署。要完全恢复旧的默认行为，移除新增的三行。
+
+2026-12-27，Nix 2.35.6、Codex CLI 0.177.3。Fisher、Coral 和 CoralInstall 通过 =just eval-host= 求值。
+从 Fisher 求值产生的配置派生中取出 TOML，用临时 =CODEX_HOME= 运行 =codex app-server --strict-config --print-startup-config= ，再用本地 =config/read= 核对三项值。原有状态栏配置保持一致。未切换系统、重制镜像或发起真实审批。
 
 * 怎样把 Garden 备份到 Coral？
 :PROPERTIES:
@@ -360,6 +388,38 @@ Coral 使用自己的 =~/.ssh/github_id= 。如果框架已下载却没有个人
 2026-12-27，实机比对发现两台机器使用相同的 tuios 0.13.3，=10-layout.toml= 和 =20-codex-markless.toml= 分别指向相同的 Nix store 文件。[[file:../home/base/tui/tuios.nix][布局配置]]给新会话指定 scrolling，已有会话可保留自己的布局。没有改动 tuios 的会话或用户文件。
 新版 [[file:../tests/coral-desktop.py][测试]]逐个发送 Alt+0 到 Alt+9 及常用字母，检查临时 Foot 读到 Esc 前缀和按键字节，Biri 仍停在 1terminal。另用两层 Biri、Remmina 1.4.44 和模拟 sudo 验证，Alt+2、Alt+1 到达内层 Foot，Cmd+2 切内层，单按右 Ctrl 再按 Cmd+3 切外层。Fisher 的 Remmina 中 hostkey 和 shortcutkey_grab 均为 65508，即右 Ctrl。这个测试没有操作用户的 tuios 会话，需在 Coral 切换后实机验证。
 2026-12-27，旧版隔离测试用 =stty raw -echo= 让临时终端直接交出按键字节，逐个比对上述九个 Alt 组合收到的 Esc 前缀和字母。另在两层临时 Biri 之间用原生 Wayland 的 Remmina 1.4.44 和启动器生成的临时 VNC 配置验证。查看器聚焦时 Cmd+2 切换内层，按 Cmd+Esc 后 Cmd+3 切换外层。连续按两次 Cmd+Esc 可恢复向内层转发。断网模拟中关闭测试服务器连接，查看器随之退出。鼠标离开窗口可能释放抓取。实际窗口为 1920×1080。远端切到 2560×1440 时，查看器仍占满本地屏幕，鼠标从本地 (1600,810) 映射到远端 (2132,1078)，切回 1080p 后为 (1599,809)。这是模拟输入，实体 Fisher 的键盘、真实网络和原 tuios 会话仍需验收。
+
+*** Sunshine 能看到主屏和独立桌面吗
+:PROPERTIES:
+:CUSTOM_ID: coral-sunshine-test
+:END:
+
+2026-12-27，Coral 上的 Sunshine 2026.914.233613 分别把两个桌面送到了 Fisher 的 Moonlight Qt 6.2.0。两路均通过加密视频、硬件编码和硬件解码验证。要操作桌面，仍在 Remmina 双击 Coral。测试实例和临时配对已清理。
+
+**** 选哪一个桌面
+
+1. 要和本地看同一块屏幕，先在 Coral 的 tuigreet 登录。[[file:../modules/nixos/desktop.nix][greetd 配置]]在认证后启动 niri-session。主 Niri 26.04 的 =eDP-1= 为 2560×1440。登录提示本身没有这个 Niri 会话可以捕获。
+2. 要和 WayVNC 看同一组窗口，使用[[file:../modules/nixos/desktop/networking/remote-desktop.nix][独立 Biri 服务]]的 =HEADLESS-1= 。Biri 64218b5 为 1920×1080。这次开机服务在 18:37:42 进入 active，seat0 用户在 18:37:53 登录。串流测试时用户已登录，尚未在登录提示处连接 Sunshine 或跨注销复测。
+3. 两边的套接字都叫 =wayland-1= 。选择会话要看父目录。主会话用 =/run/user/1000= ，独立桌面用 =/run/coral-desktop= 。只在各自的测试进程中设置 =XDG_RUNTIME_DIR= 和 =WAYLAND_DISPLAY= ，避免改动全局会话环境。
+
+**** 如何得到下表
+
+Coral 的两个渲染节点在系统默认环境下均未通过 libva-utils 2.24.0 的 vainfo 初始化。用 Nix 临时准备 intel-media-driver 26.3.5，将 =LIBVA_DRIVERS_PATH= 指向其 =lib/dri= 后两者均支持 H.264 编码。Sunshine 逐路运行，指定 =capture = wlr= 、=encoder = vaapi= 和下表的 =adapter_name= ，日志确认选中了对应输出、Intel iHD 和 h264_vaapi。
+
+Sunshine 只监听回环地址，关闭键鼠、手柄、音频和 UPnP，要求视频加密。Fisher 通过 SSH 转发 TCP 和封装后的 UDP，用独立临时配置配对。在 Fisher 的隔离 Biri 中全屏运行 Moonlight，选择 Desktop、1080p、60 FPS、H.264、12000 kbps，关闭垂直同步。主屏缩小后传输。下表取最后一轮短测。
+
+| Coral 输出 | 指定节点 | Moonlight 渲染帧率 | 主机平均处理时间 | 画面延迟中位数 |
+|------------+----------+--------------------+------------------+----------------|
+| eDP-1 | /dev/dri/renderD128 | 60.03 FPS | 6.9 ms | 约 44 ms |
+| HEADLESS-1 | /dev/dri/renderD129 | 60.05 FPS | 4.9 ms | 约 32 ms |
+
+在 Coral 用不获取焦点的 Wayland 图层每帧画一条时间标记，在 Fisher 用 grim 读取 Moonlight 画面对应区域。主屏和独立桌面分别读到 138、136 个不同时间戳。取样完成时间减去绘制时间的中位数分别为 49、36 ms，按 SSH 往返测得 Coral 时钟慢约 4 至 5 ms 做校正。结果包含取样等待和 SSH 转发，不含实体屏幕显示和键鼠输入。两次测试的源分辨率和 GPU 不同，不能仅凭差值判断合成器性能。首轮独立桌面曾因抖动只渲染约 56 FPS。未测原生 UDP 直连、持续大幅滚动或同负载 VNC 对照。
+
+**** 为什么还保留原来的连接
+
+WayVNC 通过目标 Wayland 会话注入事件。这个版本的 Sunshine 在 =src/platform/virtualhid_input.cpp= 和 =third-party/libvirtualhid/src/platform/linux/uhid_backend.cpp= 中为键鼠选择 uinput 或 XTest。测试进程没有 X 显示，Coral 的 Topaz 打开 =/dev/uinput= 返回权限不足。Biri 还通过 =InaccessiblePaths= 屏蔽了 =/dev/input= 。只让 Sunshine 写入虚拟设备，不能保证事件进入 =seat-remote= ，并有误操作主桌面的风险。未放开权限或注入按键。
+
+测试前后 coral-desktop 和 coral-wayvnc 的主进程号未变，重启计数均为零。结束后 Fisher 从 Coral 的 5900 端口收到 RFB 3.8 握手。正式配置、Remmina 条目和原凭据均未变更。
 
 *** 为什么一次切换能占满上传
 :PROPERTIES:

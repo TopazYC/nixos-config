@@ -1339,6 +1339,16 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 [[file:../hosts/fisher/default.nix][Fisher]] 在日常系统已登记 Coral 时，最初按目录分别创建备份服务和定时器。后来改为从同一份清单生成 resticprofile 配置，用一个定时器每天 22:00 顺序执行 daily 组。
 仓库路径和口令保持原样，切换工具后可直接读取此前的快照。Fisher Live 关闭磁盘配置，因此不发送。见[[#restic-garden][安装后的验收和重装保护]]。
 
+**** 未提交 · 2026-12-27，Codex CLI 默认自动审核
+
+[[file:../hosts/fisher/configuration.nix][Fisher]] 与 [[file:../hosts/coral/default.nix][Coral]] 原先只在 =/etc/codex/config.toml= 配置状态栏。
+现在两处在第一个 TOML 表之前声明工作区沙箱、按请求审批和自动审核。CoralInstall 与新构建的 Fisher Live 也会继承各自主机的默认值。
+这只影响读取该配置的 Codex 会话，安装器仍按原流程等待写盘确认。见[[file:smoothen-guide.org::#codex-approve-for-me][选项解释和验收]]。
+
+**** 未提交 · 2026-12-27，验证 Sunshine 的两种画面来源
+
+基于 =bb07c97= ，只更新本教程、[[file:smoothen-guide.org::#coral-sunshine-test][实验手记]]和[[file:smoothen-handoff.org::#coral-desktop][交接页]]。[[file:../modules/nixos/desktop.nix][主 Niri]]需先在 Coral 登录，[[file:../modules/nixos/desktop/networking/remote-desktop.nix][独立 Biri]]由系统在开机时启动。Fisher 的 Moonlight 已分别收到两路画面。键鼠隔离和登录前连接尚未通过实机验收，安装、恢复和日常操作继续使用[[#coral-desktop][原有 WayVNC 流程]]。
+
 *** 按功能回查 E 之后的源码
 
 | 要看哪条路径 | 现在多了什么 | 源码入口 |

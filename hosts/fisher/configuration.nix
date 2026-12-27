@@ -101,6 +101,10 @@
       ccusage = llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.ccusage;
     in
     ''
+      sandbox_mode = "workspace-write"
+      approval_policy = "on-request"
+      approvals_reviewer = "auto_review"
+
       [features]
       tui_extensions_statusline = true
 
