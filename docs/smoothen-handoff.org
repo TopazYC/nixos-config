@@ -32,7 +32,9 @@
 :END:
 2026-12-27，[[file:smoothen-guide.org::#coral-desktop][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][部署]]。只做独立桌面。旧版 =b3d9aa3= 在两端直连验证过，实测时本地已登录。=0953974= 加入 TigerVNC。
 - 私有仓库 =3b2a28a= 已推送。=coral-provision vnc= 生成全新凭据，切勿覆盖或打印。双机共享密码和证书，服务器私钥仅 Coral 可解。Fisher 的 =coral-desktop= 通过 sudo 读取 root 专属文件，校验 TLS，再把本机连接交给 TigerVNC。服务账号 coral-wayvnc 通过 ACL 访问 Biri 的 Wayland 套接字。
-- 回环测试和隔离 TigerVNC 窗口通过，sudo 使用测试替身。两台机器需切到同一锁，Coral 工作区此前只有锁文件从 =62fb0fc= 到 =39c7b89= 的改动。切换会重启远程桌面。真实权限、sudo、连接、冷启动停在 greetd 和本地登录注销待验。
+- 双机已运行 =d33d883= ，Coral 旧锁差异保存在 Git stash。服务、套接字 ACL、Topaz 不能直接读新密码及 Tailscale 5900 握手已核对。真实启动器已登录，确认 TigerVNC 进程与双向传输。=/var/lib/coral-wayvnc/= 仅供旧代使用。冷启动停在 greetd、本地登录注销待验。
+
+- 2026-12-27 工作区版改用共享 KDL 和独立 Noctalia，远程 Mod 为 Alt，F12 开 Foot，Ctrl+Shift+F12/F11 切 1440p/1080p。Coral 构建和回环通过，隔离 TigerVNC 窗口实测工作区、启动器及分辨率切换。新版本尚未部署，原 tuios 缺行待验。不要把 Fisher 的触摸板开关差异混入部署。
 
 ** Coral 的 Git 签名
 :PROPERTIES:
@@ -40,7 +42,7 @@
 :END:
 2026-12-26，[[file:smoothen-guide.org::#coral-signing][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-signing][部署验收]]。已在 Fisher 的 mysecrets 生成 =secrets/coral-sign.yaml= 并扩展 =.sops.yaml= 规则，保留这一份。无需重新生成或重装。
 - =init= 单独生成签名对，=enroll= 为新主机重加密。旧机器用 =signing-key= 补建。安装包和恢复副本仍是七字段，CoralInstall 不启用签名。
-- 私有仓库已推送。部署时仅 Coral 的 =flake.lock= 将 mysecrets 从 =62fb0fc= 更新到 =39c7b89= ，未提交，后续拉取前核对。=signing= 配置及公钥检查通过，正式签名和 GitHub Signing Key 待核验。Git 的 =user.signingkey= 与姓名、邮箱需要同时保留。
+- 私有仓库已推送。双机现锁定 =3b2a28a= ，已包含 =39c7b89= 的签名密文。=signing= 配置及公钥检查通过，正式签名和 GitHub Signing Key 待核验。Git 的 =user.signingkey= 与姓名、邮箱需要同时保留。
 
 ** Niri 工作区与 Noctalia
 :PROPERTIES:

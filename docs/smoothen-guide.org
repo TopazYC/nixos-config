@@ -11,7 +11,7 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
-| [[#coral-desktop][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 正式系统开机启动独立 Biri 桌面，Fisher 通过 Tailscale 连接。 | 旧版已部署，新版 sudo 启动器待双机切换 |
+| [[#coral-desktop][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 正式系统开机启动独立 Biri 桌面，Fisher 通过 Tailscale 连接。 | 双机已连通，复用 Niri 的新版待部署 |
 | [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | Coral 配置检查通过，待验真实签名 |
 | [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
@@ -80,14 +80,21 @@
 Fisher 和 Coral 都需要 TigerVNC。[[file:../home/linux/gui/base/misc.nix][共享桌面配置]]在 Remmina、FreeRDP 旁将 =tigervnc= 加入 =home.packages= 。
 Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入临时 Nix shell 的步骤。两台机器分别部署后生效，使用同一配置的新镜像也会带上它。安装软件包不会开启 VNC 服务。
 
+** d33d883 · 2026-12-27，用 Fisher 的 sudo 授权打开独立桌面
+
+基于 =0953974= 。2026-12-27，私有仓库 =3b2a28a= 新增两份密文和接收者规则。系统仓库的 =flake.lock= 将 mysecrets 从 =62fb0fc= 更新到 =3b2a28a= ，含中间版本 =39c7b89= 的签名密文。
+=hosts/coral/provision.py= 新增登记命令，=hosts/coral/default.nix= 的开关移入 =hosts/coral/secrets.nix= ，共享服务分离账号。
+=secrets/default.nix= 在 Fisher 安装 =secrets/coral-desktop.py= 。新增测试、教程、手记、交接页和两版检查脚本的变化见[[#coral-desktop][下文]]和[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-dev][逐提交教程]]。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-基于 =0953974= 。2026-12-27，私有仓库 =3b2a28a= 新增两份密文和接收者规则。系统仓库未提交的 =flake.lock= 将 mysecrets 从 =62fb0fc= 更新到 =3b2a28a= ，含中间版本 =39c7b89= 的签名密文。
-=hosts/coral/provision.py= 新增登记命令，=hosts/coral/default.nix= 的开关移入 =hosts/coral/secrets.nix= ，共享服务分离账号。
-=secrets/default.nix= 在 Fisher 安装 =secrets/coral-desktop.py= 。新增测试、教程、手记、交接页和两版检查脚本的变化见[[#coral-desktop][下文]]和[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-dev][逐提交教程]]。
+2026-12-27，基于 =d33d883= 。三份文档补充实机验收和提交号。Fisher 的 =home/linux/gui/niri/conf/libinput.kdl= 另有未提交的 =off= 行，触摸板开关的原理见[[#smoothen-bbfe1ca][此前说明]]。未改动这项设置。
+
+[[#coral-desktop][Biri 复用 Niri]]。=home/linux/gui/niri/conf/config.kdl= 和 =keybindings.kdl= 把本地专用的启动命令和按键移到 =spawn-at-startup.kdl= 。
+=modules/nixos/desktop/networking/remote-desktop.nix= 改为组合共享配置和远程专用文件。=tests/coral-desktop.py= 增加窗口大小、终端网格、顶栏、启动器、工作区和切换分辨率的验收。
 
 * Coral 停在登录界面，能从 Fisher 打开桌面吗？
 :PROPERTIES:
@@ -99,8 +106,31 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 ** 照着做
 1. 初次开通按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][登记与部署步骤]]在两台机器切换到同一套凭据。确认 Tailscale 允许 Fisher 到 Coral 的 5900 端口，MagicDNS 可以解析 =coral= 。
 2. 在 Fisher 的普通终端执行 =coral-desktop= ，不要在前面加 sudo。输入 Fisher 的 sudo 密码。无需手抄 VNC 密码、另存证书或启动 SSH 隧道。
-3. 连上应看到 Foot 终端。F12 可再开一个。让客户端抓取键盘后，Super+Enter 打开 Fuzzel 启动器，Super+1 至 5 和 Super+0 选工作区，Super+H、L 切换列。若本地桌面截走快捷键，先用 F12。
+3. 新版连接后会出现 Noctalia 顶栏和最大化的 Foot。远程把共享键位里的 Mod 解释成 Alt，本地继续用 Super。按 F12 也能开终端。切换前的 =d33d883= 仍用 Super 和 Fuzzel。
 4. 直接断开查看器，应用会留在 Coral。重启 Coral 或重启 =coral-desktop= 会终止远程应用，先保存文件。只重启 =coral-wayvnc= 时只会断开连接。
+
+** 如何让终端显示更多内容
+新版安装在 Coral 一侧，更新前先保存远程工作。查看器按键仍可能被 Fisher 的其他软件占用，下面的组合都在远程窗口获得焦点时使用。
+
+| 要做什么 | 组合键 |
+|----------+--------|
+| 打开 Noctalia 启动器或新终端 | Alt+Enter 或 Alt+Space |
+| 切换工作区 | Alt+1 至 5、Alt+0 |
+| 聚焦左、右列或查看概览 | Alt+H、Alt+L 或 Alt+O |
+| 切换当前列最大化或窗口全屏 | Alt+F 或 Alt+Shift+F |
+| 把虚拟屏调大到 2560×1440 | Ctrl+Shift+F12 |
+| 恢复 1920×1080，尤其是看不见边缘时 | Ctrl+Shift+F11 |
+
+Fisher 和 Coral 的本地 Niri 继续使用原来的启动项。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程模块]]用 =pkgs.linkFarm= 在 Nix store 拼出一个目录。
+主入口、普通键位、窗口规则和 Noctalia 图层样式来自[[file:../home/linux/gui/niri/conf/config.kdl][同一套 KDL]]，工作区来自 Coral 的 Home Manager 配置。
+本地的 =spawn-at-startup.kdl= 集中处理物理设备、锁屏、退出和主机脚本。远程给同名入口提供独立内容，保留隔离的 Wayland 和 D-Bus。
+修改共享文件后，本地可以热加载，远程要重新构建和切换 Coral 才能读到新的快照。
+
+2026-12-27，旧版 Coral 的远程 Foot 是 930×1032，tuios 所在终端只有 93 列、43 行，本地当时有 254 列、57 行。终端给程序多少行列还取决于窗口和字体。
+现在复用 =windowrules.kdl= 的 =open-maximized true= ，远程启动的 Foot 沿用配置的字体家族，用 9.5 磅取代 13 磅。本地字号不变。
+保留 1 倍缩放，默认仍为 1080p。尝试 0.75 倍时，WayVNC 起初报告逻辑尺寸，取帧时要求客户端调整大小，不支持该扩展的测试客户端断开。最终改用按键切换真实输出模式。
+[[file:../tests/coral-desktop.py][隔离测试]]测得 272 列、60 行，Biri 64218b5 与 Noctalia 5.8.0 显示顶栏和启动器。另在 Xvfb 的 TigerVNC 1.16.2 窗口里发送键盘事件，Alt+1、Alt+2、Alt+Enter 及两种分辨率来回切换均通过。
+这组测试使用临时家目录和模拟 sudo，不能证明原 tuios 会话已正确重排。若仍缺行，先比较同一终端内外的行列数及新旧会话。
 
 ** 凭据如何从 Coral 交到查看器
 - *生成一次* 。[[file:../hosts/coral/provision.py][coral-provision vnc]] 核对登记文件、主机公钥和已有接收者，通过固定主机公钥的 SSH 在 Coral 上运行 OpenSSL。它生成 16 字节随机口令、证书和私钥，SOPS 在 Coral 上加密，SSH 回传两份密文。重复运行会拒绝覆盖。
@@ -118,7 +148,7 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 
 1. =multi-user.target= 在开机时拉起两个系统服务。Biri 继续使用 Topaz，WayVNC 使用 coral-wayvnc。启动后 =setfacl= 让该账号能穿过运行目录并连接指定的 Wayland 套接字。生命周期由系统管理，本地用户注销时远程会话仍可继续。
 2. =NIRI_BACKEND=headless= 让 Biri 创建虚拟显示器 =HEADLESS-1= 。Wayland 和 IPC 套接字放进专用的 =/run/coral-desktop= 。=dbus-run-session= 创建单独的消息总线。省略 =--session= ，避免把远程环境导入本地用户服务。
-3. 远程会话看不到 =/dev/input= ，键鼠由 wayvnc 通过虚拟输入协议传递。单独的 KDL 启动终端和六个工作区，不加载本地 Noctalia、电源键、屏幕配置或 Xwayland。优先使用支持 Wayland 的程序。
+3. 远程会话看不到 =/dev/input= ，键鼠由 wayvnc 通过虚拟输入协议传递。启动独立的 Noctalia 实例，复用桌面基础设置。=NOCTALIA_STATE_HOME= 指向运行目录，远程界面状态随服务重启清空。不加载物理设备快捷键和多显示器绑定，Xwayland 继续关闭。优先使用支持 Wayland 的程序。
 4. 这两个桌面共享 Topaz 的文件权限。浏览器等只允许一个实例使用同一份数据的程序仍需单独的配置目录。远程能访问 Topaz 的文件和凭据，务必妥善保管口令。没有提供本地镜像或音频转发。
 
 ** 为什么 VNC 可以晚于桌面启动
@@ -126,7 +156,14 @@ wayvnc 会等专用目录里出现 Wayland 套接字，并等待 =tailscale0= �
 它只绑定该地址的 5900 端口，防火墙也只对这个接口放行。Tailscale 的访问策略还决定哪些设备能够到达该端口。
 
 2026-12-27，Biri 64218b5、WayVNC 0.10.2、TigerVNC 1.16.2、Python 3.14.10。在 Fisher 上使用一次性凭据、回环网络和 Xvfb，模拟 sudo 的凭据返回，实际查看器显示 1920×1080 的 Coral Desktop 窗口。
-[[file:../tests/coral-desktop.py][回环测试]]另用小型测试客户端验证本地交接和拒绝错误证书。[[file:../tests/test_coral_provision.py][交接测试]]用临时身份核对公私钥匹配和解密范围。尚未验证新版本的真实 sudo、跨账号套接字权限和双机连接。
+[[file:../tests/coral-desktop.py][回环测试]]另用小型测试客户端验证本地交接和拒绝错误证书。[[file:../tests/test_coral_provision.py][交接测试]]用临时身份核对公私钥匹配和解密范围。
+
+** 2026-12-27 · 新版凭据实机验收
+两台机器的运行代和启动代均与 =d33d883= 的构建结果一致。Coral 的旧锁文件差异单独保存在 Git stash，已切到共享的 =3b2a28a= 。
+Biri 以 Topaz 启动，WayVNC 以 coral-wayvnc 启动。两个服务均已启用，检查时重启次数为零。服务账号对目录只有穿过权限，对 Wayland 套接字有读写权限。
+两台机器的 Topaz 均无法直接读取新口令，Coral 的 Topaz 也无法读取 WayVNC 的运行配置。旧目录中的密码文件仍在，已不参与新版认证。
+Fisher 可以通过 SSH 到达 Coral，5900 只监听 Tailscale IPv4，连接收到了 RFB 3.8 应答。实测时本地已登录。
+随后 Fisher 上的启动器成功登录并启动了 Topaz 身份的 TigerVNC。取样时 Coral 发出 3,911,773 字节，Fisher 接收量一致。未检查用户画面或密码输入过程。冷启动停在 greetd 和本地登录注销仍待实测。
 
 ** 复现实验与已验证的边界
 2026-12-26，在 Fisher 上使用 Biri 26.04（64218b5）、wayvnc 0.10.2、Python 3.14.10。以下 Bash 命令构建正式 Coral，读取其中的两个启动脚本，在临时目录里测试，不切换系统。

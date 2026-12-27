@@ -12,33 +12,42 @@ let
   user = myvars.username;
   runtime = "/run/coral-desktop";
   interface = config.services.tailscale.interfaceName;
-  # Deliberately omit local startup programs, hardware bindings and power keys.
-  desktopConfig = pkgs.writeText "coral-desktop.kdl" ''
-    hotkey-overlay { skip-at-startup; }
-    xwayland-satellite { off; }
-    workspace "1terminal"
-    workspace "2browser"
-    workspace "3chat"
-    workspace "4entertainment"
-    workspace "5utility"
-    workspace "0other"
-    spawn-at-startup "foot"
-    binds {
-        F12 { spawn "foot"; }
-        Mod+Space { spawn "foot"; }
-        Mod+Return { spawn "fuzzel"; }
-        Mod+Q { close-window; }
-        Mod+H { focus-column-left; }
-        Mod+L { focus-column-right; }
-        Mod+1 { focus-workspace "1terminal"; }
-        Mod+2 { focus-workspace "2browser"; }
-        Mod+3 { focus-workspace "3chat"; }
-        Mod+4 { focus-workspace "4entertainment"; }
-        Mod+5 { focus-workspace "5utility"; }
-        Mod+0 { focus-workspace "0other"; }
-        Mod+Tab { toggle-overview; }
-    }
+  # Use the same includes as local Niri, but resolve device-specific files
+  # inside an immutable configuration directory belonging to this Biri build.
+  niriHome = config.home-manager.users.${user};
+  shared = ../../../../home/linux/gui/niri/conf;
+  # Keep Foot's configured family, colours and shell. Only terminal launches
+  # inside this desktop get the denser grid, including the shared Mod+Space.
+  remoteFoot = pkgs.writeShellScriptBin "foot" ''
+    exec ${pkgs.foot}/bin/foot --font=${
+      lib.escapeShellArg (
+        builtins.head (lib.splitString ":size=" niriHome.programs.foot.settings.main.font) + ":size=9.5"
+      )
+    } "$@"
   '';
+  desktopConfig = pkgs.linkFarm "coral-desktop-config" {
+    "config.kdl" = shared + "/config.kdl";
+    "keybindings.kdl" = shared + "/keybindings.kdl";
+    "windowrules.kdl" = shared + "/windowrules.kdl";
+    "noctalia-shell.kdl" = shared + "/noctalia-shell.kdl";
+    "niri-hardware.kdl" = niriHome.xdg.configFile."niri/niri-hardware.kdl".source;
+    "libinput.kdl" = pkgs.writeText "coral-virtual-input.kdl" ''
+      // Fisher uses Super. Avoid relying on XWayland keyboard grabs.
+      input { mod-key "Alt"; }
+      output "HEADLESS-1" { scale 1; }
+    '';
+    "spawn-at-startup.kdl" = pkgs.writeText "coral-virtual-session.kdl" ''
+      xwayland-satellite { off; }
+      spawn-at-startup "noctalia"
+      spawn-at-startup "foot"
+      binds {
+          F12 { spawn "foot"; }
+          Mod+Tab { toggle-overview; }
+          Ctrl+Shift+F11 { spawn "niri" "msg" "output" "HEADLESS-1" "mode" "1920x1080"; }
+          Ctrl+Shift+F12 { spawn "niri" "msg" "output" "HEADLESS-1" "mode" "2560x1440"; }
+      }
+    '';
+  };
 in
 {
   options.modules.desktop.remote-desktop = {
@@ -72,6 +81,7 @@ in
         wantedBy = [ "multi-user.target" ];
         environment = {
           NIRI_BACKEND = "headless";
+          NOCTALIA_STATE_HOME = "${runtime}/noctalia-state";
           XDG_RUNTIME_DIR = runtime;
           XDG_SESSION_TYPE = "wayland";
           XDG_CURRENT_DESKTOP = "niri";
@@ -92,11 +102,11 @@ in
           export PATH="${
             lib.makeBinPath [
               compositor
-              pkgs.foot
-              pkgs.fuzzel
+              remoteFoot
+              niriHome.programs.noctalia.package
             ]
           }:/etc/profiles/per-user/${user}/bin:/run/current-system/sw/bin:$PATH"
-          exec ${pkgs.dbus}/bin/dbus-run-session -- ${compositor}/bin/niri -c ${desktopConfig}
+          exec ${pkgs.dbus}/bin/dbus-run-session -- ${compositor}/bin/niri -c ${desktopConfig}/config.kdl
         '';
         # Grant directory traversal and write access to the Wayland socket.
         postStart = ''

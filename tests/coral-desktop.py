@@ -105,6 +105,17 @@ def main(system, root):
 
     desktop, env = unit("desktop")
     vnc, server_env = unit("wayvnc")
+    env.update(NOCTALIA_STATE_HOME=str(root / "noctalia-state"), GIO_USE_VFS="local")
+    shell = root / ".config/noctalia"
+    shell.mkdir(parents=True)
+    baseline = Path(__file__).resolve().parents[1] / "home/linux/gui/base/noctalia/config.toml"
+    (shell / "config.toml").write_text(baseline.read_text().replace(
+        "[weather]\nenabled = true", "[weather]\nenabled = false").replace("/home/Topaz/", f"{root}/"))
+    # Measure the PTY after Foot receives the compositor's initial bounds.
+    (root / ".config/foot").mkdir()
+    (root / ".config/foot/foot.ini").write_text(
+        "[main]\ndpi-aware=no\nresize-keep-grid=no\n"
+        "shell=/bin/sh -c 'sleep 0.5; stty size >> grid; sleep 60'\n[csd]\npreferred=none\n")
     state = root / "state"
     state.mkdir(mode=0o700)
     # Simulate LoadCredential with throwaway data. Never touch /run/secrets.
@@ -136,10 +147,29 @@ def main(system, root):
         compositor = stack.enter_context(running(desktop, env, root))
         env["NIRI_SOCKET"] = str(wait_for(compositor, lambda: next(root.glob("niri*.sock"), None)))
 
+        def query(request):
+            return json.loads(subprocess.check_output([binary, "msg", "-j", request], env=env))
+
         def windows():
-            return json.loads(subprocess.check_output([binary, "msg", "-j", "windows"], env=env))
+            return query("windows")
+
+        def screen():
+            return query("outputs")["HEADLESS-1"]["logical"]
+
+        def workspace():
+            return next(w["name"] for w in query("workspaces") if w["is_focused"])
 
         wait_for(compositor, windows)
+        wait_for(compositor, lambda: any(layer["namespace"] == "noctalia-bar-main"
+                                         for layer in query("layers")))
+        assert screen()["width"] == 1920 and screen()["height"] == 1080
+        assert windows()[0]["layout"]["window_size"][0] > 1850
+        assert workspace() == "1terminal"
+        grid = root / "grid"
+        wait_for(compositor, lambda: grid.exists() and grid.stat().st_size)
+        rows, columns = map(int, grid.read_text().splitlines()[0].split())
+        assert rows >= 50 and columns >= 175, (rows, columns)
+        print(f"OK: Foot grid {columns} columns × {rows} rows")
         (root / "vnc-wayland").symlink_to(next(p for p in root.glob("wayland-*")
                                               if re.fullmatch(r"wayland-\d+", p.name) and p.is_socket()))
         viewer = stack.enter_context(running(server, server_env, root))
@@ -151,19 +181,48 @@ def main(system, root):
                 return None
 
         with wait_for(viewer, ready) as sock:
+            def chord(*keysyms):
+                for down, keys in [(1, keysyms), (0, reversed(keysyms))]:
+                    for key in keys:
+                        sock.sendall(struct.pack(">BBHI", 4, down, 0, key))
+
+            alt, ctrl, shift = 0xffe9, 0xffe3, 0xffe1
+            chord(alt, ord("2"))
+            wait_for(compositor, lambda: workspace() == "2browser")
+            chord(alt, ord("1"))
+            wait_for(compositor, lambda: workspace() == "1terminal")
+            def panel():
+                return any(layer["namespace"] == "noctalia-panel" for layer in query("layers"))
+
+            chord(alt, 0xff0d)  # Enter
+            wait_for(compositor, panel)
+            chord(0xff1b)  # Escape
+            wait_for(compositor, lambda: not panel())
+            # Advertise DesktopSize before changing the server's output mode.
+            sock.sendall(struct.pack(">BBHii", 2, 0, 2, 0, -223))
+            chord(ctrl, shift, 0xffc9)  # F12
+            wait_for(compositor, lambda: screen()["width"] == 2560)
+            chord(ctrl, shift, 0xffc8)  # F11
+            wait_for(compositor, lambda: screen()["width"] == 1920)
+            print("OK: Noctalia bar, maximized Foot, Alt workspace keys, 1080p/1440p")
             first = windows()[0]["id"]
-            for pressed in (1, 0):  # F12 opens another terminal.
-                sock.sendall(struct.pack(">BBHI", 4, pressed, 0, 0xFFC9))
+            # Unmaximize both windows, then scroll back to the first column.
+            chord(alt, ord("f"))
+            wait_for(compositor, lambda: windows()[0]["layout"]["window_size"][0] < 1500)
+            chord(0xffc9)
             wait_for(compositor, lambda: len(windows()) == 2)
-            # Let the column animation finish, then click in the first terminal.
-            time.sleep(0.6)
+            chord(alt, ord("f"))
+            wait_for(compositor, lambda: all(w["layout"]["window_size"][0] < 1500 for w in windows()))
             def focused():
                 return next(w["id"] for w in windows() if w["is_focused"])
 
             assert focused() != first
-            for buttons in (0, 1, 0):
-                sock.sendall(struct.pack(">BBHH", 5, buttons, 400, 500))
+            chord(alt, ord("h"))
             wait_for(compositor, lambda: focused() == first)
+            time.sleep(0.6)
+            for buttons in (0, 1, 0):
+                sock.sendall(struct.pack(">BBHH", 5, buttons, 1400, 500))
+            wait_for(compositor, lambda: focused() != first)
             ids = {w["id"] for w in windows()}
         with connect(address, state):
             assert ids == {w["id"] for w in windows()}
