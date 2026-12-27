@@ -1015,7 +1015,7 @@ ss -ltn 'sport = :5900'
 
 在 Fisher 本地 Niri 的终端运行 =coral-desktop= ，按提示输入 Fisher 的 sudo 密码。[[file:smoothen-guide.org::#coral-desktop][启动器]]自动验证证书和登录，再全屏打开 Remmina。无需在 Remmina 手动新建连接。保持 Coral 本地停在登录提示，远程按 F12 打开新终端。
 新版应有 Noctalia 顶栏。按 Cmd+2 和 Cmd+1 在远端切换工作区。按 Cmd+Esc 后，本地 Niri 重新接收快捷键。若一开始就切到了 Fisher，回到查看器，按 Alt+Enter 打开启动器，Alt+2 和 Alt+1 切换工作区。需要更多行列可按 Ctrl+Shift+F12 切到 1440p，Ctrl+Shift+F11 返回 1080p。
-在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
+若画面切换卡顿，先确认已重开 Fisher 的查看器，再检查 Coral 的远程工作区是否瞬间切换。参见[[file:smoothen-guide.org::#coral-vnc-bandwidth][传输量与编码]]。在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
 重装清空数据盘后要重新获取凭据和证书。启用此功能无需修改七字段安装包。
 
 2026-12-26 旧版服务实测时 Coral 本地已经登录。两个系统服务已启用，Fisher 通过 Tailscale 直连正式端口，证书校验、登录、画面、键鼠和重连通过。
@@ -1252,13 +1252,19 @@ Coral 旧的锁文件差异保存在 Git stash。新服务使用独立账号，�
 =home/linux/gui/niri/conf/config.kdl= 和 =keybindings.kdl= 中的本机控制移到同目录的 =spawn-at-startup.kdl= ，远程不加载这些指令。
 [[file:../tests/coral-desktop.py][测试]]测量终端行列，检查顶栏、按键、分辨率及断线重连。[[file:smoothen-guide.org::#coral-desktop][手记]]记录旧版现场尺寸和新版隔离测试结果。此改动切换时会重启远程会话，先保存工作，无需重新生成凭据。
 
-**** 未提交 · 2026-12-27，把终端和桌面的快捷键分开
+**** 49780ef · 2026-12-27，改用 Remmina，把终端和桌面的快捷键分开
 
 上一版把所有 Mod 组合交给 Alt，导致 tuios 的 Alt+Q 可能关掉整个终端。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程模块]]恢复 Super，从 =keybindings.kdl= 提取少数桌面动作并加上 Alt 备用组合。用 Alt+方向键移动桌面焦点，Alt+H/J/K/L 留给 tuios。按键的传递顺序见[[file:smoothen-guide.org::#coral-desktop][操作手记]]。
 [[file:../tests/coral-desktop.py][回环测试]]把测试窗口改为记录键盘字节。核对九组 Alt 组合到达 Foot，再用 Super+2 和 Alt+1 切换。列最大化测试改用 Alt+F11，向左聚焦改用 Alt+左。本页、手记和交接页同步说明实测范围。
 
 =secrets/default.nix= 将启动器调用的程序从 TigerVNC 换成 Remmina，旧软件仍可单独使用。=secrets/coral-desktop.py= 先验证证书并登录，再创建无密码的临时连接文件。Remmina 只连接本机 Unix 套接字。它使用独立的运行目录，避免把连接转交给已有的 Remmina 窗口。=tests/coral-desktop.py= 读取该文件核对抓键、全屏、缩放与本机连接地址。两个隔离桌面间的图形测试已验证 Cmd 透传和释放，详见[[file:smoothen-guide.org::#coral-desktop][手记]]。
 已有凭据的机器无需重新登记。Fisher 切换后使用新查看器，Coral 切换后应用新版键位。先保存远程工作，切换 Coral 会重启独立桌面。
+
+**** 未提交 · 2026-12-27，补记 49780ef 的验证范围，减少远程桌面传输量
+
+本页、手记和交接页补记提交号。Fisher 与 Coral 构建成功，Coral 仓库已快进。隔离环境使用 Fisher 构建的启动器验证 Cmd+Esc 可重复切换，服务器断开后查看器退出。双机已激活 =49780ef= ，远程 Foot 已扩大到 272 列、60 行。旧 tuios 的缺行现象需用户确认。
+
+原版每次切换都在发大量未经压缩的像素。=secrets/coral-desktop.py= 现在写入画质 2，依次请求 Tight、ZRLE、Raw。Fisher 切换后重新连接即可用压缩。=modules/nixos/desktop/networking/remote-desktop.nix= 只关闭远程 Biri 的合成器动画，减少滑动时反复刷新。Coral 需要切换系统，先保存远程工作。=tests/coral-desktop.py= 验证连接文件并加入可选双层桌面流量测量。[[file:smoothen-guide.org::#coral-vnc-bandwidth][测试方法和实测表]]区分了空白背景与正式壁纸。
 
 *** 按功能回查 E 之后的源码
 

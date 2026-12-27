@@ -46,6 +46,8 @@ let
     '';
     "spawn-at-startup.kdl" = pkgs.writeText "coral-virtual-session.kdl" ''
       xwayland-satellite { off; }
+      // Avoid transmitting a screenful of intermediate frames over VNC.
+      animations { off; }
       spawn-at-startup "noctalia"
       spawn-at-startup "foot"
       binds {

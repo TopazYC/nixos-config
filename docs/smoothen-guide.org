@@ -92,12 +92,16 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 [[#coral-desktop][Biri 复用 Niri]]。=home/linux/gui/niri/conf/config.kdl= 和 =keybindings.kdl= 把本地专用的启动命令和按键移到 =spawn-at-startup.kdl= 。
 =modules/nixos/desktop/networking/remote-desktop.nix= 组合共享配置和远程专用文件，原先将远程 Mod 统一设成 Alt，后来发现会拦截 tuios 的按键。=tests/coral-desktop.py= 增加窗口大小、终端网格、顶栏、启动器、工作区和切换分辨率的验收。
 
+** 49780ef · 2026-12-27，改用 Remmina 并保留 tuios 快捷键
+
+2026-12-27，基于 =571008d= 。=modules/nixos/desktop/networking/remote-desktop.nix= 恢复 Super，给少量按键提供 Alt 备用组合。=tests/coral-desktop.py= 检查九组 Alt 按键是否真正到达终端，另测 Super 切换工作区。=secrets/default.nix= 把查看器换成 Remmina，=secrets/coral-desktop.py= 生成临时连接配置，测试同步检查配置和进程隔离。三份文档归档上一版，更新[[#coral-desktop][按键和行列数的排查方法]]。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-27，基于 =571008d= 。=modules/nixos/desktop/networking/remote-desktop.nix= 恢复 Super，给少量按键提供 Alt 备用组合。=tests/coral-desktop.py= 检查九组 Alt 按键是否真正到达终端，另测 Super 切换工作区。=secrets/default.nix= 把查看器换成 Remmina，=secrets/coral-desktop.py= 生成临时连接配置，测试同步检查配置和进程隔离。三份文档归档上一版，更新[[#coral-desktop][按键和行列数的排查方法]]。
+基于 =49780ef= ，三份文档补记激活和性能实测。=secrets/coral-desktop.py= 指定压缩编码，=modules/nixos/desktop/networking/remote-desktop.nix= 关闭虚拟桌面动画，=tests/coral-desktop.py= 加入流量测量。详见[[#coral-vnc-bandwidth][大幅刷新时怎样减小传输量]]。
 
 * Coral 停在登录界面，能从 Fisher 打开桌面吗？
 :PROPERTIES:
@@ -128,7 +132,34 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 按 Cmd+2 时，Fisher 上的 Niri 最先有机会切换工作区。查看器要申请暂时停用本地快捷键，才能把这组键送给 Coral。Fisher 的 =keybindings.kdl= 给 Cmd+Esc 设置 =allow-inhibiting=false= ，它仍由本地响应。只有当前窗口已发出申请，这个开关才有作用。
 旧版 TigerVNC 1.16.2 用 Ctrl+Alt+G 抓键盘，Ctrl+Alt+Enter 切全屏。Fisher 的版本链接 FLTK 1.3.11 和 X11，抓键盘后仍可能被外层 Niri 截住。先用 Cmd+2 观察哪边切换，避免用关闭窗口的键试错。
 =571008d= 让全部 Mod 变成 Alt，导致 Alt+Q 可能关闭整个 Foot。现在 =builtins.readFile= 读取共享键位，按行筛选单行定义，仅为回车、空格、方向键、工作区数字、O 和 Shift+F 增加 Alt 副本。改成多行语法后要复查副本。Alt+F11 单独控制整列宽度。Alt+H/J/K/L、F、R、Q、T、S 继续传给终端里的 tuios。
-2026-12-27，隔离测试用 =stty raw -echo= 让临时终端直接交出按键字节，逐个比对上述九个 Alt 组合收到的 Esc 前缀和字母。另在两层临时 Biri 之间用原生 Wayland 的 Remmina 1.4.44 和启动器生成的临时 VNC 配置验证。查看器聚焦时 Cmd+2 切换内层，Cmd+Esc 后 Cmd+3 切换外层。鼠标离开窗口可能释放抓取。实际窗口为 1920×1080。远端切到 2560×1440 时，查看器仍占满本地屏幕，鼠标从本地 (1600,810) 映射到远端 (2132,1078)，切回 1080p 后为 (1599,809)。这是模拟输入，实体 Fisher 的键盘、真实网络和原 tuios 会话仍需验收。
+2026-12-27，隔离测试用 =stty raw -echo= 让临时终端直接交出按键字节，逐个比对上述九个 Alt 组合收到的 Esc 前缀和字母。另在两层临时 Biri 之间用原生 Wayland 的 Remmina 1.4.44 和启动器生成的临时 VNC 配置验证。查看器聚焦时 Cmd+2 切换内层，按 Cmd+Esc 后 Cmd+3 切换外层。连续按两次 Cmd+Esc 可恢复向内层转发。断网模拟中关闭测试服务器连接，查看器随之退出。鼠标离开窗口可能释放抓取。实际窗口为 1920×1080。远端切到 2560×1440 时，查看器仍占满本地屏幕，鼠标从本地 (1600,810) 映射到远端 (2132,1078)，切回 1080p 后为 (1599,809)。这是模拟输入，实体 Fisher 的键盘、真实网络和原 tuios 会话仍需验收。
+
+*** 为什么一次切换能占满上传
+:PROPERTIES:
+:CUSTOM_ID: coral-vnc-bandwidth
+:END:
+
+一句话概括：Remmina 和 WayVNC 原先选成了逐像素发送的 Raw。现在优先压缩，还让远程 Biri 直接显示切换结果。
+
+1. 只更新 Fisher 并运行 =just local= 后，关闭原查看器，重新执行 =coral-desktop= 。每次启动才会生成新配置。先体验压缩，无需重启 Coral。
+2. 再保存远端文件，在 Coral 更新并执行 =just local= 。这会重启 Biri、关闭其中的应用。新连接里 Cmd+2 和 Cmd+1 直接切换工作区。两台机器的本地 Niri 仍有动画。
+3. 对比同一分辨率、同样的工作区和切换次数，观察 Coral 上传与 Fisher 下载。显示的 MB/s 是每秒字节数，Mb/s 是每秒比特数，1 MB/s 等于 8 Mb/s。
+
+客户端登录后用 RFB 的 SetEncodings 消息按偏好列出解码器，服务端从支持的项目中选择。=49780ef= 只设置全屏、缩放、抓键，[[https://remmina.gitlab.io/remminadoc.gitlab.io/vnc__plugin_8c_source.html][Remmina VNC 插件]]缺省画质 9 没有列出 Tight 和 ZRLE。隔离测试的 WayVNC 调试日志确认最终选了 Raw 和 XRGB8888。一个像素占四字节，1920 × 1080 × 4 约为 8.29 MB。移动工作区时很多像素一起改变，连续发送整屏容易让画面排队。静止时只需发送少量变化区域。
+
+Fisher 的 =secrets/coral-desktop.py= 在临时连接文件里指定 =quality= 为 2，并把 =encodings= 设成 =tight zrle raw= 。Tight 可以按图块内容选择不同压缩方式，复杂区域可能采用有损 JPEG。ZRLE 在图块内合并重复颜色并无损压缩，适合大块纯色和文字。Raw 保留作兼容回退。Coral 的远程专用 =spawn-at-startup.kdl= 加入 =animations { off; }= ，跳过合成器的中间帧，应用自己播放的视频或动画仍会刷新。未降低分辨率、色深或帧率上限。
+
+2026-12-27 在 Fisher 做两层无头 Biri 64218b5 回环，Remmina 1.4.44、WayVNC 0.10.2、Neat VNC 1.0.4。每次把工作区从终端切到空桌面再切回，做两轮。按每次 1.15 秒统计登录和首屏之后服务端发来的 RFB 字节，排除 TLS 和隧道开销。下表每格单位为 MB，表示四次切换的总量。前两列用临时家目录的空背景，第三列另接入配置指定的 Nix 壁纸。
+
+| 编码 | 空背景，开动画 | 空背景，跳过动画 | 配置壁纸，跳过动画 |
+|------+----------------+------------------+--------------------|
+| Raw，原版 | 95.78 | 32.58 | 未单测 |
+| Tight，画质 2 | 10.41 | 2.15 | 2.56 |
+| Tight，画质 1 | 8.22 | 1.94 | 未单测 |
+| ZRLE | 3.63 | 0.42 | 4.23 |
+
+实际新旧构建配相同壁纸及模拟文字复测，旧版 Raw 加动画 141.82 MB，新版 Tight 关闭动画 2.56 MB。测试用服务器调试日志核对编码。空背景下 ZRLE 更省，综合壁纸与文字后选 Tight 画质 2。数字随背景、动画调度和窗口内容变化，不代表实机延迟或固定带宽上限。
+复测可在 Fisher 的下文回环测试命令末尾追加 =--measure= 。它使用 PATH 中的 Remmina 和临时背景，建立两层私有桌面，打印四次切换的字节数，避免抓取当前会话的键盘。
 
 *** 远程桌面怎样复用配置
 Fisher 和 Coral 的本地 Niri 继续使用原来的启动项。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程模块]]用 =pkgs.linkFarm= 在 Nix store 拼出一个目录。
@@ -140,7 +171,7 @@ Fisher 和 Coral 的本地 Niri 继续使用原来的启动项。[[file:../modul
 现在复用 =windowrules.kdl= 的 =open-maximized true= ，远程启动的 Foot 沿用配置的字体家族，用 9.5 磅取代 13 磅。本地字号不变。
 保留 1 倍缩放，默认仍为 1080p。尝试 0.75 倍时，WayVNC 起初报告逻辑尺寸，取帧时要求客户端调整大小，不支持该扩展的测试客户端断开。最终改用按键切换真实输出模式。
 [[file:../tests/coral-desktop.py][隔离测试]]测得 272 列、60 行，Biri 64218b5 与 Noctalia 5.8.0 显示顶栏和启动器。另在 Xvfb 的 TigerVNC 1.16.2 窗口里发送键盘事件，Alt+1、Alt+2、Alt+Enter 及两种分辨率来回切换均通过。
-这组测试使用临时家目录和模拟 sudo，不能证明原 tuios 会话已正确重排。若仍缺行，先比较同一终端内外的行列数及新旧会话。
+2026-12-27 实机 =49780ef= 已激活，两个远程 Foot 为 1904×1030，外层终端为 272 列、60 行，观测到的内层终端为 124 列、53 行，已能容纳。未读取终端内容，缺行是否消失仍需使用者确认。若仍缺行，先比较同一终端内外的行列数及新旧会话。
 
 ** 凭据如何从 Coral 交到查看器
 - *生成一次* 。[[file:../hosts/coral/provision.py][coral-provision vnc]] 核对登记文件、主机公钥和已有接收者，通过固定主机公钥的 SSH 在 Coral 上运行 OpenSSL。它生成 16 字节随机口令、证书和私钥，SOPS 在 Coral 上加密，SSH 回传两份密文。重复运行会拒绝覆盖。

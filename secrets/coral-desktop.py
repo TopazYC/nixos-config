@@ -102,8 +102,11 @@ async def display(binary, remote, upstream):
     with tempfile.TemporaryDirectory(prefix="coral-", dir="/tmp") as tmp:
         path = str(Path(tmp) / "display.sock")
         profile = Path(tmp) / "coral.remmina"
+        # Remmina's default quality (9) omits Tight and ZRLE. With wayvnc
+        # 0.10.2 this negotiated Raw, even on a slow link.
         profile.write_text(
             f"[remmina]\nname=Coral\nprotocol=VNC\nserver=unix://{path}\n"
+            "quality=2\nencodings=tight zrle raw\n"
             "keyboard_grab=1\nscale=1\nviewmode=4\n")
         with socket.socket(socket.AF_UNIX) as listener:
             listener.setblocking(False)

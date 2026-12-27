@@ -4,6 +4,7 @@ import json
 import os
 import re
 import runpy
+import shutil
 import signal
 import socket
 import ssl
@@ -14,6 +15,7 @@ import tempfile
 import time
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 
 def read(sock, size):
@@ -95,7 +97,7 @@ def wait_for(proc, check):
     raise TimeoutError(str(proc.args))
 
 
-def main(system, root):
+def main(system, root, measure=None):
     def unit(name):
         text = (system / f"etc/systemd/system/coral-{name}.service").read_text()
         env = dict(re.findall(r'^Environment="([^=]+)=(.*)"$', text, re.M))
@@ -113,9 +115,15 @@ def main(system, root):
         "[weather]\nenabled = true", "[weather]\nenabled = false").replace("/home/Topaz/", f"{root}/"))
     # Measure the PTY after Foot receives the compositor's initial bounds.
     (root / ".config/foot").mkdir()
+    sample = ""
+    if measure is not None:
+        (root / "sample").write_text("".join(
+            f"{n} | sample terminal text 1234567890 | window resize tests and some numbers {n*139}.\n"
+            for n in range(300)))
+        sample = "cat sample; "
     (root / ".config/foot/foot.ini").write_text(
         "[main]\ndpi-aware=no\nresize-keep-grid=no\n"
-        "shell=/bin/sh -c 'sleep 0.5; stty size >> grid; stty raw -echo; cat > keys'\n"
+        f"shell=/bin/sh -c 'sleep 0.5; stty size >> grid; {sample}stty raw -echo; cat > keys'\n"
         "[csd]\npreferred=none\n")
     state = root / "state"
     state.mkdir(mode=0o700)
@@ -180,6 +188,12 @@ def main(system, root):
                 return connect(address, state)
             except ConnectionRefusedError:
                 return None
+
+        if measure is not None:
+            with wait_for(viewer, ready):
+                pass
+            measure(address, state, binary, env)
+            return
 
         with wait_for(viewer, ready) as sock:
             def chord(*keysyms):
@@ -254,6 +268,7 @@ config = configparser.ConfigParser()
 config.read(sys.argv[-1])
 profile = config["remmina"]
 assert profile["protocol"] == "VNC" and profile["keyboard_grab"] == "1"
+assert profile["quality"] == "2" and profile["encodings"].split() == ["tight", "zrle", "raw"]
 assert profile["scale"] == "1" and profile["viewmode"] == "4"
 assert profile["server"].startswith("unix:///") and "password" not in profile
 assert os.environ["GDK_BACKEND"] == "wayland" and "DBUS_SESSION_BUS_ADDRESS" not in os.environ
@@ -286,6 +301,52 @@ open(__file__ + '.ok','x').close()
     print("OK: launcher, private viewer socket, untrusted certificate rejected")
 
 
+async def measure_switches(address, state, binary, env):
+    """Count decrypted server bytes only, excluding initial login and first paint."""
+    client = runpy.run_path(str(Path(__file__).resolve().parents[1] / "secrets/coral-desktop.py"))
+    reader, writer = await asyncio.open_connection(*address)
+    await client["login"](reader, writer, (state / "certificate").read_text(),
+                          (state / "password").read_bytes())
+
+    class Meter:
+        total = 0
+
+        async def read(self, size):
+            data = await reader.read(size)
+            self.total += len(data)
+            return data
+
+    meter = Meter()
+    task = asyncio.create_task(client["display"](shutil.which("remmina"), meter, writer))
+    try:
+        await asyncio.sleep(3)
+        assert meter.total > 0 and not task.done()
+        totals = []
+        for workspace in ["2browser", "1terminal"] * 2:
+            before = meter.total
+            subprocess.run([binary, "msg", "action", "focus-workspace", workspace],
+                           env=env, check=True)
+            await asyncio.sleep(1.15)
+            assert not task.done() and meter.total > before
+            totals.append(meter.total - before)
+        print(f"Four switches: {totals}, total {sum(totals)} RFB bytes")
+    finally:
+        writer.close()
+        await asyncio.wait_for(task, 6)
+
+
+def measure_in_private_viewer(system, outer):
+    # Use a second headless desktop so Remmina never grabs the user's keyboard.
+    def start_viewer(*_):
+        with tempfile.TemporaryDirectory() as inner, patch.dict(
+            os.environ, XDG_RUNTIME_DIR=str(outer), WAYLAND_DISPLAY="vnc-wayland",
+            LIBGL_ALWAYS_SOFTWARE="1",
+        ):
+            main(system, Path(inner), lambda *args: asyncio.run(measure_switches(*args)))
+    main(system, outer, start_viewer)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="coral-desktop-") as tmp:
-        main(Path(sys.argv[1]).resolve(), Path(tmp))
+        run = measure_in_private_viewer if sys.argv[2:] == ["--measure"] else main
+        run(Path(sys.argv[1]).resolve(), Path(tmp))
