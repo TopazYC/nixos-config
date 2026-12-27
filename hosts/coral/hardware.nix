@@ -25,4 +25,10 @@
 
   # Both Iris Xe and Arc use iHD for VA-API. Keep this outside the hardware scan.
   hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
+
+  # Follow the GPUs by PCI location even if the renderD numbers swap at boot.
+  modules.desktop.remote-desktop.streamDevices = {
+    headless = "/dev/dri/by-path/pci-0000:03:00.0-render"; # Arc A370M
+    main = "/dev/dri/by-path/pci-0000:00:02.0-render"; # Iris Xe
+  };
 }

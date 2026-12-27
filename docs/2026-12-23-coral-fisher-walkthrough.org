@@ -23,7 +23,8 @@
 | 已装过一次，准备重装 | [[#reinstall][重装清单]] | 知道哪些可以复用，哪些必须更新 |
 | 只想读代码或查一个提交 | [[#start][按问题读]]、[[#history][从头读]]、[[#after-e][接着 E 读]]、[[#coral-dev][coral-dev 和未提交改动]] | 看懂每次改动前后的区别，找到源码和验证结果 |
 | 想少敲几行检查命令 | [[#coral-test][检查脚本速查]] | 选一项运行，Bash 和 Nu 均可 |
-| 在 Fisher 打开独立图形桌面 | [[#coral-desktop][第 9 步的桌面验收]] | 正式 Coral 可以停在本地登录界面，远程窗口独立保留。 |
+| 在 Fisher 打开独立图形桌面 | [[#coral-desktop][第 9 步的桌面验收]] | 正式 Coral 可以停在登录界面。用「Coral · 无头桌面」串流，或用原来的「Coral」连接 WayVNC。 |
+| 双屏选错了显示器，或想改变分辨率 | [[file:smoothen-guide.org::#coral-stream-mode][自动选屏与手动模式]] | 先退出当前串流，在目标屏的终端运行 =coral-stream headless auto= 。 |
 | 让 Coral 保存 Fisher 的 Garden | [[#restic-garden][备份与重装须知]] | 分清空目录、已初始化的仓库和可恢复的快照。 |
 | 遇到报错或想看实测 | [[#trouble][按现象排查]]、[[#evidence][分版本验证记录]] | 判断能否安全重试，分清模拟测试和实机结果 |
 
@@ -601,7 +602,8 @@ curl -4 -I --max-time 15 https://www.baidu.com/
 新版会显示 =Encrypting PKU credentials with host+tpm2.= 或 =Encrypting PKU credentials with host.= 。
 旧镜像只有明文保存功能。要确认当前版本，运行 =systemctl cat coral-pku.service= ，检查是否有 =LoadCredentialEncrypted= 。
 如果是从旧版 Coral 升级，可以先[[#pku-migration][检查原账号是否已自动迁移]]，不必为了检查而重新输入密码或重启服务。
-需要无线备用时，趁还在机器旁拔线测试，确认无线能访问外网，再插回网线，等有线地址稳定至少 30 秒，确认外网恢复后 Wi-Fi 断开。
+2026-12-27，Coral 的 NetworkManager 1.58.1 拒绝加载两份备用无线配置。[[file:clash-verge.org::#coral-control-dns][隔离复现与适用范围]]。修复并确认能加载前，保留有线连接，尤其不要远程拔线验收。
+确认加载后，趁还在机器旁拔线测试，确认无线能访问外网，再插回网线，等有线地址稳定至少 30 秒，确认外网恢复后 Wi-Fi 断开。
 用校园网在线列表核对 Coral 最终只占一个席位。若仍停在可用的 Wi-Fi，查看日志，切回失败后约 5 分钟才会重新尝试有线登录。
 
 联网后用 =git -C ~/nixos-config status --short= 检查仓库。若还没有 .git，以 Topaz 身份执行下列命令。
@@ -1150,7 +1152,9 @@ ssh-keygen -lf ~/.ssh/github_sign.pub
 :CUSTOM_ID: coral-desktop
 :END:
 
-这是正式系统的可选验收。安装盘、首次安装代和回退到 =CoralInstall= 的系统都没有这个服务。
+这是正式系统的可选验收。安装盘、首次安装代和回退到 =CoralInstall= 的系统都没有这个服务。先开通独立桌面，之后可用 WayVNC 或 Sunshine 访问同一组窗口。主屏镜像另需在 Coral 登录 Niri。三种入口的区别见[[#coral-viewer-choice][选择查看器]]。
+
+**** 首次开通或重装恢复
 需要先按第 8 步登记 Coral，并在 Fisher 上启用验证过的 SSH 别名。首次开通时，在 Fisher 的系统仓库运行以下命令。
 它通过 SSH 在 Coral 上生成一套新凭据，回传的只有两份密文。已经有两份文件就跳过，程序也会拒绝覆盖。
 
@@ -1162,7 +1166,11 @@ nix run .#coral-provision -- vnc ~/Projects/secrets/secrets/coral.yaml
 确认私有仓库的 =.sops.yaml= 按第 8 步区分接收者。将规则、=secrets/coral-vnc.yaml= 和 =secrets/coral-vnc-server.yaml= 提交并推送。
 在系统仓库执行 =nix flake update mysecrets= ，将锁文件和配置一起交给两台机器。先保存远程窗口里的工作，本次迁移会重启桌面。
 在两台机器各自的系统仓库执行 =just local= 。仅设置下一次启动生效时，要等两台机器都进入新代。
-缺少两份密文时正式系统不启用此功能。换主机密钥后，移出旧的两份密文，重新登记并生成一对新文件。
+[[file:../hosts/coral/secrets.nix][正式 Coral 配置]]要求两份 VNC 密文同时存在，缺任意一份都会关闭独立桌面。按需串流服务端也跟随这个开关。若只有一份，先从私有仓库恢复同一对文件。若换了主机密钥，备份并移出旧的一对文件，重新登记并生成新的一对。不要为修复查看器条目而重做凭据。
+
+已登记并且两端已使用同一对密文时，跳过生成步骤。要从 Fisher 上的工作区更新，先保存独立桌面里的工作，按[[#coral-remote-deploy][远程部署]]更新 Coral，再在 Fisher 激活自己的配置。远程部署不会替你更新 Coral 的 Git 工作区。只构建还不会把新命令加入当前系统。[[file:smoothen-guide.org::#coral-stream-transition][这次单独安装启动器]]是开发时的过渡安排，重装按正常部署流程即可。
+
+**** 核对常驻服务
 在 Coral 上运行下面的检查，或在仓库根目录用 =nu installer/coral-test/check.nu desktop= 。
 
 #+name: coral-test-desktop-both
@@ -1176,13 +1184,36 @@ ss -ltn 'sport = :5900'
 两行 =active= 说明进程活着。再核对最后一张表中本地监听地址是否为上一行的 Tailscale IPv4 加端口 5900。
 尚未获得地址时服务可能正在等待。若出现通配监听或校园网地址，暂停连接并排查监听来源。
 
+这里查的是独立桌面和备用 VNC。Sunshine 由 Fisher 发起连接时按需启动，空闲时不应靠查找常驻 Sunshine 进程来判断成败。无需打开通用的 =services.sunshine= ，也无需把串流端口转发到公网。
+
+**** 选择查看器
+:PROPERTIES:
+:CUSTOM_ID: coral-viewer-choice
+:END:
+
+| 在 Fisher 要做什么 | 直接双击 Remmina 条目 | 从终端启动 | 退出查看器 |
+|---------------------+-----------------------+------------+------------|
+| 登录前操作独立桌面 | Coral · 无头桌面 | =coral-stream headless= | Ctrl+Alt+Shift+Q |
+| 按焦点屏的物理尺寸、刷新率和缩放连接 | 使用右侧命令，默认条目固定为 1080p60 | =coral-stream headless auto= | Ctrl+Alt+Shift+Q |
+| 和 Coral 本地用户共同操作主屏 | Coral · 主屏镜像 | =coral-stream main= | Ctrl+Alt+Shift+Q |
+| 用 WayVNC 接回独立桌面 | Coral | =coral-desktop= | Remmina 顶栏断开 |
+
+先让 Coral 保持在 greetd，在 Fisher 双击「Coral · 无头桌面」。等独立的 Moonlight 窗口出现，打开临时终端，输入一行文字，退出查看器再重连，确认窗口还在。SSH 自动配对，不需要手填 PIN。双屏时把焦点放在目标屏的终端再启动 =auto= 。配对期间切换焦点不会改选屏幕。如何预览和覆盖参数见[[file:smoothen-guide.org::#coral-stream-mode][分辨率与缩放]]。
+
+随后在 Coral 本地登录 Niri，再试「Coral · 主屏镜像」。物理屏幕上的人能看到你的操作。主屏和无头桌面各有自己的窗口，注销主屏会结束主会话。不要通过重启 Biri 来断开串流。
+
+**** 验收 WayVNC 备用通道
 在 Fisher 重新打开系统安装的 Remmina，双击 Coral。只在刚主动发起连接时，在「Fisher · sudo · Coral 远程桌面」输入 Fisher 的 sudo 密码。[[file:smoothen-guide.org::#coral-remmina-profile][启动器]]自动验证证书和登录，再全屏显示桌面。也可以在普通终端执行 =coral-desktop= 。取消图形授权后若出现连接失败提示，关闭后再双击即可。保持 Coral 本地停在登录提示，远程按 Cmd+Space 打开新终端。
 新版应有 Noctalia 顶栏。抓键时 Cmd+2 和 Cmd+1 切换 Biri 工作区，Cmd+Enter 打开启动器。聚焦 tuios 时按 Alt+2 和 Alt+1，只有终端内部的工作区应当变化。单按右 Ctrl 或点 Remmina 工具栏的键盘按钮切换抓键。Cmd+Esc 只控制 Niri 对当前窗口的快捷键放行。
 若画面切换卡顿，先确认已重开 Fisher 的查看器，再检查 Coral 的远程工作区是否瞬间切换。参见[[file:smoothen-guide.org::#coral-vnc-bandwidth][传输量与编码]]。在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
 重装清空数据盘后要重新获取凭据和证书。启用此功能无需修改七字段安装包。
 
+**** 找回连接与确认测试边界
+
+两端更新后若看不到新连接，退出并重开 Remmina。恢复条目只需把相应的 =coral-headless.remmina= 或 =coral-main.remmina= 移到资料目录外备份，再激活 Fisher。无需重置 VNC 密码。参见[[file:smoothen-guide.org::#coral-remmina-stream][使用条件与双机验收]]。2026-12-27 已在 Coral 本地登录后验证并发和独立退出。另一次[[file:smoothen-guide.org::#coral-stream-prelogin][冷启动停在 greetd]] 时，命令行与 Remmina 的无头串流均通过画面和键鼠测试。此时主屏尚未启动。若刚开机连不上，先按[[#ssh-check][SSH 验收]]和[[file:clash-verge.org::#coral-nostate][Tailscale 诊断]]检查网络。
+
 2026-12-26 旧版服务实测时 Coral 本地已经登录。两个系统服务已启用，Fisher 通过 Tailscale 直连正式端口，证书校验、登录、画面、键鼠和重连通过。
-[[file:smoothen-guide.org::#coral-desktop][实测记录]]区分了临时测试和正式服务。冷启动停在 greetd、本地登录注销和图形查看器仍待验证。
+[[file:smoothen-guide.org::#coral-desktop][实测记录]]区分了临时测试和正式服务。2026-12-27 冷启动时对 WayVNC 只验证了 RFB 握手，完整 VNC 登录及跨本地登录、注销仍待验证。
 
 *** 让 Coral 接收 Garden 备份
 :PROPERTIES:
@@ -1493,7 +1524,7 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 **** e80a63b · 2026-12-27，验证 Sunshine 的两种画面来源
 
-基于 =bb07c97= ，只更新本教程、[[file:smoothen-guide.org::#coral-sunshine-test][实验手记]]和[[file:smoothen-handoff.org::#coral-desktop][交接页]]。[[file:../modules/nixos/desktop.nix][主 Niri]]需先在 Coral 登录，[[file:../modules/nixos/desktop/networking/remote-desktop.nix][独立 Biri]]由系统在开机时启动。Fisher 的 Moonlight 已分别收到两路画面。当时尚未实测键鼠隔离和登录前连接，安装、恢复和日常操作继续使用[[#coral-desktop][原有 WayVNC 流程]]。
+同一个 =e80a63b= 还包含上一节的 Codex 改动。就 Sunshine 而言，这一版只更新本教程、[[file:smoothen-guide.org::#coral-sunshine-test][实验手记]]和[[file:smoothen-handoff.org::#coral-desktop][交接页]]。[[file:../modules/nixos/desktop.nix][主 Niri]]需先在 Coral 登录，[[file:../modules/nixos/desktop/networking/remote-desktop.nix][独立 Biri]]由系统在开机时启动。最初临时指定 Intel 驱动，关闭输入，通过 SSH 转发收到两路画面。此时没有新启动器，安装和恢复继续使用 WayVNC。后续才补齐键鼠和登录前连接。
 
 **** ff5bf16 · 2026-12-27，Coral 用实机扫描结果替换通用模板
 
@@ -1501,11 +1532,44 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 [[#coral-hardware][第二章]]解释为什么现场重扫不会改变分区，[[#check-partitions][第 3 步]]说明何时选自动模式。已有系统不需要重新安装。
 本教程把[[#hardware-check][硬件复核]]放在正式部署前，新增 =hardware= 菜单项，由 =installer/coral-test/sync.py= 生成到 =check.nu= 和 =check.sh= 。两版只打印扫描结果，备份、替换和[[#hardware-sync][同步回 Fisher]]由操作者单独完成。
 
-**** 未提交 · 2026-12-27，集中硬件设置并验证 Sunshine 键鼠
+**** c2574d7 · 2026-12-27，集中硬件设置并验证 Sunshine 键鼠
+:PROPERTIES:
+:CUSTOM_ID: coral-stream-input-history
+:END:
 
 基于 =ff5bf16= 。[[file:../hosts/coral/default.nix][主机入口]]原先直接导入硬件扫描文件，并在入口选择内核、引导和安装版存储模块。现在改为导入[[file:../hosts/coral/hardware.nix][主机硬件模块]]。手写设置和新增的 Intel iHD 驱动都放在这里，自动扫描仍只替换原来的文件。Coral 与 CoralInstall 已求值、构建，两块 Intel GPU 都在新驱动目录下通过 VA-API 测试。未切换系统。
 
 [[file:../overlays/sunshine-wayland/default.nix][独立覆盖包]]用[[file:../overlays/sunshine-wayland/wayland-input.patch][补丁]]接入[[file:../overlays/sunshine-wayland/wayland-input.inc][Wayland 虚拟键鼠]]。Fisher 通过 Moonlight 分别控制 Coral 的无头桌面和已登录主屏。两次均观察到预期按键、指针移动、点击和滚动。[[file:smoothen-guide.org::#coral-sunshine-input][手记]]记录做法与边界，[[file:smoothen-handoff.org::#coral-desktop][交接页]]保留部署结论。未启用常驻 Sunshine，安装和恢复仍按[[#coral-desktop][WayVNC 流程]]。
+
+=imports= 把两个文件的选项合并。=lib.mkIf config.coral.install= 只给安装配置增加 USB、SCSI、VirtIO 等模块，确保替换扫描文件后安装盘仍能访问存储。=hardware.graphics.extraPackages= 提供应用所需的 Intel 用户空间驱动。启动盘和硬件重扫步骤因此仍只覆盖扫描结果。此提交尚未指定两路串流各用哪块显卡。
+
+再从构建读到运行。=overlays/sunshine-wayland/default.nix= 派生一个独立软件包，生成 Wayland 接口并链接所需库。=wayland-input.patch= 更换 libvirtualhid 的键鼠创建函数，=wayland-input.inc= 把按键和鼠标事件送到捕获画面的那个 Wayland 会话。程序不必写入系统的虚拟输入设备。[[file:smoothen-guide.org::#coral-sunshine-input][按 Shift+A 的逐步讲解]]可以对照这三个文件阅读。三份文档也在此版补记了旧提交号、硬件文件的分工和键鼠实验边界。
+
+**** 未提交 · 2026-12-27，保留 WayVNC，增加两个 Remmina 串流入口
+:PROPERTIES:
+:CUSTOM_ID: coral-stream-worktree
+:END:
+
+基于 =c2574d7= 。以下是已暂存的首版，两个串流条目都固定请求 1080p60。过去需要手动启动临时服务，视频也封装进 SSH。现在双击条目就能按需配对，视频走 Tailscale 上的原生 UDP。独立桌面和主屏可同时连接。原来的 =Coral= 仍可用于恢复。操作见[[#coral-viewer-choice][第 9 步]]，工具与语法见[[file:smoothen-guide.org::#coral-stream-code][从 Nix 模块到 Python 进程]]。
+
+- [[file:../hosts/coral/hardware.nix][硬件模块]]新增两项显卡映射。=headless= 对应 Arc A370M，=main= 对应 Iris Xe。用 PCI 位置找到渲染设备，不依赖启动时的编号。重新扫描仍只更新 =hardware-configuration.nix= 。
+- [[file:../secrets/default.nix][Fisher 的登记配置]]把现有的 =enrolled= 布尔值交给客户端开关。[[file:../modules/nixos/desktop/networking/coral-stream.nix][新模块]]用 =writeShellScriptBin= 生成选好角色和依赖的命令。Coral 开启独立桌面且有显卡映射时才装服务端。Fisher 的 Home Manager 在激活时用 =install -Dm600= 补齐缺失的普通文件，让 Remmina 可以保存更改。两端用固定链接指向不同的 Nix store 启动器。未修改全局 Sunshine 服务或防火墙。
+- [[file:../modules/nixos/desktop/networking/coral-stream.py][Python 启动器]]用 SSH 建立控制连接并临时转发配对端口。等待 Moonlight 写好证书后，Sunshine 改为只绑定 Tailscale 地址，客户端用同一证书直连。每种模式有独立的锁、端口和临时目录，正常退出时清理对应实例。现有 WayVNC 继续运行。
+- [[file:../tests/coral-stream.py][双机测试]]在 Fisher 的两个临时 Biri 中分别运行 Remmina，检查两个 Moonlight 窗口、六个 UDP 监听端口和分步退出。需要显式启用实机测试，会连接已登录的主屏，不加入安装检查菜单。[[file:smoothen-guide.org::#coral-remmina-stream][配置手记]]记录版本、用法、复验与签名边界。[[file:smoothen-handoff.org::#coral-desktop][交接页]]保留后续构建和测试注意事项。
+
+两端系统构建通过，CoralInstall 重新求值通过。两端单独装入启动器，Fisher 补齐两个条目，未切换整套系统。双路并发、关闭主屏后保留无头、退出后释放端口均通过。随后单独验证了登录前无头串流，Remmina 一次启动超时，重试成功。Fisher 编译 Sunshine 曾耗尽内存，改由 Coral 构建自己的系统，避免重新导入未签名成品。
+
+**** 未提交 · 2026-12-27，让无头串流跟随 Fisher 的焦点屏
+
+在上一节的暂存版上继续修改，以下差异尚未暂存。先前 Moonlight 固定请求 1080p60，单改 Biri 仍要缩放画面。现在在目标屏的终端执行 =coral-stream headless auto= 即可连入。双屏时选启动命令那一刻有焦点的屏幕。想自己指定，用 =coral-stream headless 2240x1400@60 --bitrate 20 --scale 1.5= 。退出后恢复先前的虚拟输出。默认 Remmina 条目不变。完整参数和验收方法见[[file:smoothen-guide.org::#coral-stream-mode][配置手记]]。
+
+[[file:../modules/nixos/desktop/networking/coral-stream.nix][Nix 模块]]把系统选择的 Niri 加到两端命令的 PATH。[[file:../modules/nixos/desktop/networking/coral-stream.py][Python 启动器]]用 argparse 解析参数，读取 Niri 的当前输出模式。客户端只把校验过的模式和缩放数字交给远端。服务端用匹配 Biri 的套接字切换 HEADLESS-1，在 finally 中恢复，避免影响主屏。Moonlight 使用同一分辨率和帧率，启动后按进程号和窗口标题核对位置。
+
+[[file:../tests/test_coral_stream.py][tests/test_coral_stream.py]] 是未跟踪的新文件。它用模拟的输出和窗口数据测试默认档位、旋转和覆盖参数、错误输入、窗口归属及失败恢复，不需要两台机器。[[file:../tests/coral-stream.py][tests/coral-stream.py]] 则在首版的并发测试上增加 =--auto= 。它使用两块虚拟屏，启动时选中外屏，读到参数后主动切回内屏，核对窗口留在外屏，并在退出后比对 Coral 前后的模式。两机系统构建、双屏定位、自定义参数、正常与中断恢复通过。单独更新了启动器，未切换整套系统。[[file:smoothen-handoff.org::#coral-desktop][交接页]]记录尚未验证的实体双屏和实际高帧率。
+
+**** 未提交 · 2026-12-27，区分启动解析失败与控制连接超时
+
+基于 =c2574d7= ，仅更新文档。此前只记录开机等待和 fake-IP。[[file:clash-verge.org::#coral-control-dns][docs/clash-verge.org]] 增加七次启动对照，说明 [[file:../hosts/coral/pku.py][hosts/coral/pku.py]] 的一分钟重试间隔、校内域名解析和备用无线加载路径。用隔离的 Mihomo 和 NetworkManager 分别复现，另在 Coral 固定地址对比 IPv4 与 IPv6。本文补充无线验收限制和[[#tailscale][离线时的判断方法]]。[[file:smoothen-guide.org::#coral-stream-network][docs/smoothen-guide.org]] 说明何时可尝试串流，[[file:smoothen-handoff.org::#coral-desktop][docs/smoothen-handoff.org]] 保留待验项。尚未验证修复后的冷启动和无线接管。
 
 *** 按功能回查 E 之后的源码
 
@@ -1516,6 +1580,7 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 | [[#nix-trust][系统权限]] | 集中配置缓存，两端关闭 X11 转发，Coral 预置 GitHub 主机公钥 | [[file:../modules/base/nix.nix][公共 Nix 设置]]、[[file:../hosts/fisher/configuration.nix][Fisher]]、[[file:../hosts/coral/default.nix][Coral]] |
 | [[#coral-recovery][密文回退]] | 正式配置缺文件时停止，交互部署可确认改用本机副本 | [[file:../utils.nu][utils.nu]]、[[file:../hosts/coral/secrets.nix][Coral 密钥模块]] |
 | [[#network][校园网交接]] | 有线恢复先等稳定，满额先尝试无线和单条释放 | [[file:../hosts/coral/pku.py][pku.py]]、[[file:../hosts/coral/test_pku.py][离线测试]] |
+| [[#coral-viewer-choice][独立桌面和主屏]] | 开机运行 Biri 和 WayVNC，按需启动 Sunshine，双屏可选焦点屏 | [[file:../modules/nixos/desktop/networking/remote-desktop.nix][服务]]、[[file:../modules/nixos/desktop/networking/coral-stream.nix][安装入口]]、[[file:../modules/nixos/desktop/networking/coral-stream.py][运行逻辑]] |
 
 ** 三处需要停下来想一想的操作
 
@@ -1578,7 +1643,7 @@ stateVersion 记录兼容性默认值，和启动画面上的系统版本可以�
 | 网络 | Tailscale（接收路由）、Avahi、Clash Verge、Wireshark |
 | 开发和终端 | Emacs（登录后补齐 Doom 仓库）、Neovim、Nushell、Git、Yazi、TUIOS、Codex CLI 和桌面客户端 |
 | 桌面 | Niri、Noctalia、greetd、Fcitx5/Rime、浏览器、文件管理器、PipeWire、蓝牙、打印 |
-| 媒体和远程访问 | OBS、mpv、Remmina、TigerVNC。正式系统另有[[#coral-desktop][独立 Biri 虚拟桌面]]，通过 Tailscale 和 wayvnc 连接。 |
+| 媒体和远程访问 | OBS、mpv、Remmina、TigerVNC。正式系统启用[[#coral-desktop][独立 Biri 虚拟桌面]]后，可用 WayVNC 或按需启动的 Sunshine 连接。 |
 | 电源 | TLP 和 UPower |
 
 | Coral 关闭的功能 | 开关 | 涵盖内容 |
@@ -1587,7 +1652,7 @@ stateVersion 记录兼容性默认值，和启动画面上的系统版本可以�
 | Math | NixOS 的 =modules.desktop.math.enable= | Zotero Translation Server、Inkscape、Lean |
 | 相机 | Home Manager 的 =modules.desktop.camera.enable= | Darktable、RawTherapee、RapidRAW |
 | 音乐 | Home Manager 的 =modules.desktop.music.enable= | Go MusicFox |
-| 串流远程桌面 | NixOS 的 =modules.desktop.remote-desktop.enable= | Moonlight 客户端、Sunshine 服务，默认关闭 |
+| 通用串流模块 | NixOS 的 =modules.desktop.remote-desktop.enable= | Coral 关闭通用 Moonlight 安装和常驻 Sunshine。[[#coral-stream-worktree][按需启动器]]由独立桌面开关和显卡映射控制。 |
 | 其他 | | 游戏套件、Doom Emacs 的 TeX Live、微信、QQ |
 
 饥荒开服用的 =38271/udp= 和 =38272/udp= 随 Fisher 的主机配置留在 Fisher。
@@ -2465,6 +2530,10 @@ DNS 例外都由 [[file:../modules/nixos/desktop/networking/clash-verge.nix][共
 重启后若出现 =unexpected state: NoState= ，先查 =tailscale status --json | jq '{BackendState,Health,HaveNodeKey}'= 。
 Coral 要等校园网可用。若日志显示控制服务器连接到 =198.18.*= 后超时，检查 Clash 的 DNS 例外，
 详见[[file:clash-verge.org::#coral-nostate][Coral 实机排查记录]]。不要因这一条提示就删除设备状态。
+
+2026-12-27 补充。即使域名已排除 fake-IP，开机时仍可能因校外 DNS 不通而无法解析校内登录地址。
+若已进入 Running 又显示离线，先做[[#ssh-check][SSH 验收]]。已有的 IPv4 直连可能仍可用，同时 IPv6 控制连接正等待重连。
+详见[[file:clash-verge.org::#coral-control-dns][启动时间、DNS 对照和控制连接日志]]。
 
 *** 备选方案（尚未启用）
 

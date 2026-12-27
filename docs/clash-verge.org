@@ -175,3 +175,81 @@ for file in profiles/Merge.yaml clash-verge.yaml; do
   yq '(.dns.fake-ip-filter // []) | .[] | select(. == "+.tailscale.com" or . == "its4.pku.edu.cn" or . == "its.pku.edu.cn" or . == "www.baidu.com" or . == "www.qq.com")' "$file"
 done
 #+end_src
+
+* Coral 冷启动要等 167 秒，后来显示离线却能 SSH（2026-12-27）
+:PROPERTIES:
+:CUSTOM_ID: coral-control-dns
+:END:
+
+Coral 有线 enp5s0，Tailscale 1.106.5、Clash Verge Rev 2.5.2、Mihomo 1.19.34、
+NetworkManager 1.58.1。按[[#coral-nostate][前面的日志检查]]以开机秒数对齐事件。先看 tailscaled
+第一条 =link state= 里有没有 Meta，再分别找首次 Running 和首次有线 IPv4 验证成功。
+以下七次按从旧到新排列，取整到秒。Meta 只表示当时已有 TUN，不能代表整次开机期间的状态。
+
+| 启动时有 Meta | 首次 Running | coral-pku 确认有线可用 |
+|---------------+--------------+------------------------|
+| 无，五次 | 94、21、18、86、90 | 71、17、20、71、71 |
+| 有，两次 | 167、167 | 205、204 |
+
+** 开机时谁在等 DNS
+
+最近一次，Clash 系统服务约第 4 秒就恢复了 TUN，网线第 8 秒才有载波。停在 greetd 也会遇到。
+[[file:../hosts/coral/pku.py][pku.py]] 的 =request()= 让 curl 绑定物理网卡发起 IPv4 请求，域名仍需解析。
+实机普通 UDP 53 去两个校园 DNS 的路由指向 Meta，TUN 配有 =any:53= 劫持。
+指定有线源地址后路由才走 enp5s0。Tailscale 接管系统 DNS 后，查询其本机 DNS 地址先走 tailscale0。
+
+两次慢启动都在约第 9、70、135 秒请求网关失败。第 9 秒的快速失败在另外五次也有。
+后两次各耗时约 5 秒，符合 curl 的超时上限。=checked()= 在失败后等 60 秒才允许再登录，
+所以第四次请求已到第 200 秒。日志的 =failed= 没区分解析、连接和网关响应，不能据此断定密码有误。
+早期多条查询超时来自 =log.tailscale.com= 。真正取得控制域名地址的记录是约第 165 秒
+通过 IPv6 访问 DERP 的 =bootstrapDNS= ，随后注册成功。第 204 秒验证的是 IPv4 外网，两个时间并不矛盾。
+
+Coral 生成的 DNS 配置已有五条 fake-IP 例外，未指定 =nameserver= 或 =nameserver-policy= 。
+在 Fisher 隔离网络命名空间里，只保留回环和模拟校内 DNS。按上面的独立 Mihomo 方法保留五条例外，
+省略显式上游。系统直接查询 =its4.pku.edu.cn= 能得到模拟地址，Mihomo 调试日志却显示向
+=tls://223.5.5.5:853= 和 =https://doh.pub/dns-query= 查询，无外网时返回 SERVFAIL。
+只为 =+.pku.edu.cn= 加指向模拟校内 DNS 的 =nameserver-policy= 后解析成功。两次对照中
+=example.org= 均返回 fake-IP。排除虚拟地址和选择可用的 DNS 上游是两件事。
+
+实机联网后，用 dig 的 =-b= 绑定 enp5s0 的 IPv4，分别向 DHCP 提供的两台 DNS 查询
+=its4.pku.edu.cn= 和 =its.pku.edu.cn= 。将结果用 curl 的 =--resolve= 交给绑定同一接口的
+HTTPS 请求，两个站点首页都通过证书验证并返回 200。没有提交账号。优先在下一次启动验证认证前的校内
+DNS 和网关可达性，给登录域名单独选校内上游。尚未在认证前抓到失败请求，不能确定每轮失败原因。
+
+同日复验并发解析。给 Mihomo 1.19.34 同一条 =nameserver-policy= 填两个模拟 UDP 上游，各返回不同的 A 记录。
+轮流让其中一个慢 150 ms。两边均收到请求，两次都选了更快的回答。实机上 =its.pku.edu.cn= 用默认路径
+得到 111.205.231.11，直询校内 DNS 得到 162.105.129.65。分别固定地址、保留原域名访问 HTTPS 首页，
+前者连接失败，后者返回 200。此域名用于管理会话。平时登录用的 =its4.pku.edu.cn= 此时两路均得到
+162.105.129.91，返回 200。地址只用于复现实验，不能写死。可保留其他域名原有解析，仅让这两个域名
+使用两台校内 DNS。如需同时问校外，客户端还要按实际 HTTPS 可达性挑选地址，不能只比解析速度。
+
+** 离线标记与实际连接
+
+本次第 395 秒起出现 =map response long-poll timed out= ，第 895 秒报告 =not-in-map-poll= 。
+第 1292 秒左右到控制服务器的 IPv6 连接返回 =no route to host= ，重连后第 1293 秒收到新网络图并解除告警。
+上一次也有相同顺序。已有节点可沿用先前拿到的地址和密钥，Fisher 到 Coral 的校园网 IPv4 直连仍可工作。
+复查时双方均报告在线，直连 3 ms，SSH 返回 Coral。只看 Running 或一次成功的 ping 都无法确认控制连接持续健康。
+
+从 Coral 绑定 enp5s0，用 =--resolve= 固定控制域名的一对 A 和 AAAA 地址，同轮请求 HTTPS 的 =/key= ，
+连接上限 4 秒。IPv4 六次均返回 200，IPv6 前四次连接超时，后两次返回 200。
+随后两条 IPv6 地址和一条 IPv4 地址各连续 15 次成功。可确认 IPv6 间歇失联，具体故障点未定位。
+这组对照跳过 DNS，不能指望仅调整启动解析就消除后续的控制连接故障。
+
+21:45 在 Coral 同轮做五次 Tailscale 网络探测和固定地址的 HTTPS 请求。前四轮探测显示 IPv6 不可用，
+对应的控制服务器 IPv6 连接也超时，第五轮同时恢复。五轮 IPv4 HTTPS、UDP 探测都成功，映射探测另见
+=MappingVariesByDestIP=false= 。随后逐轮对照北大、清华和控制服务器的 IPv6 HTTPS，八轮均成功，
+未覆盖故障时段。无法据此判断是校园出口、上游路由还是某个目标的问题。Fisher 尚未切换到家宽或热点。
+换网后按[[https://tailscale.com/docs/reference/device-connectivity][连接类型说明]]区分直连和中继，校内 3 ms 不能用于估计跨网串流延迟。
+
+** 备用无线为什么没接手
+
+同一次启动第 49、115、180 秒两份配置都报 =no settings plugin could load= ，失败发生在认证前。
+Fisher 上用独立的网络、挂载和进程命名空间，临时 D-Bus 与 NetworkManager 1.58.1，
+调用 =pku.profile()= 和 =pku.save()= 用虚构身份生成两份文件。交给 =nmcli connection load= 时，
+=/run/NetworkManager/system-connections/= 下两份都被拒，改用 =/var/run/NetworkManager/system-connections/=
+指向同一批文件，两份都出现在连接列表中。Coral 的有线配置也登记为后一种路径。
+离线语法检查无法发现此差别。仅验证加载，未验证无线关联、校园认证或接管。此次没有改动或重启两机网络。
+
+Coral 上 =/var/run= 指向 =/run= 。问题出在 =connect_wifi()= 将路径交给 NetworkManager 的步骤。
+前一步已经写好文件，加载失败会直接进入异常处理，后面的 =connection up= 没有运行。因此这条失败日志
+不能用来判断无线信号或账号密码。修正传入的路径后还需在机器旁验收实际接管。

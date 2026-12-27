@@ -62,6 +62,8 @@ in
 {
   imports = [ sops-nix.nixosModules.sops ];
 
+  modules.desktop.remote-desktop.streamClient.enable = enrolled;
+
   users.users.${myvars.username} = passwordFromSops "host_user_password_hash";
   users.users.root = passwordFromSops "host_root_password_hash";
 

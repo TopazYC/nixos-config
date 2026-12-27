@@ -30,6 +30,9 @@
 首次切正式密文按[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-check][第 9 步]]在 Coral 拉取并核对锁文件后运行 =hardware= ，再试解密、构建和重启。脚本只输出候选文件，备份、替换和[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-sync][回传 Fisher]]单独操作。=just local boot= 不扫描。
 2026-12-27，[[file:smoothen-guide.org::#coral-hardware][实机扫描、构建及测试]]。=hosts/coral/hardware-configuration.nix= 来自 Coral，保留 =--no-filesystems= 。手写硬件设置集中在 =hosts/coral/hardware.nix= ，包括引导、内核、Intel iHD 和安装版的 USB 与 VirtIO 存储支持。重扫只换 =hardware-configuration.nix= 。两版安装器的 =--auto-hardware= 已在构建前替换快照，=--static= 使用制盘版本。从 Fisher 部署前需同步本地扫描差异。未部署。
 
+** Fisher 上的 Codex Community 远程控制
+2026-12-27，[[file:smoothen-guide.org::#fisher-codex-tpm][TPM 持久规则已撤回]]。用户仍在考虑授权范围，暂不开放。撤回时另有 Topaz 临时 ACL，需单独核对。
+
 ** Codex CLI 自动审核
 2026-12-27，[[file:smoothen-guide.org::#codex-approve-for-me][手记]]。Fisher 和 Coral 的 =environment.etc."codex/config.toml".text= 以顶层 =workspace-write= 、 =on-request= 和 =auto_review= 对应 Approve for me。保留可写的个人配置与 tuios 集成。CLI 0.177.3 已验证配置读取，未部署。
 
@@ -56,21 +59,16 @@ Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofil
 :PROPERTIES:
 :CUSTOM_ID: coral-desktop
 :END:
-2026-12-27，[[file:smoothen-guide.org::#coral-desktop][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][部署]]。只做独立桌面。旧版 =b3d9aa3= 在两端直连验证过，实测时本地已登录。=0953974= 加入 TigerVNC。
-- 私有仓库 =3b2a28a= 已推送。=coral-provision vnc= 生成全新凭据，切勿覆盖或打印。双机共享密码和证书，服务器私钥仅 Coral 可解。Fisher 的 =coral-desktop= 通过 sudo 读取 root 专属文件，校验 TLS，再把本机连接交给查看器。服务账号 coral-wayvnc 通过 ACL 访问 Biri 的 Wayland 套接字。
-- 双机已运行 =d33d883= ，Coral 旧锁差异保存在 Git stash。服务、套接字 ACL、Topaz 不能直接读新密码及 Tailscale 5900 握手已核对。真实启动器已登录，确认 TigerVNC 进程与双向传输。=/var/lib/coral-wayvnc/= 仅供旧代使用。冷启动停在 greetd、本地登录注销待验。
+2026-12-27，[[file:smoothen-guide.org::#coral-desktop][当前用法]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][部署与恢复]]、[[file:smoothen-guide.org::#smoothen-pending][暂存区与工作区分层]]。用户优先低延迟的独立桌面，保留主屏镜像和原来的 WayVNC。
 
-- =571008d= 复用共享 KDL 和独立 Noctalia，触摸板禁用对 Coral 无影响。该版 Mod=Alt 与 tuios 冲突。=49780ef= 恢复 Super，但仍有与 tuios 冲突的 Alt 别名。Fisher 的 coral-desktop 换为原生 Wayland 的 Remmina 1.4.44，沿用 sudo、证书固定和子进程校验。双层隔离测试通过，全屏缩放、Cmd+2 传到远端、Cmd+Esc 释放。双机已激活，外层终端已由 93×43 变成 272×60，内层观察到 124×53。
-- 2026-12-27 用户优先低延迟。=49780ef= 默认 Remmina 与 WayVNC 协商成 Raw。=cfe4107= 改用 Tight 优先、仅远程关闭动画。[[file:smoothen-guide.org::#coral-vnc-bandwidth][双层 Biri 实测]]四次切换 141.82 MB 降至 2.56 MB。实机已核对 Coral 运行该低延迟版。
-
-- 2026-12-27 Fisher 已激活 =d71f75d= ，新增[[file:smoothen-guide.org::#coral-remmina-profile][Remmina 主窗口 Coral 条目]]，仅首次创建可写配置，不能用易被覆盖的符号链接。系统版 Remmina 发起 precommand，Zenity 交给 sudo 验证，pidfd 和 SO_PEERCRED 限定原进程，保留终端入口。Fisher 构建通过，双层桌面模拟 sudo 验证取消与重试，真实授权待验。无需改 Coral 或私库。
-
-- 2026-12-27 用户要求远端键位跟 Fisher 一致。=87e7b3c= 删除远程专用 binds，保留共享 Super 键位，勿为 Biri 重新添加 Alt 别名。两机 tuios 0.13.3 与两个受管配置相同。隔离测试中 Alt+数字进入 Foot，单按右 Ctrl 切换 Remmina 抓键。构建通过，仅 Coral 待切换，先保存远程工作。
-- 2026-12-27 在 Fisher 用 =just remote Coral= 更新正式系统，或加 =boot= 留待重启。单用 target-host 曾被拒收未签名产物，两端参数均指定 SSH 别名 =coral= 可在目标机构建。保留签名检查与现有 trusted-users。不会同步 Coral 仓库。见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-remote-deploy][远程更新]]。
-
-- 2026-12-27，[[file:smoothen-guide.org::#coral-sunshine-test][Sunshine 双机实验]]。临时加载 Intel iHD 后，主 Niri 和现有 Biri 均可加密串流到 Fisher 的 Moonlight。保留 WayVNC。Coral 的 Topaz 不能写 uinput，Biri 屏蔽输入设备，勿直接放开给主桌面。原版未验证键鼠。
-
-- 2026-12-27，[[file:smoothen-guide.org::#coral-sunshine-input][独立 sunshine-wayland 包]]通过两路键鼠实测，优先无头。使用目标会话的 Wayland 虚拟键鼠协议，保留输入设备隔离。两版 Coral 构建通过，新驱动目录在 Iris Xe 和 Arc A370M 上均验证成功，未切换系统。测试配对已清理。保留正式 WayVNC，未部署 Sunshine。登录前、并发和原生 UDP 待验。
+- *版本*  =c2574d7= 已有[[file:smoothen-guide.org::#coral-sunshine-input][Wayland 键鼠包]]和 iHD。两端入口、按 PCI 选卡及并发测试已暂存。双屏扩展和后续说明未暂存，=tests/test_coral_stream.py= 尚未跟踪。只取暂存版没有 auto。两机系统已构建，本次只单独更新[[file:smoothen-guide.org::#coral-stream-transition][家目录启动器和条目]]。切换前保存 Biri 工作，重启 coral-desktop 会结束其中应用。
+- *部署条件*  Fisher 按 SSH 登记安装客户端。正式 Coral 需两份 VNC 密文才能启用 Biri，另需 =hosts/coral/hardware.nix= 的显卡映射才安装服务端。私库 =3b2a28a= 的凭据勿覆盖或打印。Coral 旧锁差异曾保存在 Git stash。重扫只换扫描文件。勿为串流开启常驻 Sunshine 或放开 uinput。
+- *日常入口*  [[file:smoothen-guide.org::#coral-remmina-stream][两个 EXEC 条目]]用 SSH 自动配对与保活，视频走 Tailscale UDP。无头用 Arc A370M，主屏用 Iris Xe 且需本地登录。[[file:smoothen-guide.org::#coral-stream-prelogin][冷启动停在 greetd]] 时无头命令行和 Remmina 画面、键鼠通过。已登录时双路并发和独立退出通过。未验证跨注销。
+- *备用入口*  [[file:smoothen-guide.org::#coral-remmina-profile][原名 Coral]]走 WayVNC，保留 sudo、证书核验、进程校验及服务账号套接字 ACL。连接文件只补缺，勿用符号链接。冷启动仅验证 RFB 握手。保留[[file:smoothen-guide.org::#coral-vnc-bandwidth][Tight 优先、仅远端关闭动画]]及共享 Super 键位，不恢复抢占 tuios 的 Alt 别名。右 Ctrl 切换 Remmina 抓键。
+- *双屏*  [[file:smoothen-guide.org::#coral-stream-mode][coral-stream headless auto]] 读取启动时的焦点屏。默认 Remmina 仍为 1080p60。=tests/coral-stream.py= 的 =--live --auto= 只测无头，单用 =--live= 会连主屏。双虚拟屏切焦点、120 Hz 请求、正常和中断恢复通过，未测实体双屏或持续 120 FPS。
+- *连通性*  本次 Tailscale 第 167 秒进入 Running，Remmina 一次超时后重试成功。先核对实际 ping 和 SSH，离线标记可能与直连结果不同。
+- 2026-12-27，[[file:clash-verge.org::#coral-control-dns][网络排查]]。下次冷启动优先验证认证前的校内 DNS，另查 IPv6 控制连接间歇失联。NetworkManager 1.58.1 隔离测试加载无线配置须用 =/var/run= 路径，当前备用无线不可依赖。未改运行配置。
+- [[file:2026-12-23-coral-fisher-walkthrough.org::#coral-remote-deploy][远程更新]]使用 =just remote Coral= ，构建机和目标机均为 coral，不同步 Coral 的 Git 工作区。[[file:smoothen-guide.org::#coral-stream-build][大编译优先放 Coral]]（30 GiB）。Fisher（13 GiB）并行编译 Sunshine 曾触发 OOM。只构建 Coral 时传 =.drv= ，在 Coral 限制为单任务四核。Nix 2.35.6 实测反向直接复制未签名成品会被 Fisher 拒收。保留 =trusted-users= 仅 root 和签名检查。
 
 ** Coral 的 Git 签名
 :PROPERTIES:
