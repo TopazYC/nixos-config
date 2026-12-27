@@ -92,7 +92,7 @@
 | syntax | 完整仓库 | 练习二，预览维护命令并检查两种脚本语法 |
 | shells | 完整仓库 | 练习二，完整的安装、维护和回退模拟测试 |
 | quick | 完整仓库 | 练习二，只查教程示例、脚本同步和回退逻辑 |
-| provision | 完整仓库 | 练习四，临时身份与凭据包往返测试 |
+| provision | 完整仓库 | 练习四，临时身份、凭据包与 VNC 密钥隔离测试 |
 
 练习使用的 =nix shell= 首次准备依赖时可能联网。[[file:../installer/coral-test/check.sh][Bash 入口]]和[[file:../installer/coral-test/check.nu][Nu 入口]]已经包含检查命令，
 运行它们无需临时解析本文。Live 和首次开机的[[#seed][离线快照]]未包含这个目录。
@@ -721,16 +721,18 @@ nix run .#coral-provision -- enroll "$sourceFile" "$file" 'SHA256:换成你记�
 把示例换成真实地址。不要填写用户名、端口或 ssh:// 前缀。以后从 Fisher 连接时仍然输入 =ssh coral= 。
 
 如果出现 =Check the Coral fingerprint= ，先核对取回的是否是主机公钥，是否拿成 GitHub 公钥或旧安装的公钥。
-成功时程序更新 Fisher 上的 =coral.yaml= 、 =coral-sign.yaml= 和 =coral-host.json= ，打印签名公钥及两行 YAML。 *它不会替你修改 .sops.yaml 或推送 Git。*
+成功时程序更新 Fisher 上的 =coral.yaml= 、 =coral-sign.yaml= 和 =coral-host.json= ，打印签名公钥及两条 YAML 规则。 *它不会替你修改 .sops.yaml 或推送 Git。*
 
 1. 用编辑器打开 =~/Projects/secrets/.sops.yaml= 。在 Emacs 里可按 =C-x C-f= 再输入这个路径。
-2. 找到已有的 =creation_rules:= ，把命令输出中从 =- path_regex= 开始的两行放在它下面，排在会匹配 Coral 的宽泛规则前。
-   第一行和其他规则的短横线对齐，第二行再缩进两格。已有 Coral 规则就替换该条，不要增加第二条。保留 Fisher 和 topaz 的规则。
+2. 找到已有的 =creation_rules:= ，把命令输出中从 =- path_regex= 开始的两条规则放在它下面，排在会匹配 Coral 的宽泛规则前。
+   第一行和其他规则的短横线对齐，第二行再缩进两格。已有相同用途的规则就替换，避免重复。保留 Fisher 和 topaz 的规则。
 3. 保存后检查 Git。下例只示意层级，尖括号部分不能照抄。公钥用程序打印的实际内容。
 
 #+begin_example
 creation_rules:
-  - path_regex: ^secrets/coral(-sign)?\.yaml$
+  - path_regex: ^secrets/coral-vnc-server\.yaml$
+    age: "<Coral 的 SSH 主机公钥>"
+  - path_regex: ^secrets/coral(-sign|-vnc)?\.yaml$
     age: "<Fisher 的 SSH 主机公钥>,<Coral 的 SSH 主机公钥>"
   …其余已有的规则…
 #+end_example
@@ -986,6 +988,18 @@ ssh-keygen -lf ~/.ssh/github_sign.pub
 :END:
 
 这是正式系统的可选验收。安装盘、首次安装代和回退到 =CoralInstall= 的系统都没有这个服务。
+需要先按第 8 步登记 Coral，并在 Fisher 上启用验证过的 SSH 别名。首次开通时，在 Fisher 的系统仓库运行以下命令。
+它通过 SSH 在 Coral 上生成一套新凭据，回传的只有两份密文。已经有两份文件就跳过，程序也会拒绝覆盖。
+
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
+nix run .#coral-provision -- vnc ~/Projects/secrets/secrets/coral.yaml
+#+end_src
+
+确认私有仓库的 =.sops.yaml= 按第 8 步区分接收者。将规则、=secrets/coral-vnc.yaml= 和 =secrets/coral-vnc-server.yaml= 提交并推送。
+在系统仓库执行 =nix flake update mysecrets= ，将锁文件和配置一起交给两台机器。先保存远程窗口里的工作，本次迁移会重启桌面。
+在两台机器各自的系统仓库执行 =just local= 。仅设置下一次启动生效时，要等两台机器都进入新代。
+缺少两份密文时正式系统不启用此功能。换主机密钥后，移出旧的两份密文，重新登记并生成一对新文件。
 在 Coral 上运行下面的检查，或在仓库根目录用 =nu installer/coral-test/check.nu desktop= 。
 
 #+name: coral-test-desktop-both
@@ -999,11 +1013,11 @@ ss -ltn 'sport = :5900'
 两行 =active= 说明进程活着。再核对最后一张表中本地监听地址是否为上一行的 Tailscale IPv4 加端口 5900。
 尚未获得地址时服务可能正在等待。若出现通配监听或校园网地址，暂停连接并排查监听来源。
 
-在 Fisher 按[[file:smoothen-guide.org::#coral-desktop][手记]]取回 Coral 生成的凭据，核对服务器证书，再用 TigerVNC 的 =vncviewer= 连接虚拟桌面。保持 Coral 本地停在登录提示，远程按 F12 打开新终端。
+在 Fisher 的普通终端运行 =coral-desktop= ，按提示输入 Fisher 的 sudo 密码。[[file:smoothen-guide.org::#coral-desktop][启动器]]自动验证证书和登录，再打开 TigerVNC。保持 Coral 本地停在登录提示，远程按 F12 打开新终端。
 在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
 重装清空数据盘后要重新获取凭据和证书。启用此功能无需修改七字段安装包。
 
-2026-12-26 实测时 Coral 本地已经登录。两个系统服务已启用，Fisher 通过 Tailscale 直连正式端口，证书校验、登录、画面、键鼠和重连通过。
+2026-12-26 旧版服务实测时 Coral 本地已经登录。两个系统服务已启用，Fisher 通过 Tailscale 直连正式端口，证书校验、登录、画面、键鼠和重连通过。
 [[file:smoothen-guide.org::#coral-desktop][实测记录]]区分了临时测试和正式服务。冷启动停在 greetd、本地登录注销和图形查看器仍待验证。
 
 *** 正式密文缺失时，怎样确认回退
@@ -1210,7 +1224,7 @@ E 能让 Coral 用密码进入桌面。现在要从另一台机器登录，需�
 系统启动一个不占用物理显示器的桌面，再由另一个服务把虚拟屏幕交给 VNC 客户端。断开客户端时桌面继续运行。
 看[[#coral-desktop][现场验收]]和[[file:smoothen-guide.org::#coral-desktop][服务、密钥与隔离测试]]。两版检查脚本都从本文的 =desktop= 项生成。
 
-**** 未提交 · 2026-12-26，Coral 实际部署用了哪份密文
+**** 0953974 · 2026-12-26，记录实机部署并安装查看器
 
 从 =master= 的 =6168268= 切换到 =coral-dev= 的 =b3d9aa3= 后，Coral 按第 9 步更新了本机 =flake.lock= 中的 mysecrets。
 旧版 =62fb0fc= 已有登录凭据，新版 =39c7b89= 还包含签名密文。提交号决定选哪一版，内容摘要用来核对下载结果，时间记录对应版本的修改时间。
@@ -1218,6 +1232,14 @@ E 能让 Coral 用密码进入桌面。现在要从另一台机器登录，需�
 本次文档将虚拟桌面归入对应提交，手记和交接页记录实机结果及待验范围。
 
 同日，[[file:../home/linux/gui/base/misc.nix][共享桌面软件列表]]在 Remmina 和 FreeRDP 旁加入 TigerVNC。以前从临时 Nix shell 启动查看器，更新后的 Fisher 和 Coral 可直接运行 =vncviewer= 。客户端随 Home Manager 部署，Coral 端提供画面的 WayVNC 服务仍由[[#coral-desktop][独立桌面配置]]控制。
+
+**** 未提交 · 2026-12-27，连接时只输入 Fisher 的 sudo 密码
+
+此前 Topaz 可以读取 Coral 上的长期明文口令。新版 [[file:../hosts/coral/provision.py][provision.py]] 在已登记的 Coral 上生成全新的口令、证书和密钥。
+私有仓库 =3b2a28a= 的两条规则将共享凭据和 Coral 专用私钥分开。系统 [[file:../flake.lock][flake.lock]] 从 =62fb0fc= 更新到这次提交，同时包含 =39c7b89= 的签名配置。
+主机开关由 =hosts/coral/default.nix= 移到 [[file:../hosts/coral/secrets.nix][secrets.nix]]。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][服务模块]]新建专用账号，通过文件访问控制表连接 Biri，systemd 单独交付凭据。
+[[file:../secrets/default.nix][Fisher 配置]]把共享值设为 root 只读，安装[[file:../secrets/coral-desktop.py][启动器]]。详见[[#coral-desktop][部署步骤]]和[[file:smoothen-guide.org::#coral-desktop][连接过程与测试边界]]。
+=tests/test_coral_provision.py= 检查双接收者和私钥隔离，=tests/coral-desktop.py= 测试登录和拒绝错误证书。本文的 provision 项更新依赖，两版生成脚本同步。
 
 *** 按功能回查 E 之后的源码
 
@@ -2942,16 +2964,17 @@ nix shell nixpkgs#python3 -c python3 -B tests/test_coral_shells.py Examples Reco
 if ('tests/test_coral_provision.py' | path type) != 'file' {
   error make {msg: '缺少 tests/test_coral_provision.py，请使用完整仓库'}
 }
-nix shell nixpkgs#python3 nixpkgs#age nixpkgs#sops nixpkgs#openssh nixpkgs#mkpasswd -c python3 -B tests/test_coral_provision.py -v
+nix shell nixpkgs#python3 nixpkgs#age nixpkgs#sops nixpkgs#openssh nixpkgs#mkpasswd nixpkgs#bash nixpkgs#openssl nixpkgs#jq -c python3 -B tests/test_coral_provision.py -v
 #+end_src
 
 #+name: coral-test-provision-bash
 #+caption: Bash
 #+begin_src bash
 test -f tests/test_coral_provision.py && \
-  nix shell nixpkgs#python3 nixpkgs#age nixpkgs#sops nixpkgs#openssh nixpkgs#mkpasswd -c python3 -B tests/test_coral_provision.py -v
+  nix shell nixpkgs#python3 nixpkgs#age nixpkgs#sops nixpkgs#openssh nixpkgs#mkpasswd nixpkgs#bash nixpkgs#openssl nixpkgs#jq -c python3 -B tests/test_coral_provision.py -v
 #+end_src
 
+- test_vnc_enrollment 在本地模拟 SSH，检查重复生成会停止、证书与私钥匹配、Fisher 无法解开服务器私钥。
 - test_transfer_and_enroll 检查原件未被制包过程改写、输出只有两个文件、权限、拒绝覆盖、错误指纹和上表的交叉解密。
 - test_invalid_media 故意输错口令，又把 U 盘密文换成另一个文件，确认两个错误都会阻止交接。格式化边界还要靠整机演练验证。
 - test_schema 检查空哈希、额外字段、公私钥不匹配、密钥复用和多行授权能否被拒绝。

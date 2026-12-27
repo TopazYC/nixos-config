@@ -30,10 +30,9 @@
 :PROPERTIES:
 :CUSTOM_ID: coral-desktop
 :END:
-2026-12-26，[[file:smoothen-guide.org::#coral-desktop][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][现场验收]]。只做独立桌面，不接管物理屏。[[file:../hosts/coral/default.nix][正式 Coral]] 单独启用 =remote-desktop.headless.enable= ，不要联动 Moonlight 或 Sunshine。
-- Fisher 和 Coral 共用[[file:../home/linux/gui/base/misc.nix][桌面软件列表]]中的 TigerVNC 客户端。Fisher 的本机切换不会更新 Coral，图形连接尚未实测。
-- [[file:../modules/nixos/desktop/networking/remote-desktop.nix][共享模块]]的两个系统服务使用 Topaz 和独立的 =/run/coral-desktop= ，Biri 不带 =--session= 。勿改全局 Niri 或导入本地用户会话。WayVNC 只绑定 tailscale0 IPv4，TCP 5900。凭据在 Coral 本机生成，不打印或提交。
-- =b3d9aa3= 已在 Coral 激活，Biri 64218b5、wayvnc 0.10.2。=desktop= 检查和 Fisher 直连正式端口通过。复用[[file:../tests/coral-desktop.py][回环测试]]的客户端验证证书、X509Plain、非空画面、F12、鼠标切焦和重连。实测时本地已登录，冷启动停在 greetd、本地登录注销和图形查看器待验。
+2026-12-27，[[file:smoothen-guide.org::#coral-desktop][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][部署]]。只做独立桌面。旧版 =b3d9aa3= 在两端直连验证过，实测时本地已登录。=0953974= 加入 TigerVNC。
+- 私有仓库 =3b2a28a= 已推送。=coral-provision vnc= 生成全新凭据，切勿覆盖或打印。双机共享密码和证书，服务器私钥仅 Coral 可解。Fisher 的 =coral-desktop= 通过 sudo 读取 root 专属文件，校验 TLS，再把本机连接交给 TigerVNC。服务账号 coral-wayvnc 通过 ACL 访问 Biri 的 Wayland 套接字。
+- 回环测试和隔离 TigerVNC 窗口通过，sudo 使用测试替身。两台机器需切到同一锁，Coral 工作区此前只有锁文件从 =62fb0fc= 到 =39c7b89= 的改动。切换会重启远程桌面。真实权限、sudo、连接、冷启动停在 greetd 和本地登录注销待验。
 
 ** Coral 的 Git 签名
 :PROPERTIES:

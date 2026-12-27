@@ -40,7 +40,6 @@
     gaming.enable = false;
     math.enable = false;
     remote-desktop.enable = false;
-    remote-desktop.headless.enable = !config.coral.install;
     syncthing.enable = false;
   };
   modules.editors.emacs = {

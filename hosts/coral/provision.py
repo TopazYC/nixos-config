@@ -144,19 +144,78 @@ def signing_pair():
     return values
 
 
-def signing_key(source, expected):
-    """Add a signing key to an enrolled Coral without opening the login secrets."""
+def enrolled_hosts(source, expected=None):
     registration = json.loads(snapshot(source.with_name(CORAL_HOST)))
     require(isinstance(registration, dict) and isinstance(registration.get("hostKey"), str),
             "Invalid Coral host registration")
     coral = public(registration["hostKey"].encode())
     fisher = host_public()
-    require(coral != fisher and fingerprint(coral) == expected, "Check the Coral fingerprint")
+    require(coral != fisher and (expected is None or fingerprint(coral) == expected),
+            "Check the Coral fingerprint")
     recipients = re.findall(r"^ +(?:- )?recipient: (.+)$", snapshot(source).decode(), re.M)
     require(sorted(recipients) == sorted([fisher, coral]), "Check the enrolled Coral recipients")
+    return fisher, coral
+
+
+def signing_key(source, expected):
+    """Add a signing key to an enrolled Coral without opening the login secrets."""
+    fisher, coral = enrolled_hosts(source, expected)
     signing = signing_pair()
     create(source.with_name(SIGNING), encrypt(signing, fisher, coral))
     print("Coral Git signing public key:", signing["github_sign_pub"])
+
+
+def vnc_script(fisher, coral):
+    # Both recipients have already passed public(). No plaintext crosses SSH.
+    return (f"fisher='{fisher}'\ncoral='{coral}'\n" + r"""
+set -euo pipefail
+ulimit -c 0
+cd /
+export HOME=/var/empty
+key=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256)
+cert=$(printf '%s\n' "$key" | openssl req -new -x509 -key /dev/stdin \
+  -days 3650 -subj /CN=coral -addext subjectAltName=DNS:coral)
+shared=$(
+  { openssl rand -hex 16; printf '%s\n' "$cert"; } |
+  jq -Rs 'capture("^(?<password>[0-9a-f]{32})\\n(?<certificate>.+)$"; "m")' |
+  sops encrypt --input-type json --output-type yaml --age "$fisher,$coral" /dev/stdin
+)
+server=$(
+  printf '%s\n' "$key" | jq -Rs '{private_key: .}' |
+  sops encrypt --input-type json --output-type yaml --age "$coral" /dev/stdin
+)
+printf '%s\n\0%s\n' "$shared" "$server"
+""").encode()
+
+
+def vnc(source):
+    """Create a fresh pair without reading or changing the running VNC service."""
+    fisher, coral = enrolled_hosts(source)
+    shared = source.with_name("coral-vnc.yaml")
+    server = source.with_name("coral-vnc-server.yaml")
+    require(not any(os.path.lexists(p) for p in (shared, server)),
+            "VNC files already exist. Back up and move both before rotating.")
+    with tempfile.TemporaryDirectory() as tmp:
+        known = Path(tmp) / "known_hosts"
+        create(known, f"coral,[coral]:35555 {coral}\n".encode())
+        payload = run("ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+                      "-oHostKeyAlias=coral", "-oControlPath=none", "-oGlobalKnownHostsFile=none",
+                      f"-oUserKnownHostsFile={known}", "coral", "bash -s",
+                      data=vnc_script(fisher, coral))
+    parts = payload.split(b"\0")
+    require(len(parts) == 2, "Invalid VNC enrollment response")
+    for data, keys, hosts in zip(parts, [("password", "certificate"), ("private_key",)],
+                                 [[fisher, coral], [coral]]):
+        header, sep, meta = data.decode().partition("\nsops:\n")
+        fields = header.splitlines()
+        require(sep and len(fields) == len(keys) and
+                all(line.startswith(key + ": ENC[") and line.endswith("]")
+                    for line, key in zip(fields, keys)), "Expected encrypted VNC fields")
+        recipients = re.findall(r"^ +(?:- )?recipient: (.+)$", meta, re.M)
+        require(sorted(recipients) == sorted(hosts), "Unexpected VNC recipients")
+    create(server, parts[1])
+    create(shared, parts[0])
+    print("Created coral-vnc.yaml (Fisher + Coral) and coral-vnc-server.yaml (Coral only).")
 
 
 def init(source):
@@ -287,8 +346,10 @@ def enroll(source, pubkey, expected, address="coral"):
     replace(trust, (json.dumps({"address": address, "hostKey": coral}, indent=2) + "\n").encode())
     print("Coral Git signing public key:", signing["github_sign_pub"])
     print("Use this rule before broader creation_rules in .sops.yaml:")
-    print(r"  - path_regex: ^secrets/coral(-sign)?\.yaml$")
+    print(r"  - path_regex: ^secrets/coral(-sign|-vnc)?\.yaml$")
     print(f'    age: "{fisher},{coral}"')
+    print(r"  - path_regex: ^secrets/coral-vnc-server\.yaml$")
+    print(f'    age: "{coral}"')
 
 
 def main():
@@ -299,7 +360,7 @@ def main():
     commands = parser.add_subparsers(required=True)
     for function, paths in [(fisher_key, ["path"]), (init, ["source"]), (prepare, ["source", "bundle"]),
                             (signing_key, ["source"]), (enroll, ["source", "pubkey"]), (unlock, ["bundle", "work"]),
-                            (install, ["work", "root"])]:
+                            (install, ["work", "root"]), (vnc, ["source"])]:
         sub = commands.add_parser(function.__name__.replace("_", "-"))
         sub.set_defaults(function=function)
         for path in paths:

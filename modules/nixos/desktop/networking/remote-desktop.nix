@@ -58,6 +58,12 @@ in
       ${interface}.allowedTCPPorts = [ 5900 ];
     };
 
+    users.groups.coral-wayvnc = lib.mkIf cfg.headless.enable { };
+    users.users.coral-wayvnc = lib.mkIf cfg.headless.enable {
+      isSystemUser = true;
+      group = "coral-wayvnc";
+    };
+
     systemd.services = lib.mkIf cfg.headless.enable {
       # A system service with an unprivileged UID survives logout without
       # starting every user unit at boot. Never import this session globally.
@@ -92,6 +98,20 @@ in
           }:/etc/profiles/per-user/${user}/bin:/run/current-system/sw/bin:$PATH"
           exec ${pkgs.dbus}/bin/dbus-run-session -- ${compositor}/bin/niri -c ${desktopConfig}
         '';
+        # Grant directory traversal and write access to the Wayland socket.
+        postStart = ''
+          for attempt in $(seq 1 100); do
+            for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
+              [[ "$socket" =~ /wayland-[0-9]+$ && -S "$socket" ]] || continue
+              ${pkgs.acl}/bin/setfacl -m u:coral-wayvnc:rw "$socket"
+              ln -sfn "$socket" "$XDG_RUNTIME_DIR/vnc-wayland"
+              ${pkgs.acl}/bin/setfacl -m u:coral-wayvnc:x "$XDG_RUNTIME_DIR"
+              exit 0
+            done
+            sleep 0.2
+          done
+          exit 1
+        '';
       };
 
       # Restarting VNC or losing the network must not destroy the desktop.
@@ -103,51 +123,49 @@ in
           "tailscaled.service"
         ];
         partOf = [ "coral-desktop.service" ];
-        environment.XDG_RUNTIME_DIR = runtime;
+        environment = {
+          XDG_RUNTIME_DIR = "/run/coral-wayvnc";
+          WAYLAND_DISPLAY = "${runtime}/vnc-wayland";
+        };
         path = [
           pkgs.iproute2
           pkgs.gawk
-          pkgs.openssl
         ];
         serviceConfig = {
-          User = user;
-          StateDirectory = "coral-wayvnc";
-          StateDirectoryMode = "0700";
+          User = "coral-wayvnc";
+          RuntimeDirectory = "coral-wayvnc";
+          RuntimeDirectoryMode = "0700";
+          LoadCredential = map (key: "${key}:/run/secrets/coral-vnc/${key}") [
+            "password"
+            "private_key"
+            "certificate"
+          ];
+          NoNewPrivileges = true;
+          ProtectHome = true;
+          LimitCORE = 0;
           UMask = "0077";
           Restart = "always";
           RestartSec = 5;
         };
         script = ''
-          cd "$STATE_DIRECTORY"
-          # Keep the private key and the independent password off the Nix store.
-          if ! test -s password; then
-            openssl rand -hex 16 > password.new
-            mv password.new password
-          fi
-          if ! test -s key.pem || ! test -s cert.pem; then
-            openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
-              -keyout key.pem -out cert.pem -days 3650 -subj /CN=coral -addext subjectAltName=DNS:coral
-          fi
+          cd "$XDG_RUNTIME_DIR"
+          password=$(cat "$CREDENTIALS_DIRECTORY/password")
+          [[ "$password" =~ ^[0-9a-f]{32}$ ]] || exit 1
           {
             echo enable_auth=true
             echo username=${user}
-            echo "password=$(cat password)"
-            echo "private_key_file=$PWD/key.pem"
-            echo "certificate_file=$PWD/cert.pem"
-          } > "$XDG_RUNTIME_DIR/wayvnc.conf"
-
-          # Only inspect Biri's private runtime directory. Never fall back
-          # to a local login's socket or a wildcard network address.
+            echo "password=$password"
+            echo "private_key_file=$CREDENTIALS_DIRECTORY/private_key"
+            echo "certificate_file=$CREDENTIALS_DIRECTORY/certificate"
+          } > wayvnc.conf
+          unset password
           while true; do
-            for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
-              test -S "$socket" || continue
-              ip4=$(ip -4 -o addr show dev ${interface} scope global 2>/dev/null |
-                awk 'NR == 1 { split($4, a, "/"); print a[1] }')
-              test -n "$ip4" || continue
-              export WAYLAND_DISPLAY="$socket"
+            ip4=$(ip -4 -o addr show dev ${interface} scope global 2>/dev/null |
+              awk 'NR == 1 { split($4, a, "/"); print a[1] }') || ip4=
+            if [[ -S "$WAYLAND_DISPLAY" && -n "$ip4" ]]; then
               exec ${pkgs.wayvnc}/bin/wayvnc -C "$XDG_RUNTIME_DIR/wayvnc.conf" \
                 --output HEADLESS-1 --name "Coral Desktop" "$ip4:5900"
-            done
+            fi
             sleep 3
           done
         '';

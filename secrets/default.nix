@@ -27,6 +27,17 @@ let
   };
   login = "${mysecrets}/secrets/fisher-ssh.yaml";
   registration = "${mysecrets}/secrets/coral-host.json";
+  vnc = "${mysecrets}/secrets/coral-vnc.yaml";
+  hasVnc = builtins.pathExists vnc;
+  vncSecret = key: {
+    inherit key;
+    sopsFile = builtins.path {
+      path = vnc;
+      name = "coral-vnc.yaml";
+    };
+    owner = "root";
+    mode = "0400";
+  };
   hasLogin = builtins.pathExists login;
   enrolled = builtins.pathExists registration;
   coral =
@@ -80,6 +91,13 @@ in
     };
   };
 
+  environment.systemPackages = lib.optional hasVnc (
+    pkgs.writeShellScriptBin "coral-desktop" ''
+      exec ${pkgs.python3}/bin/python3 -I ${./coral-desktop.py} \
+        ${pkgs.tigervnc}/bin/vncviewer ${pkgs.coreutils}/bin/cat
+    ''
+  );
+
   sops = {
     age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
     environment = {
@@ -118,6 +136,10 @@ in
       path = "/home/Topaz/.ssh/github_sign.pub";
     }
     // user_readable;
+  }
+  // lib.optionalAttrs hasVnc {
+    "coral-vnc/password" = vncSecret "password";
+    "coral-vnc/certificate" = vncSecret "certificate";
   }
   // lib.optionalAttrs hasLogin {
     ssh_id = userKey;

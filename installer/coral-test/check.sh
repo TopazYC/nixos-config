@@ -31,7 +31,7 @@ nu check.nu <名称>  /  bash check.sh <名称>
   syntax       完整仓库 · 练习二，预览维护命令并检查两种脚本语法
   shells       完整仓库 · 练习二，完整的安装、维护和回退模拟测试
   quick        完整仓库 · 练习二，只查教程示例、脚本同步和回退逻辑
-  provision    完整仓库 · 练习四，临时身份与凭据包往返测试
+  provision    完整仓库 · 练习四，临时身份、凭据包与 VNC 密钥隔离测试
 MENU
     ;;
   version)
@@ -172,7 +172,7 @@ MENU
     ;;
   provision)
     test -f tests/test_coral_provision.py && \
-      nix shell nixpkgs#python3 nixpkgs#age nixpkgs#sops nixpkgs#openssh nixpkgs#mkpasswd -c python3 -B tests/test_coral_provision.py -v
+      nix shell nixpkgs#python3 nixpkgs#age nixpkgs#sops nixpkgs#openssh nixpkgs#mkpasswd nixpkgs#bash nixpkgs#openssl nixpkgs#jq -c python3 -B tests/test_coral_provision.py -v
     ;;
   *) echo '未知检查项，请不带参数查看菜单' >&2; exit 2 ;;
 esac

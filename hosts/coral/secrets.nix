@@ -12,6 +12,21 @@ let
   registration = "${mysecrets}/secrets/coral-host.json";
   signing = "${mysecrets}/secrets/coral-sign.yaml";
   hasSigning = !external && builtins.pathExists signing;
+  shared = "${mysecrets}/secrets/coral-vnc.yaml";
+  server = "${mysecrets}/secrets/coral-vnc-server.yaml";
+  hasShared = !external && builtins.pathExists shared;
+  hasServer = !external && builtins.pathExists server;
+  hasVnc = hasShared && hasServer;
+  vncSecret = key: {
+    inherit key;
+    sopsFile = builtins.path {
+      path = if key == "private_key" then server else shared;
+      name = if key == "private_key" then "coral-vnc-server.yaml" else "coral-vnc.yaml";
+    };
+    owner = "root";
+    mode = "0400";
+    restartUnits = [ "coral-wayvnc.service" ];
+  };
   subscriptions = ./wallesspku.sops.yaml;
   # Do not break a fresh installation if the host key has since been replaced.
   forRegisteredHost =
@@ -51,16 +66,28 @@ in
 
   config = {
     coral.hasRepositorySecrets = !external && builtins.pathExists source;
-    assertions = lib.optional hasSigning {
+    modules.desktop.remote-desktop.headless.enable = hasVnc;
+    assertions = [
+      {
+        assertion =
+          hasShared == hasServer && (!hasVnc || (forRegisteredHost shared && forRegisteredHost server));
+        message = "Re-enroll both VNC files for the registered Coral host.";
+      }
+    ]
+    ++ lib.optional hasSigning {
       assertion = forRegisteredHost signing;
       message = "Re-enroll Coral to encrypt coral-sign.yaml for the registered host.";
     };
     # The offline installer creates a new host key. Only the enrolled Coral
     # can decrypt this subscription-only snapshot.
     modules.desktop.clashVerge.subscriptionSopsFile = lib.mkIf enrolled subscriptions;
-    warnings = lib.optional (
-      !external && !enrolled
-    ) "Coral: re-encrypt wallesspku.sops.yaml for the registered host to enable Clash subscriptions.";
+    warnings =
+      lib.optional (
+        !external && !hasVnc
+      ) "Coral: independent desktop disabled until coral-provision vnc is pinned in mysecrets."
+      ++ lib.optional (
+        !external && !enrolled
+      ) "Coral: re-encrypt wallesspku.sops.yaml for the registered host to enable Clash subscriptions.";
     users.users.${myvars.username} = password "host_user_password_hash";
     users.users.root = password "host_root_password_hash";
     # Keep NixOS's authorized_keys.d and the user's own authorized_keys.
@@ -135,6 +162,9 @@ in
         github_id_pub = userKey;
         github_sign = lib.mkIf hasSigning signingKey;
         github_sign_pub = lib.mkIf hasSigning signingKey;
+        "coral-vnc/password" = lib.mkIf hasVnc (vncSecret "password");
+        "coral-vnc/certificate" = lib.mkIf hasVnc (vncSecret "certificate");
+        "coral-vnc/private_key" = lib.mkIf hasVnc (vncSecret "private_key");
         ssh_id = userKey;
         ssh_id_pub = userKey;
         # sops-nix templates index placeholders by attribute name.

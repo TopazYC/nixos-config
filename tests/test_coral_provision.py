@@ -67,6 +67,36 @@ class Provision(unittest.TestCase):
             p.init(self.source)
         self.values = p.decrypt(self.source.read_bytes(), host=p.HOST)
 
+    def test_vnc_enrollment(self):
+        server = self.base / "server"
+        key = p.keypair(server)
+        p.enroll(self.source, self.base / "server.pub", p.fingerprint(key))
+        real_run = p.run
+
+        def fake_ssh(*args, **kwargs):
+            if args[0] != "ssh":
+                return real_run(*args, **kwargs)
+            self.assertIn("-oStrictHostKeyChecking=yes", args)
+            self.assertIn(key.encode(), kwargs["data"])
+            return real_run("bash", "-s", data=kwargs["data"])
+
+        with patch.object(p, "run", fake_ssh):
+            p.vnc(self.source)
+            with self.assertRaises(SystemExit):
+                p.vnc(self.source)
+        shared = (self.base / "coral-vnc.yaml").read_bytes()
+        private = (self.base / "coral-vnc-server.yaml").read_bytes()
+        values = p.read_sops(shared, host=server)
+        self.assertEqual(values, p.read_sops(shared, host=p.HOST))
+        self.assertRegex(values["password"], r"^[a-f0-9]{32}$")
+        self.assertNotIn(values["password"].encode(), shared)
+        with self.assertRaises(SystemExit):
+            p.read_sops(private, host=p.HOST)
+        secret = p.read_sops(private, host=server)["private_key"].encode()
+        self.assertEqual(p.run("openssl", "pkey", "-pubout", data=secret),
+                         p.run("openssl", "x509", "-pubkey", "-noout",
+                               data=values["certificate"].encode()))
+
     def test_transfer_and_enroll(self):
         original = self.source.read_bytes()
         signing = self.base / p.SIGNING

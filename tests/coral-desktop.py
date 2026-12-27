@@ -1,7 +1,9 @@
 """Smoke-test a built Coral closure in a private home on loopback, without systemd."""
+import asyncio
 import json
 import os
 import re
+import runpy
 import signal
 import socket
 import ssl
@@ -105,7 +107,16 @@ def main(system, root):
     vnc, server_env = unit("wayvnc")
     state = root / "state"
     state.mkdir(mode=0o700)
-    server_env.update(STATE_DIRECTORY=str(state), PATH=f"{root}:" + server_env["PATH"])
+    # Simulate LoadCredential with throwaway data. Never touch /run/secrets.
+    subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "ec", "-pkeyopt",
+                    "ec_paramgen_curve:P-256", "-nodes", "-days", "1", "-subj", "/CN=coral",
+                    "-addext", "subjectAltName=DNS:coral", "-keyout", "private_key",
+                    "-out", "certificate"], cwd=state, check=True)
+    (state / "cert.pem").symlink_to("certificate")
+    (state / "password").write_text(os.urandom(16).hex())
+    (state / "password").chmod(0o600)
+    server_env.update(CREDENTIALS_DIRECTORY=str(state), PATH=f"{root}:" + server_env["PATH"],
+                      WAYLAND_DISPLAY=str(root / "vnc-wayland"))
     # Never read the host's network configuration or listen on an external interface.
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -129,6 +140,8 @@ def main(system, root):
             return json.loads(subprocess.check_output([binary, "msg", "-j", "windows"], env=env))
 
         wait_for(compositor, windows)
+        (root / "vnc-wayland").symlink_to(next(p for p in root.glob("wayland-*")
+                                              if re.fullmatch(r"wayland-\d+", p.name) and p.is_socket()))
         viewer = stack.enter_context(running(server, server_env, root))
 
         def ready():
@@ -155,6 +168,46 @@ def main(system, root):
         with connect(address, state):
             assert ids == {w["id"] for w in windows()}
         print("OK: TLS, authenticated 1920x1080 frames, F12, mouse focus, reconnect")
+        asyncio.run(test_launcher(address, state))
+
+
+async def test_launcher(address, state):
+    """Exercise the actual launcher against the test server, with a fake local viewer."""
+    client = runpy.run_path(str(Path(__file__).resolve().parents[1] / "secrets/coral-desktop.py"))
+    password = (state / "password").read_bytes()
+    certificate = (state / "certificate").read_text()
+    async with asyncio.timeout(12):
+        reader, writer = await asyncio.open_connection(*address)
+        await client["login"](reader, writer, certificate, password)
+        probe = state / "viewer"
+        probe.write_text(f"""#!{sys.executable}
+import socket, sys
+sock = socket.socket(socket.AF_UNIX)
+sock.connect(sys.argv[-1])
+read = sock.makefile('rb').read
+sock.sendall(read(12))
+assert read(2) == bytes([1,1])
+sock.sendall(bytes([1,1]))
+assert read(4) == bytes(4)
+assert read(4) == bytes.fromhex('07800438')
+open(__file__ + '.ok','x').close()
+""")
+        probe.chmod(0o700)
+        await client["display"](probe, reader, writer)
+        writer.close()
+        assert (state / "viewer.ok").exists()
+        wrong = subprocess.check_output(["openssl", "req", "-new", "-x509", "-key",
+                                         str(state / "private_key"), "-subj", "/CN=other"], text=True)
+        reader, writer = await asyncio.open_connection(*address)
+        try:
+            await client["login"](reader, writer, wrong, password)
+        except ssl.SSLCertVerificationError:
+            pass
+        else:
+            raise AssertionError("untrusted certificate accepted")
+        finally:
+            writer.close()
+    print("OK: launcher, private viewer socket, untrusted certificate rejected")
 
 
 if __name__ == "__main__":

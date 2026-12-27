@@ -29,7 +29,7 @@ def main [item: string = 'help'] {
   syntax       完整仓库 · 练习二，预览维护命令并检查两种脚本语法
   shells       完整仓库 · 练习二，完整的安装、维护和回退模拟测试
   quick        完整仓库 · 练习二，只查教程示例、脚本同步和回退逻辑
-  provision    完整仓库 · 练习四，临时身份与凭据包往返测试'# }
+  provision    完整仓库 · 练习四，临时身份、凭据包与 VNC 密钥隔离测试'# }
     'version' => {
       grep -n fisher_ssh_pub ~/nixos-config/hosts/coral/provision.py
       grep -n 'knownHosts.*github' ~/nixos-config/hosts/coral/default.nix
@@ -178,7 +178,7 @@ def main [item: string = 'help'] {
       if ('tests/test_coral_provision.py' | path type) != 'file' {
         error make {msg: '缺少 tests/test_coral_provision.py，请使用完整仓库'}
       }
-      nix shell nixpkgs#python3 nixpkgs#age nixpkgs#sops nixpkgs#openssh nixpkgs#mkpasswd -c python3 -B tests/test_coral_provision.py -v
+      nix shell nixpkgs#python3 nixpkgs#age nixpkgs#sops nixpkgs#openssh nixpkgs#mkpasswd nixpkgs#bash nixpkgs#openssl nixpkgs#jq -c python3 -B tests/test_coral_provision.py -v
     }
     _ => { error make {msg: '未知检查项，请不带参数查看菜单'} }
   }
