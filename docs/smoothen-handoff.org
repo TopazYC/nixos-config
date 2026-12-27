@@ -31,8 +31,9 @@
 :CUSTOM_ID: coral-desktop
 :END:
 2026-12-26，[[file:smoothen-guide.org::#coral-desktop][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][现场验收]]。只做独立桌面，不接管物理屏。[[file:../hosts/coral/default.nix][正式 Coral]] 单独启用 =remote-desktop.headless.enable= ，不要联动 Moonlight 或 Sunshine。
+- Fisher 和 Coral 共用[[file:../home/linux/gui/base/misc.nix][桌面软件列表]]中的 TigerVNC 客户端。Fisher 的本机切换不会更新 Coral，图形连接尚未实测。
 - [[file:../modules/nixos/desktop/networking/remote-desktop.nix][共享模块]]的两个系统服务使用 Topaz 和独立的 =/run/coral-desktop= ，Biri 不带 =--session= 。勿改全局 Niri 或导入本地用户会话。WayVNC 只绑定 tailscale0 IPv4，TCP 5900。凭据在 Coral 本机生成，不打印或提交。
-- Biri 64218b5、wayvnc 0.10.2。正式 Coral 构建、离线求值和教程 quick 通过。[[file:../tests/coral-desktop.py][回环测试]]通过 X509Plain 登录、取帧、F12、鼠标切焦和重连。未部署。部署后运行 =nu installer/coral-test/check.nu desktop= ，验证停在 greetd 时从 Fisher 连接、本地登录注销及查看器证书校验。
+- =b3d9aa3= 已在 Coral 激活，Biri 64218b5、wayvnc 0.10.2。=desktop= 检查和 Fisher 直连正式端口通过。复用[[file:../tests/coral-desktop.py][回环测试]]的客户端验证证书、X509Plain、非空画面、F12、鼠标切焦和重连。实测时本地已登录，冷启动停在 greetd、本地登录注销和图形查看器待验。
 
 ** Coral 的 Git 签名
 :PROPERTIES:
@@ -40,7 +41,7 @@
 :END:
 2026-12-26，[[file:smoothen-guide.org::#coral-signing][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-signing][部署验收]]。已在 Fisher 的 mysecrets 生成 =secrets/coral-sign.yaml= 并扩展 =.sops.yaml= 规则，保留这一份。无需重新生成或重装。
 - =init= 单独生成签名对，=enroll= 为新主机重加密。旧机器用 =signing-key= 补建。安装包和恢复副本仍是七字段，CoralInstall 不启用签名。
-- 旧锁文件兼容，含新密文的本地输入已构建，临时提交和标签验签通过。Git 的 =user.signingkey= 与姓名、邮箱需要同时保留。私有仓库推送后更新 mysecrets 锁，部署正式 Coral，再跑 =nu installer/coral-test/check.nu signing= 并验证 GitHub Signing Key。
+- 私有仓库已推送。部署时仅 Coral 的 =flake.lock= 将 mysecrets 从 =62fb0fc= 更新到 =39c7b89= ，未提交，后续拉取前核对。=signing= 配置及公钥检查通过，正式签名和 GitHub Signing Key 待核验。Git 的 =user.signingkey= 与姓名、邮箱需要同时保留。
 
 ** Niri 工作区与 Noctalia
 :PROPERTIES:

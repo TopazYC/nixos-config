@@ -999,9 +999,12 @@ ss -ltn 'sport = :5900'
 两行 =active= 说明进程活着。再核对最后一张表中本地监听地址是否为上一行的 Tailscale IPv4 加端口 5900。
 尚未获得地址时服务可能正在等待。若出现通配监听或校园网地址，暂停连接并排查监听来源。
 
-在 Fisher 按[[file:smoothen-guide.org::#coral-desktop][手记]]取回本机生成的凭据，核对服务器证书，再连接虚拟桌面。保持 Coral 本地停在登录提示，远程按 F12 打开新终端。
+在 Fisher 按[[file:smoothen-guide.org::#coral-desktop][手记]]取回 Coral 生成的凭据，核对服务器证书，再用 TigerVNC 的 =vncviewer= 连接虚拟桌面。保持 Coral 本地停在登录提示，远程按 F12 打开新终端。
 在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
 重装清空数据盘后要重新获取凭据和证书。启用此功能无需修改七字段安装包。
+
+2026-12-26 实测时 Coral 本地已经登录。两个系统服务已启用，Fisher 通过 Tailscale 直连正式端口，证书校验、登录、画面、键鼠和重连通过。
+[[file:smoothen-guide.org::#coral-desktop][实测记录]]区分了临时测试和正式服务。冷启动停在 greetd、本地登录注销和图形查看器仍待验证。
 
 *** 正式密文缺失时，怎样确认回退
 :PROPERTIES:
@@ -1200,12 +1203,21 @@ E 能让 Coral 用密码进入桌面。现在要从另一台机器登录，需�
 这次提交把两条历史的维护约定写入 AGENTS.md 和 Smoothen 两页，补齐第 9 步的分支说明。
 共享的 [[file:../home/linux/gui/niri/conf/libinput.kdl][libinput.kdl]] 去掉 =off= 后不再要求禁用触摸板。只有读取这份文件的桌面才受影响，不能据此推断已制作的 Live 盘或 Coral 实机状态。详见[[file:smoothen-guide.org::#smoothen-bbfe1ca][手记]]。
 
-**** 未提交 · 无人登录时如何打开图形桌面
+**** b3d9aa3 · 无人登录时如何打开图形桌面
 
 原来的本地桌面在 greetd 验证登录后启动。现在 [[file:../hosts/coral/default.nix][Coral 的主机开关]] 用 =!config.coral.install= 限定在正式系统。
 [[file:../flake.nix][flake.nix]] 引入 Biri，[[file:../flake.lock][锁文件]]固定它和它使用的 nixpkgs。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程桌面模块]]只给独立服务用这个包，本地 Niri 和开机登录方式不变。
 系统启动一个不占用物理显示器的桌面，再由另一个服务把虚拟屏幕交给 VNC 客户端。断开客户端时桌面继续运行。
 看[[#coral-desktop][现场验收]]和[[file:smoothen-guide.org::#coral-desktop][服务、密钥与隔离测试]]。两版检查脚本都从本文的 =desktop= 项生成。
+
+**** 未提交 · 2026-12-26，Coral 实际部署用了哪份密文
+
+从 =master= 的 =6168268= 切换到 =coral-dev= 的 =b3d9aa3= 后，Coral 按第 9 步更新了本机 =flake.lock= 中的 mysecrets。
+旧版 =62fb0fc= 已有登录凭据，新版 =39c7b89= 还包含签名密文。提交号决定选哪一版，内容摘要用来核对下载结果，时间记录对应版本的修改时间。
+这份锁只改在 Coral，重新克隆系统仓库时要核对版本。正式系统激活后，[[#coral-signing][签名配置]]和[[#coral-desktop][桌面服务]]检查通过。
+本次文档将虚拟桌面归入对应提交，手记和交接页记录实机结果及待验范围。
+
+同日，[[file:../home/linux/gui/base/misc.nix][共享桌面软件列表]]在 Remmina 和 FreeRDP 旁加入 TigerVNC。以前从临时 Nix shell 启动查看器，更新后的 Fisher 和 Coral 可直接运行 =vncviewer= 。客户端随 Home Manager 部署，Coral 端提供画面的 WayVNC 服务仍由[[#coral-desktop][独立桌面配置]]控制。
 
 *** 按功能回查 E 之后的源码
 
@@ -1278,7 +1290,7 @@ stateVersion 记录兼容性默认值，和启动画面上的系统版本可以�
 | 网络 | Tailscale（接收路由）、Avahi、Clash Verge、Wireshark |
 | 开发和终端 | Doom Emacs、Neovim、Nushell、Git、Yazi、TUIOS、Codex CLI 和桌面客户端 |
 | 桌面 | Niri、Noctalia、greetd、Fcitx5/Rime、浏览器、文件管理器、PipeWire、蓝牙、打印 |
-| 媒体和远程访问 | OBS、mpv、Remmina。正式系统另有[[#coral-desktop][独立 Biri 虚拟桌面]]，通过 Tailscale 和 wayvnc 连接。 |
+| 媒体和远程访问 | OBS、mpv、Remmina、TigerVNC。正式系统另有[[#coral-desktop][独立 Biri 虚拟桌面]]，通过 Tailscale 和 wayvnc 连接。 |
 | 电源 | TLP 和 UPower |
 
 | Coral 关闭的功能 | 开关 | 涵盖内容 |

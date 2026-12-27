@@ -26,9 +26,10 @@
         # 名字相同但完全是另一个程序(装错会让 thunar-archive-plugin 失效).
         kdePackages.ark
 
-        # remote desktop(rdp connect)
+        # Remote desktop clients
         remmina
         freerdp # required by remmina
+        tigervnc
       ]
       ++ lib.optional config.modules.desktop.music.enable go-musicfox
       ++ lib.optionals config.modules.desktop.tencentChat.enable [

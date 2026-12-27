@@ -11,8 +11,8 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
-| [[#coral-desktop][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 正式系统开机启动独立 Biri 桌面，Fisher 通过 Tailscale 连接。 | 已构建，回环实测通过，待部署 |
-| [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | 已生成，待更新锁文件和部署 |
+| [[#coral-desktop][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 正式系统开机启动独立 Biri 桌面，Fisher 通过 Tailscale 连接。 | 已部署并实测，冷启动停在 greetd 待验 |
+| [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | Coral 配置检查通过，待验真实签名 |
 | [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
 | [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 25 项，两版已核对 |
@@ -50,7 +50,7 @@
 
 第一次提交后，Coral 已有推送用的密钥。这次在 =hosts/coral/provision.py= 增加独立签名身份，=hosts/coral/secrets.nix= 检查接收者并交付，
 =home/hosts/coral.nix= 连接到 Git。=tests/test_coral_provision.py= 还要保证安装包没有多带私钥。
-教程为 =signing= 新增检查，两版脚本随之更新。手记和交接页分别保留[[#coral-signing][具体操作和验签方法]]与[[file:smoothen-handoff.org::#coral-signing][仍待部署的部分]]。
+教程为 =signing= 新增检查，两版脚本随之更新。手记和交接页分别保留[[#coral-signing][具体操作和验签方法]]与[[file:smoothen-handoff.org::#coral-signing][实机进度]]。
 
 ** bbfe1ca · 2026-12-26，补齐历史导读和触摸板状态
 :PROPERTIES:
@@ -64,12 +64,24 @@
 [[file:../home/linux/gui/niri/conf/keybindings.kdl][键位]]调用[[file:../home/linux/gui/niri/conf/toggle-touchpad.nu][脚本]]，它会在仓库文件中替换这行文字。[[file:../home/linux/gui/niri/default.nix][Home Manager]] 让桌面配置链接到它，
 [[file:../home/linux/gui/niri/conf/config.kdl][Niri 入口]]再把它读进来。这就解释了为何一次按键也能留下 Git 差异。此次只核对了文件，未切换实际触摸板。Fisher 的双接口问题见[[file:fisher-touchpad-input.org][实机记录]]。
 
+** b3d9aa3 · 2026-12-26，给远程连接单开一块虚拟屏幕
+
+以前只有本地登录才会启动桌面。=flake.nix= 和 =flake.lock= 引入并固定 Biri，=hosts/coral/default.nix= 只在正式 Coral 打开开关。
+=modules/nixos/desktop/networking/remote-desktop.nix= 把画面和网络连接交给两个系统服务，断开查看器后应用仍能运行。
+[[file:../tests/coral-desktop.py][回环测试]]验证画面和输入。安装教程的 =desktop= 项生成到 =installer/coral-test/check.sh= 和 =check.nu= 。
+本页记录[[#coral-desktop][操作和原理]]，交接页记录服务边界。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-26，基于 =bbfe1ca= ，未暂存的改动为[[#coral-desktop][独立虚拟桌面]]、对应教程和检查菜单。新增的[[file:../tests/coral-desktop.py][回环测试]]也要随配置保留。
+2026-12-26，基于 =b3d9aa3= 。Coral 从干净的 =master= 切到跟踪 =origin/coral-dev= 的分支，执行 =nix flake update mysecrets= 后，只有 Coral 上的 =flake.lock= 改动，尚未提交。
+私有仓库已推送的 =39c7b89= 增加签名密文和对应规则。原锁还指向 =62fb0fc= ，单独拉取系统仓库不会选中新密文。
+这次只更新这一项的提交号、内容摘要和时间。Fisher 这边的未提交文档记录两台机器的实测结果，换机器构建时先核对锁定版本。
+
+Fisher 和 Coral 都需要 TigerVNC。[[file:../home/linux/gui/base/misc.nix][共享桌面配置]]在 Remmina、FreeRDP 旁将 =tigervnc= 加入 =home.packages= 。
+Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入临时 Nix shell 的步骤。两台机器分别部署后生效，使用同一配置的新镜像也会带上它。安装软件包不会开启 VNC 服务。
 
 * Coral 停在登录界面，能从 Fisher 打开桌面吗？
 :PROPERTIES:
@@ -91,7 +103,7 @@
 4. 在 Fisher 使用下面的 [[https://tigervnc.org/doc/vncviewer.html][TigerVNC 命令]]，用户名填 =Topaz= ，密码填刚取回的口令。双冒号指定端口。若 Remmina 的 VNC 插件支持 X509Plain 和指定信任证书，也可用它连接 =coral:5900= 并选择刚取回的 PEM。客户端若不能校验证书，优先用下方命令，保留服务端认证。
 
    #+begin_src sh
-   nix shell nixpkgs#tigervnc -c vncviewer -SecurityTypes X509Plain -X509CA coral-vnc.pem coral::5900
+   vncviewer -SecurityTypes X509Plain -X509CA coral-vnc.pem coral::5900
    #+end_src
 
 5. 连上应看到 Foot 终端。F12 可再开一个。让客户端抓取键盘后，Super+Enter 打开 Fuzzel 启动器，Super+1 至 5 和 Super+0 选工作区，Super+H、L 切换列。若本地桌面截走快捷键，先用 F12。
@@ -128,7 +140,15 @@ nix shell --inputs-from . nixpkgs#python3 -c python3 -B tests/coral-desktop.py "
 软件渲染报告缺少 EGL 扩展，wayvnc 也提示未取得屏幕电源控制权，这次均未阻止取帧。没有测硬件加速或休眠唤醒。
 
 三套配置求值确认只有正式 Coral 启用两个服务并在 tailscale0 放行 5900。正式 Coral 构建、安装环境断网求值与教程 quick 检查通过。
-仍需实机确认开机时序、真实 Tailscale 路由、查看器兼容性和本地登录注销。回环实验没有启动系统级服务，也未更改真实桌面。
+
+** 2026-12-26 · Fisher 连正式 Coral
+先在 Coral 上构建，用临时目录和 Tailscale 端口 15900 试连，结束后关闭进程并删除临时凭据。随后在 Coral 运行 =just local= 。
+运行中的系统和启动配置都指向本次构建。两个服务已启用并加入 =multi-user.target= ，检查时重启计数均为零。
+[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][desktop 检查]]显示端口 5900 只监听 Tailscale IPv4。看 =Local Address:Port= 这一列，右边的 =0.0.0.0:*= 表示可以接收来自不同对端的连接。
+
+Fisher 通过 MagicDNS 解析 =coral= ，复用上面测试的 =connect= 函数，直接连接正式端口。用 SSH 取回的证书校验主机名，X509Plain 登录后收到 1920×1080 非空画面。
+F12 打开第二个 Foot，单击原窗口后焦点返回。断线重连后两个窗口编号都保留，最后只关闭了测试新开的窗口。
+当时本地 Wayland 会话已登录，两个 Niri 进程分别属于本地用户服务和 =coral-desktop.service= 。未重启或注销，仍需验证冷启动停在 greetd、本地登录注销和图形查看器。
 
 * 为什么打开问答预览后焦点跑了？
 :PROPERTIES:
@@ -187,7 +207,7 @@ Git 的 =gpg.format= 选 SSH，=user.signingkey= 指向私钥路径，所以无�
 [[file:../tests/test_coral_provision.py][安装器的 8 项测试]]覆盖临时身份交接、补签名、换主机和密钥隔离，可用 =nu installer/coral-test/check.nu provision= 重跑。
 旧锁文件下 Coral、CoralInstall 求值通过。临时覆盖 mysecrets 为含新密文的本地快照后，Coral 构建通过，核对了两个加密字段、接收者和 SOPS 交付权限。
 在临时仓库使用构建出的 Git 配置和测试密钥，不加载 ssh-agent，普通提交与标签都自动签名。用临时可信公钥列表执行 =git verify-commit= 和 =git verify-tag= 均通过，两版 signing 检查结果一致。
-正式密钥尚待 Coral 实机解密、签名及 GitHub 验证。
+正式 Coral 切换后，=signing= 检查已读到 SSH 签名配置和公钥指纹。尚未用正式密钥创建提交或标签，也未核验 GitHub 上的 Signing Key。
 
 * 为什么 Coral 和 Live 的窗口没有按习惯分组？
 :PROPERTIES:
