@@ -18,7 +18,8 @@
 | [[#fisher-syncthing-shared][Fisher 更新系统后还会保留 Shared 吗？]] | 按手机已经使用的 ID 保留双向共享和 14 天回收站。 | 已核对运行配置和构建产物，未切换 |
 | [[#fisher-doom][新装 Fisher 或 Coral 后怎样用 Doom？]] | 登录后自动克隆，两个仓库就绪后可在 Bash 或 Nu 中运行 =doom install= 。 | 克隆服务已构建，PATH 已模拟验证，待部署 |
 | [[#coral-stream-prelogin][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 等 Tailscale 可用后，打开无头桌面。 | 冷启动后命令行和 Remmina 均已验证画面和键鼠 |
-| [[#coral-stream-network][Coral 显示离线还能连吗？]] | 先试直连与 SSH，再看控制连接。 | IPv6 间歇超时，启动 DNS 和备用无线问题已隔离复现，未部署改动 |
+| [[#coral-campus][Coral 网线断了，怎么知道 Wi-Fi 真接手了？]] | 看服务是否确认无线外网可用。插回网线后，再核对有线恢复、无线退出。 | 已部署并实测 PKU Secure 接管和回切，冷启动耗时待复测 |
+| [[#coral-stream-network][Coral 显示离线还能连吗？]] | 先试直连与 SSH，再看控制连接。 | 已部署，PKU Secure 接管和回切、手机热点跨网串流通过 |
 | [[#coral-remmina-stream][Remmina 里的三个 Coral 怎么选？]] | 无头桌面用 Moonlight 连接 Biri，主屏镜像控制本地 Niri，原来的 Coral 保留 WayVNC。 | 两路串流并发、分别关闭通过 |
 | [[#coral-stream-mode][在双屏 Fisher 上怎样选串流分辨率？]] | 在目标屏的终端运行 =coral-stream headless auto= 。 | 双虚拟屏切焦点、手动参数、退出恢复均通过 |
 | [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | Coral 配置检查通过，待验真实签名 |
@@ -39,13 +40,21 @@ Fisher 上的 Codex Community 连接其他电脑时提示 TPM 拒绝访问。原
 
 Fisher，NixOS 27.05.20261215.0e38b80，Codex Desktop Linux 26.1212.42035。候选配置仅构建，未激活。撤回源码时，用 =getfacl -p /dev/tpmrm0 /dev/tpm0= 发现前者另有临时条目 =user:Topaz:rw-= ，后者仍仅 root 可读写。修改 Nix 文件不会删除已生效的访问控制条目。在 Fisher 终端运行 =sudo setfacl -x u:Topaz /dev/tpmrm0= 可单独删除该条目。再次查看权限，确认没有 Topaz 条目，且属组与其他用户均无读写权限。
 
-** 2026-12-27 · 先让两端用上串流入口，整套系统留给正常更新
+** 2026-12-27 · Coral 已切换，Fisher 暂留家目录串流入口
 :PROPERTIES:
 :CUSTOM_ID: coral-stream-transition
 :END:
 原计划是激活两端新系统后再验收。Fisher 本地并行编译 Sunshine 时内存耗尽，之后让 Coral 构建自己的系统，Fisher 只在限额内组装自己的配置。两机均已构建通过。为了不打断正在使用的桌面，这次只把两端新启动器放到 =~/.local/share/coral-stream= ，补齐 Fisher 的两个连接文件和 =~/.local/bin/coral-stream= 命令链接。详见[[#coral-stream-build][内存和签名限制]]。
 
-等两端按[[#smoothen-remote][常规部署]]激活包含这些改动的版本，系统会提供同名命令，Home Manager 会维护稳定入口。确认 Fisher 的系统版命令能用后，临时命令链接就可以退役。它指向稳定入口，保留也会跟随更新。若先回到旧系统，独立放进家目录的文件仍可能存在，不能只凭 Remmina 列表判断系统版本。回退用[[#coral-stream-recovery][原来的 Coral 条目]]。
+同日晚，Coral 随[[#coral-campus][校园网修复]]切换到包含 =720be17= 的系统。Fisher 仍沿用家目录入口。等 Fisher 正常更新并确认系统版命令能用，临时命令链接就可以退役。它指向稳定入口，保留也会跟随更新。若先回到旧系统，独立放进家目录的文件仍可能存在，不能只凭 Remmina 列表判断系统版本。回退用[[#coral-stream-recovery][原来的 Coral 条目]]。
+
+** 2026-12-27 · 保留 IPv6，等下一次冷启动核对控制连接
+:PROPERTIES:
+:CUSTOM_ID: coral-ipv6-followup
+:END:
+排查初期考虑让 Tailscale 控制连接优先用 IPv4。后来固定服务器地址的连续测试又能正常走 IPv6，手机热点也实际用到了 IPv6 直连。当前保留双栈，没有改路由优先级、加固定开机等待或定时重启 tailscaled。
+
+下次冷启动按[[#coral-campus][验收步骤]]分别记下有线外网验证和 Tailscale 首次 Running 的时间。如果再出现控制连接超时，趁故障还在，同时比较控制服务器的 IPv4、IPv6 和校内 IPv6。按[[file:clash-verge.org::#coral-control-dns][固定地址对照]]分辨是解析还是连接失败。能重复定位到某条路径后再决定是否调整。服务重启的 15 秒不能回答整机冷启动要多久。
 
 * 逐提交导读
 :PROPERTIES:
@@ -183,26 +192,79 @@ Fisher 和 Coral 在原有的系统级 Codex 配置里加入[[#codex-approve-for
 
 Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../hosts/coral/hardware.nix][硬件模块]]，手写参数集中管理，扫描文件仍可整份替换。[[#coral-sunshine-input][Wayland 键鼠实验]]先测独立桌面，再测主屏。覆盖包、补丁、验证步骤和三份文档的变化见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-stream-input-history][逐提交教程]]。
 
-读这个版本时先分开两个动作。=hardware.graphics.extraPackages= 让系统能找到 Intel 视频驱动。=overlays/sunshine-wayland/= 让 Nix 能单独构建支持 Wayland 键鼠的 Sunshine。此时还要手动运行实验实例，双击条目、临时配对和自动选屏均在下面的工作区实现。
+读这个版本时先分开两个动作。=hardware.graphics.extraPackages= 让系统能找到 Intel 视频驱动。=overlays/sunshine-wayland/= 让 Nix 能单独构建支持 Wayland 键鼠的 Sunshine。此时还要手动运行实验实例，双击条目、临时配对和自动选屏均在下一版实现。
+
+** 720be17 · 2026-12-27，按需串流和焦点屏
+
+=hosts/coral/hardware.nix= 、 =secrets/default.nix= 、 =modules/nixos/desktop/networking/coral-stream.nix= 和同目录的 =coral-stream.py= 把零散实验变成[[#coral-remmina-stream][两个 Remmina 入口]]。按 PCI 选卡，SSH 自动配对，视频改走 Tailscale UDP。两路默认 1080p60，可同时连接。第二轮加入[[#coral-stream-mode][自定义模式和焦点屏]]，仅改无头入口，退出时恢复。保留 WayVNC。
+=tests/coral-stream.py= 做双机验证，=tests/test_coral_stream.py= 用模拟数据验证参数、焦点和恢复。两轮均已提交。见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-stream-worktree][安装教程]]、[[#coral-stream-transition][临时部署]]和[[file:smoothen-handoff.org::#coral-desktop][交接页]]。
+
+同日补充[[#coral-stream-network][网络排查]]。此前只记录一次等待，现将七次启动、隔离实验和验证边界记入 [[file:clash-verge.org::#coral-control-dns][docs/clash-verge.org]] 。[[file:2026-12-23-coral-fisher-walkthrough.org::#tailscale][安装教程]]补充验收注意事项，[[file:smoothen-handoff.org::#coral-desktop][交接页]]保留待验证项。仅改文档。
+
+同一提交也保留了撤回[[#fisher-codex-tpm][Fisher 的 TPM 授权]]的说明。
 
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-27，基于 =c2574d7= 。远程桌面有三个层次。可以按下表从左往右读，同一文件会出现在两行。用 =git diff --cached= 看已选进下一次提交的内容，用 =git diff= 看选中之后又改的部分。新文件还没被 Git 跟踪时，这两条命令都看不到它。
+2026-12-27，基于 =720be17= ，改动未暂存。[[#coral-campus][校园网修复]]已经部署在 Coral。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-link-dns-history][安装教程]]同步更新第 6 步、源码课和测试表。由教程生成的 =installer/coral-test/check.sh= 与 =check.nu= 增加网卡 DNS 和本次启动的时间线。更新后的检查菜单在工作区验证，未重制 Live 盘。[[file:clash-verge.org::#coral-pku-link-dns][专项记录]]保留实测条件，[[file:smoothen-handoff.org::#coral-campus-handoff][交接页]]列出后续检查点。
 
-| 记录时的状态 | 文件 | 从旧版到这一层多了什么 |
-|--------------+------+------------------------|
-| 已暂存 | =hosts/coral/hardware.nix= 、 =secrets/default.nix= 、 =modules/nixos/desktop/networking/coral-stream.nix= 和同目录的 =coral-stream.py= 、 =tests/coral-stream.py= | 从逐路手动实验到[[#coral-remmina-stream][两个 Remmina 入口]]。按 PCI 选卡，SSH 自动配对，视频改走 Tailscale UDP。两路均固定请求 1080p60，可同时连接。 |
-| 未暂存 | 继续修改上述 =coral-stream.nix= 、启动器和双机测试 | [[#coral-stream-mode][自定义模式和焦点屏]]只作用于无头入口，退出时恢复。保留原默认参数和 WayVNC。 |
-| 未跟踪 | [[file:../tests/test_coral_stream.py][tests/test_coral_stream.py]] | 不连接主机也能验证参数、焦点、旋转和异常恢复。只拿暂存区的版本还没有这五项测试。 |
+* Coral 断网后，怎样确认它能自己连回来
+:PROPERTIES:
+:CUSTOM_ID: coral-campus
+:END:
 
-本页、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-stream-worktree][安装教程]]和[[file:smoothen-handoff.org::#coral-desktop][交接页]]都在首版说明上继续补了冷启动、双屏和[[#coral-stream-transition][临时部署]]的结果。代码和文档都还没有新的提交号。
+*一句话*　联网程序现在用正在检查的网卡解析域名。有线不可用时，即使没人登录桌面，它也能连接 PKU Secure。有线稳定并通过外网探测后才退出无线。
 
-同日补充[[#coral-stream-network][网络排查]]。此前只记录一次等待，现将七次启动、隔离实验和验证边界记入 [[file:clash-verge.org::#coral-control-dns][docs/clash-verge.org]] 。[[file:2026-12-23-coral-fisher-walkthrough.org::#tailscale][安装教程]]补充验收注意事项，[[file:smoothen-handoff.org::#coral-desktop][交接页]]保留待验证项。仅改文档。
+** 不改设置，先学会看结果
 
-2026-12-27，基于 =c2574d7= ，[[#fisher-codex-tpm][Fisher 的 TPM 授权]]已撤回，仅本页和交接页保留未暂存的说明。
+1. 已经设置过校园网账号的 Coral，直接打开[[file:2026-12-23-coral-fisher-walkthrough.org::#pku-setup][安装手册第 6 步]]，在含本次更新的仓库运行 =network= 检查。首次安装才需要设置账号。重新设置会重启服务。
+2. 找最近一行 =Internet access via= 。在这台 Coral 上，=enp5s0= 是网线，=wlp4s0= 是无线。再把网卡名与活动连接和 DNS 对上。刚切换时可能同时看到两块网卡。
+3. 需要验证接管时，先看[[file:2026-12-23-coral-fisher-walkthrough.org::#quota][席位影响]]。人在机器旁、能恢复网线时再按第 6 步操作。远程排查只看现有记录，避免切断唯一的管理通道。
+4. 从 Fisher 连不上时，按[[#coral-stream-network][离线排查]]检查直连和 SSH。SSH 通了，再开无头桌面。若只想知道桌面能否访问，不必等固定的 167 秒。
+
+| 看到什么 | 已经证明了什么 | 还要看什么 |
+|----------+----------------+------------|
+| 列表里有 coral-pku-secure | NetworkManager 认识这份配置 | 是否激活，是否拿到地址和 DNS |
+| 日志有 EAP-SUCCESS | 无线身份认证通过 | 能否从该接口访问校外 IPv4 网站 |
+| Internet access via wlp4s0 | 无线通过服务的外网检查 | 有线恢复后能否换回 enp5s0 |
+| SSH 正常但标记离线 | 当前两台设备之间仍能通信 | 控制连接能否继续同步节点信息 |
+
+** 为什么 curl 已经指定网卡，还需要单独配置 DNS
+
+浏览器输入域名后，先要找到服务器地址，再向该地址建立连接。旧版 [[file:../hosts/coral/pku.py][pku.py]] 的 =request()= 用 =--interface= 指定了第二步的网卡。第一步仍可能进入 Clash。把登录域名排除在 fake-IP 外，只能要求返回真实地址。若查询这个地址要先访问校外 DNS，登录之前就可能卡住。
+
+我们试过给同一域名同时指定两个模拟上游，轮流让其中一个慢 150 毫秒。Mihomo 两次都取了较快的回答。实机上，同一会话管理域名经不同解析路径得到的两个地址，只有一个在当时能访问。于是保留普通应用原来的 DNS 设置，把分流范围缩到校园网客户端所有请求，包括登录、管理会话和探测外网。没有把实验中的 IP 写进配置，也没有保证每次都并发查询两台 DNS。
+
+顺着一个请求读代码，可以看出是哪一层做了决定。
+
+1. [[file:../hosts/coral/pku.nix][pku.nix]] 用 =curlMinimal.override= 打开 c-ares 支持，把这个 curl 放进服务的 =runtimeInputs= 。系统其他程序继续用原来的 curl。=python3.withPackages= 给同一个服务准备能导入 dbus-python 的解释器。
+2. =link_dns(device)= 通过 =local_ip()= 找到所选网卡的 IPv4 源地址，再向 NetworkManager 取该设备的 =IP4.DNS= 。有线和无线每次分别查询，不借用另一条线路的结果。
+3. 例如，假设工具返回 ~192.0.2.53 | 192.0.2.54~ 。=replace= 把分隔符换成空格，=split()= 拆成两个字符串，=IPv4Address= 逐个检查，=join= 再拼为 ~192.0.2.53,192.0.2.54~ 。这些是演示地址。=*dns= 把参数列表逐项放进 curl 的参数中，三个选项分别指定网卡、源地址和 DNS 服务器。
+4. 如果还没有源地址或可用 DNS，=request()= 返回 =None= 。普通登录路径 =Manager.ensure()= 返回 =wait= ，下一轮再检查。这样不会把等待 DHCP 算成一次失败登录。真正向网关请求后失败，仍有约一分钟的重试间隔。
+
+** 为什么第一版能读到 Wi-Fi 配置，却没连上 PKU Secure
+
+一次连接先后经过加载配置、向网络证明身份、验证外网。第一版只修好了第一步。
+
+- *加载配置*　=/var/run= 在 Coral 指向 =/run= 。用同一份文件做对照，NetworkManager 1.58.1 接受前一种加载路径，拒绝后一种。于是 =PROFILES= 改了写法。服务的可写目录仍是原来的 =/run/NetworkManager/system-connections/= ，权限范围没扩大。
+- *第一次断线*　旧程序把密码写到临时文件，交给 nmcli 的 =passwd-file= 。配置已经能加载，系统日志却报告没有可用的密码代理。程序转向开放 PKU。此时 IPv6 让 SSH 连了回来，但 IPv4 外网检查连续失败。只看远端能否登录会误判这次测试。
+- *第二次断线*　改成 =wifi_secret()= 临时把密码交给 NetworkManager 管理。无线仍核对系统 CA 和 =secure.pku.edu.cn= 。实机在 22:27:53 完成认证，22:27:59 确认无线外网可用，22:30:25 回到有线并断开无线。两次实验都事先在 Coral 本机安排了恢复有线的定时器。定时器只负责重新接通网卡，判断线路能否使用及何时退出无线由校园网程序负责。
+
+** 读懂临时密码是怎样收回的
+
+D-Bus 让系统程序之间互相调用方法。=GetConnectionByUuid= 按固定编号选中本程序管理的加密连接。=GetSettings= 读出配置，程序取其中的 =802-1x= 部分。=dbus.UInt32= 明确告诉对方这是一个无符号整数。标志 0 表示密码暂交系统管理，标志 2 表示不保存。
+
+Python 的 =@contextmanager= 把函数变成可以配合 =with= 使用的上下文管理器。执行到 =yield= 时，临时配置已经交付，程序回到 =with= 里面运行连接命令。命令返回或抛出超时异常时，都进入 =finally= 删除密码字段、恢复标志 2，再次调用 =UpdateUnsaved= 。开放网络走 =nullcontext()= ，共用连接流程，跳过密码交付。
+
+=UpdateUnsaved= 没有调用永久保存。隔离实验仍发现 NetworkManager 会暂时把密码写到 =/run= 内只有 root 可读写的运行文件。模拟超时后检查，文件和连接都已清除测试密码。进程被强行杀死或清理调用本身失败时，不能假定清理完成。排查只看日志阶段和标志，避免读取或分享凭据内容。
+
+** 怎么验证，什么时候回退
+
+[[file:../hosts/coral/test_pku.py][test_pku.py]] 里，=patch= 临时替换真实网络调用。=deepcopy= 复制每次提交的配置，防止稍后的清理把第一次调用的测试证据也改掉。模拟超时后检查第二次更新没有密码，标志恢复为 2，且没有调用 =Save= 。[[file:2026-12-23-coral-fisher-walkthrough.org::#verify][离线测试表]]把四个新增测试及扩展的绑定测试逐项列出。
+
+2026-12-27，38 项校园网测试通过。实际接管和回切、热点 SSH 与视频统计见[[file:clash-verge.org::#coral-pku-link-dns][实机记录]]。需要回退时先接通有线并保留本地操作条件，在启动菜单选择已知可用的系统代。第一版仍缺少无人值守的 Secure 密码交付。恢复旧代后先按第 6 步确认有线，保留现有加密凭据。下一次冷启动还要按[[#coral-ipv6-followup][临时计划]]记录恢复时间。
 
 * Coral 的硬件文件要手工换吗？
 :PROPERTIES:
@@ -545,6 +607,10 @@ Fisher 先直接运行启动器，再由隔离的 Remmina 1.4.44 加载已装条
 2026-12-27，先按上一步从 Fisher 试直连和 SSH。两项都通即可尝试串流。Tailscale 1.106.5 经校园网 IPv4 直连只用 3 ms，Coral 到协调服务器的 IPv6 连接却曾超时。已有连接可沿用上一次同步的信息。若日志出现 =not-in-map-poll= ，继续看是否重新取得网络图并恢复为 =ok= 。
 
 刚开机仍在 NoState 时，看[[file:clash-verge.org::#coral-control-dns][七次启动对照与复现]]。最近两次 Clash 在登录桌面前接管 DNS，校内登录域名也可能依赖校外解析。校园网客户端失败后至少等 60 秒才再次请求登录。第 167 秒是本次通过 IPv6 取得控制地址后进入 Running 的时刻，无需按这个时间固定等待。没有修改启动顺序或切换网络。
+
+同日晚，按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-remote-deploy][远程更新]]激活校园网修复。客户端直接向所用网卡的 DNS 查询，避免准备登录时依赖 Clash 的校外上游。备用无线通过系统总线取得临时密码，无需登录图形桌面。需要撤回时从启动菜单选上一代，旧代的备用线路不可靠。
+
+Fisher 切到手机热点，先确认 SSH 和直连，再打开无头入口。两端都保留 IPv6。实测直连可走 IPv4 或 IPv6。Moonlight 6.2.0 收到 720p30 和 1080p60 视频，渲染约 27.5 和 51.4 帧每秒。链路和码率也随两次测试改变，不能单凭此结果比较两个档位。详见[[file:clash-verge.org::#coral-pku-link-dns][DNS、接管与串流验收]]。
 
 **** 无头桌面的分辨率和帧率怎样调
 :PROPERTIES:

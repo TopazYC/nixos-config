@@ -1,16 +1,18 @@
 { pkgs, ... }:
 let
+  python = pkgs.python3.withPackages (ps: [ ps.dbus-python ]);
   client = pkgs.writeShellApplication {
     name = "coral-pku";
     runtimeInputs = with pkgs; [
       networkmanager
-      curl
+      # Only the gateway client needs per-interface DNS (libcurl with c-ares).
+      (curlMinimal.override { c-aresSupport = true; })
       iproute2
       systemd
     ];
     text = ''
       export LC_ALL=C
-      exec ${pkgs.python3}/bin/python3 -I -u ${./pku.py} "$@"
+      exec ${python}/bin/python3 -I -u ${./pku.py} "$@"
     '';
   };
   credentials = "/var/lib/coral-pku/credentials.cred";

@@ -59,16 +59,26 @@ Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofil
 :PROPERTIES:
 :CUSTOM_ID: coral-desktop
 :END:
-2026-12-27，[[file:smoothen-guide.org::#coral-desktop][当前用法]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][部署与恢复]]、[[file:smoothen-guide.org::#smoothen-pending][暂存区与工作区分层]]。用户优先低延迟的独立桌面，保留主屏镜像和原来的 WayVNC。
+2026-12-27，[[file:smoothen-guide.org::#coral-desktop][当前用法]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-desktop][部署与恢复]]、[[file:smoothen-guide.org::#smoothen-pending][当前工作区]]。用户优先低延迟的独立桌面，保留主屏镜像和原来的 WayVNC。
 
-- *版本*  =c2574d7= 已有[[file:smoothen-guide.org::#coral-sunshine-input][Wayland 键鼠包]]和 iHD。两端入口、按 PCI 选卡及并发测试已暂存。双屏扩展和后续说明未暂存，=tests/test_coral_stream.py= 尚未跟踪。只取暂存版没有 auto。两机系统已构建，本次只单独更新[[file:smoothen-guide.org::#coral-stream-transition][家目录启动器和条目]]。切换前保存 Biri 工作，重启 coral-desktop 会结束其中应用。
+- *版本*  =720be17= 已含两端入口、按 PCI 选卡、auto 和两份测试。Fisher 曾单独更新[[file:smoothen-guide.org::#coral-stream-transition][家目录启动器和条目]]，Coral 随网络修复切换了系统。切换前保存 Biri 工作，重启 coral-desktop 会结束其中应用。
 - *部署条件*  Fisher 按 SSH 登记安装客户端。正式 Coral 需两份 VNC 密文才能启用 Biri，另需 =hosts/coral/hardware.nix= 的显卡映射才安装服务端。私库 =3b2a28a= 的凭据勿覆盖或打印。Coral 旧锁差异曾保存在 Git stash。重扫只换扫描文件。勿为串流开启常驻 Sunshine 或放开 uinput。
 - *日常入口*  [[file:smoothen-guide.org::#coral-remmina-stream][两个 EXEC 条目]]用 SSH 自动配对与保活，视频走 Tailscale UDP。无头用 Arc A370M，主屏用 Iris Xe 且需本地登录。[[file:smoothen-guide.org::#coral-stream-prelogin][冷启动停在 greetd]] 时无头命令行和 Remmina 画面、键鼠通过。已登录时双路并发和独立退出通过。未验证跨注销。
 - *备用入口*  [[file:smoothen-guide.org::#coral-remmina-profile][原名 Coral]]走 WayVNC，保留 sudo、证书核验、进程校验及服务账号套接字 ACL。连接文件只补缺，勿用符号链接。冷启动仅验证 RFB 握手。保留[[file:smoothen-guide.org::#coral-vnc-bandwidth][Tight 优先、仅远端关闭动画]]及共享 Super 键位，不恢复抢占 tuios 的 Alt 别名。右 Ctrl 切换 Remmina 抓键。
 - *双屏*  [[file:smoothen-guide.org::#coral-stream-mode][coral-stream headless auto]] 读取启动时的焦点屏。默认 Remmina 仍为 1080p60。=tests/coral-stream.py= 的 =--live --auto= 只测无头，单用 =--live= 会连主屏。双虚拟屏切焦点、120 Hz 请求、正常和中断恢复通过，未测实体双屏或持续 120 FPS。
 - *连通性*  本次 Tailscale 第 167 秒进入 Running，Remmina 一次超时后重试成功。先核对实际 ping 和 SSH，离线标记可能与直连结果不同。
-- 2026-12-27，[[file:clash-verge.org::#coral-control-dns][网络排查]]。下次冷启动优先验证认证前的校内 DNS，另查 IPv6 控制连接间歇失联。NetworkManager 1.58.1 隔离测试加载无线配置须用 =/var/run= 路径，当前备用无线不可依赖。未改运行配置。
+- 手机热点实测 SSH、IPv4 和 IPv6 直连、两档 Moonlight 通过。串流采样均走 IPv4，手机热点会抖动。隔离测试使用 Biri 64218b5，普通 Niri 的无头环境曾缺少显示输出。见[[#coral-campus-handoff][网络交接]]。
 - [[file:2026-12-23-coral-fisher-walkthrough.org::#coral-remote-deploy][远程更新]]使用 =just remote Coral= ，构建机和目标机均为 coral，不同步 Coral 的 Git 工作区。[[file:smoothen-guide.org::#coral-stream-build][大编译优先放 Coral]]（30 GiB）。Fisher（13 GiB）并行编译 Sunshine 曾触发 OOM。只构建 Coral 时传 =.drv= ，在 Coral 限制为单任务四核。Nix 2.35.6 实测反向直接复制未签名成品会被 Fisher 拒收。保留 =trusted-users= 仅 root 和签名检查。
+
+** Coral 校园网与跨网连接
+:PROPERTIES:
+:CUSTOM_ID: coral-campus-handoff
+:END:
+2026-12-27，基于 =720be17= 的未提交修复已在正式 Coral 构建、激活。[[file:smoothen-guide.org::#coral-campus][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-link-dns-history][两版差异和检查菜单]]、[[file:clash-verge.org::#coral-pku-link-dns][实测]]。
+
+- 保留 =hosts/coral/pku.nix= 的专用 c-ares curl、dbus-python 和 =pku.py= 的按接口 DNS。NetworkManager 1.58.1 需用 =/var/run= 加载。仅改路径仍会缺密码代理。D-Bus 交付期间 =/run= 的 0600 文件可含临时密码，勿打印配置内容。
+- PKU Secure 接管与有线回切通过。开放 PKU 只恢复过 IPv6 SSH，不能据此认定 IPv4 外网可用。Fisher 已回 PKU，Coral 已回有线。断线测试的恢复定时器只用于现场，未加入系统或检查菜单。
+- [[file:smoothen-guide.org::#coral-ipv6-followup][下一次冷启动]]用更新后的 =network= 和 Tailscale 日志核对时间。15 秒是服务重启结果。保留双栈，IPv6 间歇超时未定位。未重制 Live，旧快照不含本次改动。
 
 ** Coral 的 Git 签名
 :PROPERTIES:

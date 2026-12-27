@@ -14,7 +14,7 @@ nu check.nu <名称>  /  bash check.sh <名称>
   disks        Fisher Live · 第 3 步，目标分区、类型和挂载点
   boot         Coral · 第 5 步，主机、文件系统和服务状态
   keys         Coral · 第 5 步，权限和四个公钥指纹（sudo）
-  network      Coral · 第 6 步，校园网服务、日志和外网响应（sudo、联网）
+  network      Coral · 第 6 步，校园网启动时间、当前连接、各网卡 DNS 和外网响应（sudo、联网）
   sshd         Coral · 第 7 步，入站 SSH 配置与地址（sudo）
   build        Fisher · 第 9 步，求值并构建 Fisher 和 Coral（可能联网）
   ssh          Fisher · 第 9 步，检查 SSH 参数并实际连接 Coral
@@ -74,8 +74,10 @@ MENU
     ;;
   network)
     systemctl --no-pager status coral-pku.service
-    sudo journalctl --no-pager -u coral-pku.service -n 30
+    systemctl --no-pager cat coral-pku.service
+    sudo journalctl --no-pager -b -o short-monotonic -u coral-pku.service -n 30
     nmcli connection show --active
+    nmcli -f GENERAL.DEVICE,GENERAL.CONNECTION,IP4.DNS device show
     curl -4 -I --max-time 15 https://www.baidu.com/
     ;;
   sshd)

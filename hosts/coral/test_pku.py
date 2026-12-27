@@ -1,10 +1,11 @@
 """Run with python3 -B -m unittest discover -s hosts/coral. No live network."""
+from copy import deepcopy
 import json
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import MagicMock, call, patch
 
 import pku
 
@@ -106,6 +107,7 @@ class Tests(unittest.TestCase):
         self.gateway = self.enterContext(patch.object(pku, "gateway", return_value="failed"))
         self.wifi = self.enterContext(patch.object(pku, "connect_wifi"))
         self.nm = self.enterContext(patch.object(pku, "nm"))
+        self.dns = self.enterContext(patch.object(pku, "link_dns", return_value=["--dns-interface", "eth0"]))
         self.portal = self.enterContext(patch.object(pku, "Portal")).return_value
         self.portal.select.return_value = {f"192.0.2.{i}" for i in range(1, 5)}
         self.ip = self.enterContext(patch.object(pku, "local_ip"))
@@ -118,6 +120,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.manager.tick(), "eth0")
         self.wifi.assert_not_called()
         self.gateway.assert_not_called()
+
+    def test_dhcp_pending_does_not_start_gateway_backoff(self):
+        self.dns.side_effect = [None, ["--dns-interface", "eth0"]]
+        self.assertIsNone(self.manager.tick())
+        self.gateway.assert_not_called()
+        self.assertFalse(self.manager.retry_at)
+        self.manager.tick()
+        self.gateway.assert_called_once_with("eth0", self.account)
 
     def test_unplug(self):
         self.links.side_effect = [(None, None), (None, "wlan0")]
@@ -365,12 +375,54 @@ class Formats(unittest.TestCase):
                          {"192.0.2.1"})
 
     def test_bind_and_secrets(self):
-        with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"{}")) as run:
+        with (patch.object(pku, "local_ip", return_value="192.0.2.10"),
+              patch.object(pku, "nm", return_value="192.0.2.53 | 192.0.2.54") as nm,
+              patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"{}")) as run):
             pku.gateway("enp1s0", dict(username="user", password="secret&+"))
             args = run.call_args.args[0]
             self.assertIn("if!enp1s0", args)
+            nm.assert_called_once_with("-g", "IP4.DNS", "device", "show", "enp1s0", timeout=3)
+            self.assertEqual(args[args.index("--dns-interface")+1], "enp1s0")
+            self.assertEqual(args[args.index("--dns-ipv4-addr")+1], "192.0.2.10")
+            self.assertEqual(args[args.index("--dns-servers")+1], "192.0.2.53,192.0.2.54")
             self.assertNotIn("secret", str(args))
             self.assertIn(b"password=secret%26%2B", run.call_args.kwargs["input"])
+
+    def test_no_fallback_to_system_dns(self):
+        for source, servers in [(None, "192.0.2.53"), ("192.0.2.10", "-- | ::1")]:
+            with (patch.object(pku, "local_ip", return_value=source),
+                  patch.object(pku, "nm", return_value=servers), patch("subprocess.run") as curl):
+                self.assertIsNone(pku.request("wlan0", pku.SITE))
+                curl.assert_not_called()
+
+    def test_load_runtime_wifi_before_activation(self):
+        with (patch.object(pku, "wifi_secret") as secret,
+              patch.object(pku, "save"), patch.object(pku, "nm") as nm):
+            nm.side_effect = [None, RuntimeError(), None, None]
+            pku.connect_wifi(dict(username="user", password="dummy"))
+            secret.assert_called_once_with("dummy")
+            secret.return_value.__exit__.assert_called_once()
+            self.assertNotIn("dummy", str(nm.call_args_list))
+            for idx, uuid in ((0, pku.SECURE), (2, pku.OPEN)):
+                self.assertEqual(nm.call_args_list[idx], call("connection", "load",
+                    f"/var/run/NetworkManager/system-connections/coral-{uuid}.nmconnection"))
+                self.assertIn(uuid, nm.call_args_list[idx+1].args)
+
+    def test_secure_handoff_restores_flags_even_if_activation_fails(self):
+        dbus = MagicMock()
+        dbus.UInt32 = int
+        dbus.DBusException = type("DBusException", (Exception,), {})
+        connection = dbus.Interface.return_value
+        connection.GetSettings.return_value = {"802-1x": {"password-flags": 2}}
+        updates = []
+        connection.UpdateUnsaved.side_effect = lambda profile: updates.append(deepcopy(profile))
+        with patch.dict("sys.modules", dbus=dbus), self.assertRaises(subprocess.TimeoutExpired):
+            with pku.wifi_secret("temporary"):
+                self.assertEqual(updates, [{"802-1x": {"password-flags": 0, "password": "temporary"}}])
+                raise subprocess.TimeoutExpired("nmcli", 20)
+        connection.GetConnectionByUuid.assert_called_once_with(pku.SECURE)
+        self.assertEqual(updates[-1], {"802-1x": {"password-flags": 2}})
+        connection.Save.assert_not_called()
 
     def test_wifi_profile(self):
         for uuid in (pku.SECURE, pku.OPEN):

@@ -1,4 +1,5 @@
 """Coral's system-wide PKU gateway client. Never log HTTP bodies or passwords."""
+from contextlib import contextmanager, nullcontext
 import getpass
 import html
 import ipaddress
@@ -18,7 +19,9 @@ from urllib.parse import urlencode
 
 STATE = Path("/var/lib/coral-pku")
 RUNTIME = Path("/run/coral-pku")
-PROFILES = Path("/run/NetworkManager/system-connections")
+# NetworkManager 1.58 compares the load path with its compiled directory.
+# The /run spelling refers to the same files but the keyfile plugin rejects it.
+PROFILES = Path("/var/run/NetworkManager/system-connections")
 SECURE = "b11cce20-6e5b-4e5b-ac2c-351af89c271f"
 OPEN = "e6ca6954-56c8-46d0-96b5-8a1f60c36c87"
 STOP = threading.Event()
@@ -125,24 +128,51 @@ password-flags=2
 """ if secure else "")
 
 
+@contextmanager
+def wifi_secret(password):
+    """Supply the system connection's secret without a logged-in secret agent."""
+    import dbus
+
+    name = "org.freedesktop.NetworkManager"
+    try:
+        bus = dbus.SystemBus()
+        settings = dbus.Interface(bus.get_object(name, "/org/freedesktop/NetworkManager/Settings"),
+                                  name + ".Settings")
+        path = settings.GetConnectionByUuid(SECURE)
+        connection = dbus.Interface(bus.get_object(name, path), name + ".Settings.Connection")
+        profile_data = connection.GetSettings()
+        auth = profile_data["802-1x"]
+        # System-owned only for activation. Never save the modified profile.
+        auth["password-flags"] = dbus.UInt32(0)
+        auth["password"] = password
+        try:
+            connection.UpdateUnsaved(profile_data)
+            yield
+        finally:
+            del auth["password"]
+            auth["password-flags"] = dbus.UInt32(2)
+            connection.UpdateUnsaved(profile_data)
+    except (dbus.DBusException, KeyError):
+        raise RuntimeError("NetworkManager secret handoff failed") from None
+
+
 def connect_wifi(account):
     for uuid in (SECURE, OPEN):
         if STOP.is_set():
             return
         path = PROFILES / f"coral-{uuid}.nmconnection"
         save(path, profile(uuid, account["username"]))
+        stage = "profile load"
         try:
             nm("connection", "load", str(path))
-            with tempfile.NamedTemporaryFile(mode="w", dir=RUNTIME) as pw:
-                options = []
-                if uuid == SECURE:
-                    pw.write("802-1x.password:" + account["password"] + "\n")
-                    pw.flush()
-                    options = ["passwd-file", pw.name]
-                nm("-w", "16", "connection", "up", "uuid", uuid, *options, timeout=20)
+            stage = "secret handoff"
+            with wifi_secret(account["password"]) if uuid == SECURE else nullcontext():
+                stage = "activation"
+                nm("-w", "16", "connection", "up", "uuid", uuid, timeout=20)
+                stage = "secret cleanup"
             return
         except (RuntimeError, subprocess.TimeoutExpired):
-            print("Wi-Fi activation failed:", "PKU Secure" if uuid == SECURE else "PKU")
+            print("Wi-Fi", stage, "failed:", "PKU Secure" if uuid == SECURE else "PKU")
 
 
 def links():
@@ -163,9 +193,30 @@ SITE = "https://its.pku.edu.cn"
 IPV4 = "https://its4.pku.edu.cn"
 
 
+def link_dns(device):
+    """Use only the physical link's IPv4 resolvers, even before gateway login."""
+    source = local_ip(device)
+    if not source:
+        return None
+    servers = []
+    raw = nm("-g", "IP4.DNS", "device", "show", device, timeout=3)
+    for value in raw.replace("|", " ").split():
+        try:
+            servers.append(str(ipaddress.IPv4Address(value)))
+        except ValueError:
+            continue
+    if servers:
+        return ["--dns-interface", device, "--dns-ipv4-addr", source,
+                "--dns-servers", ",".join(servers)]
+    return None
+
+
 def request(device, url, *, data=None, jar=None, probe=False):
+    dns = link_dns(device)
+    if not dns:
+        return None
     args = ["curl", "-q", "-4", "--silent", "--fail", "--noproxy", "*",
-            "--interface", "if!" + device, "--max-time", "5", "--max-filesize", "262144"]
+            "--interface", "if!" + device, *dns, "--max-time", "5", "--max-filesize", "262144"]
     if jar:
         args += ["--cookie", jar, "--cookie-jar", jar,
                  "--referer", SITE + "/", "-H", "X-Requested-With: XMLHttpRequest"]
@@ -357,6 +408,9 @@ class Manager:
         if not already_offline and online(device):
             return "online"
         if self.blocked or STOP.is_set() or time.monotonic() < self.retry_at.get(device, 0):
+            return "wait"
+        # NetworkManager can list the connection as active before DHCP finishes.
+        if not link_dns(device):
             return "wait"
         print("Requesting PKU login on", device)
         return self.checked(device, gateway(device, self.account))

@@ -238,7 +238,7 @@ DNS 和网关可达性，给登录域名单独选校内上游。尚未在认证�
 21:45 在 Coral 同轮做五次 Tailscale 网络探测和固定地址的 HTTPS 请求。前四轮探测显示 IPv6 不可用，
 对应的控制服务器 IPv6 连接也超时，第五轮同时恢复。五轮 IPv4 HTTPS、UDP 探测都成功，映射探测另见
 =MappingVariesByDestIP=false= 。随后逐轮对照北大、清华和控制服务器的 IPv6 HTTPS，八轮均成功，
-未覆盖故障时段。无法据此判断是校园出口、上游路由还是某个目标的问题。Fisher 尚未切换到家宽或热点。
+未覆盖故障时段。无法据此判断是校园出口、上游路由还是某个目标的问题。当时尚未换网，后续热点验收见[[#coral-pku-link-dns][下文]]。
 换网后按[[https://tailscale.com/docs/reference/device-connectivity][连接类型说明]]区分直连和中继，校内 3 ms 不能用于估计跨网串流延迟。
 
 ** 备用无线为什么没接手
@@ -253,3 +253,41 @@ Fisher 上用独立的网络、挂载和进程命名空间，临时 D-Bus 与 Ne
 Coral 上 =/var/run= 指向 =/run= 。问题出在 =connect_wifi()= 将路径交给 NetworkManager 的步骤。
 前一步已经写好文件，加载失败会直接进入异常处理，后面的 =connection up= 没有运行。因此这条失败日志
 不能用来判断无线信号或账号密码。修正传入的路径后还需在机器旁验收实际接管。
+
+* Coral 校园网修复与手机热点验收（2026-12-27）
+:PROPERTIES:
+:CUSTOM_ID: coral-pku-link-dns
+:END:
+
+[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-link-dns-history][实现与测试]]。Coral 构建和切换成功，Python 3.14.10 下 38 项离线测试通过。
+没有修改 Clash 全局 DNS。仅校园网客户端改用 curl 8.23.0 和 c-ares 1.34.9，绑定网卡、源地址和该网卡的 IPv4 DNS。
+enp5s0 和 wlp4s0 都取得两台校内 DNS，两个 ITS 首页 HTTPS 均返回 200。外网探测中百度成功，QQ 曾对 HEAD 返回 501，原逻辑任一通过即可。
+服务重启后约 15 秒确认有线联网。尚未重启整机测量进入 Running 的时间。
+
+** 无线接管和恢复
+
+人在 Coral 旁边，两次均先设好 110 秒后自动恢复有线的 systemd 临时定时器，再用 NetworkManager 断开有线。
+第一次已能加载配置，但 PKU Secure 在认证前报没有密码代理。开放 PKU 能通过 IPv6 连回 SSH，IPv4 外网未通过。
+[[https://its.pku.edu.cn/announce/tz20260729145314.jsp][校方已公告逐步停用开放 PKU]]，优先修复 Secure。
+
+第二版用 dbus-python 1.4.0 临时交付系统连接密码。NetworkManager 1.58.1 的 UpdateUnsaved 仍会更新
+=/run= 的 0600 文件。隔离命名空间用虚构密码连续两次模拟激活异常，均确认清除临时密码，恢复标志 2。
+实机 22:27:53 通过 PEAP 和 MSCHAPv2，证书域名为 secure.pku.edu.cn，22:27:59 确认无线外网可用。
+已复核标志 2。定时器恢复有线后，服务等待线路稳定，22:30:25 确认有线联网并断开无线。切换过程中 SSH 曾短暂超时。
+
+** 跨网与控制连接
+
+Fisher 用手机热点，Coral 分别用校园有线和 PKU Secure。Tailscale 1.106.5 曾经 IPv6、IPv4 直连。
+用 [[file:../tests/coral-stream.py][双机测试]]的 viewer 隔离窗口，在 Biri 64218b5 虚拟输出上以命令行启动无头串流，
+临时开启 Moonlight Qt 6.2.0 统计。每次检查首个视频包、解码、窗口和 UDP 48098 至 48100 持续超过 12 秒并在退出后释放。
+
+| Coral 线路 | 请求档位 | 解码帧率 | 渲染帧率 | 抖动丢帧 |
+|------------+----------+----------+----------+----------|
+| 有线 | 1280×720，30 FPS，3 Mbps | 30.39 | 27.47 | 6.97% |
+| PKU Secure | 1920×1080，60 FPS，12 Mbps | 60.35 | 51.41 | 8.47% |
+
+两次串流采样都走 IPv4 直连。手机热点下延迟波动，曾出现配对超时。结果不能代表持续负载或家庭宽带。
+另在 Coral 固定地址、绑定有线接口对照北大、清华、控制服务器 IPv6 和控制服务器 IPv4，24 轮均成功。
+即使网段中另一个路由器地址显示 FAILED，实际默认路由的链路本地下一跳仍可达。暂无法确定早先 IPv6 超时的故障点。
+未关闭 IPv6 或强制重启 tailscaled。第二轮切换时 22:27:55 和 22:30:26 都收到新控制信息。
+Fisher 已回 PKU，Coral 已回有线，复查 SSH 正常、IPv6 直连 6 ms，Health 为空。

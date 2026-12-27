@@ -77,7 +77,7 @@
 | disks | Fisher Live | 第 3 步，目标分区、类型和挂载点 |
 | boot | Coral | 第 5 步，主机、文件系统和服务状态 |
 | keys | Coral | 第 5 步，权限和四个公钥指纹（sudo） |
-| network | Coral | 第 6 步，校园网服务、日志和外网响应（sudo、联网） |
+| network | Coral | 第 6 步，校园网启动时间、当前连接、各网卡 DNS 和外网响应（sudo、联网） |
 | sshd | Coral | 第 7 步，入站 SSH 配置与地址（sudo） |
 | build | Fisher | 第 9 步，求值并构建 Fisher 和 Coral（可能联网） |
 | ssh | Fisher | 第 9 步，检查 SSH 参数并实际连接 Coral |
@@ -589,22 +589,42 @@ Fisher 需要公钥来加密和验证 SSH 主机身份，需要照片上的指�
 sudo coral-pku-setup
 #+end_src
 
+按提示输入学工号和密码。新版会显示 =Encrypting PKU credentials with host+tpm2.= 或 =Encrypting PKU credentials with host.= 。
+若找不到设置命令，确认是否启动了带校园网模块的 Coral 系统。旧镜像只有明文保存功能。
+如果是从旧版 Coral 升级，可以先[[#pku-migration][检查原账号是否已自动迁移]]，不必为了检查而重新输入密码或重启服务。
+
+*** 先核对现有线路
+
+在 Coral 运行检查菜单的 =network= 项，或逐行执行下面的命令。它们不会切换网卡或提交账号。
+
 #+name: coral-test-network-both
 #+caption: Nushell 和 Bash 通用
 #+begin_src nu
 systemctl --no-pager status coral-pku.service
-sudo journalctl --no-pager -u coral-pku.service -n 30
+systemctl --no-pager cat coral-pku.service
+sudo journalctl --no-pager -b -o short-monotonic -u coral-pku.service -n 30
 nmcli connection show --active
+nmcli -f GENERAL.DEVICE,GENERAL.CONNECTION,IP4.DNS device show
 curl -4 -I --max-time 15 https://www.baidu.com/
 #+end_src
 
-按提示输入学工号和密码。检查日志中的可用接口和校外网站响应。若找不到设置命令，确认是否启动了带校园网模块的 Coral 系统。
-新版会显示 =Encrypting PKU credentials with host+tpm2.= 或 =Encrypting PKU credentials with host.= 。
-旧镜像只有明文保存功能。要确认当前版本，运行 =systemctl cat coral-pku.service= ，检查是否有 =LoadCredentialEncrypted= 。
-如果是从旧版 Coral 升级，可以先[[#pku-migration][检查原账号是否已自动迁移]]，不必为了检查而重新输入密码或重启服务。
-2026-12-27，Coral 的 NetworkManager 1.58.1 拒绝加载两份备用无线配置。[[file:clash-verge.org::#coral-control-dns][隔离复现与适用范围]]。修复并确认能加载前，保留有线连接，尤其不要远程拔线验收。
-确认加载后，趁还在机器旁拔线测试，确认无线能访问外网，再插回网线，等有线地址稳定至少 30 秒，确认外网恢复后 Wi-Fi 断开。
+1. =active (running)= 表示程序在运行。单元中有 =LoadCredentialEncrypted= 表示使用加密凭据。这个字段早于本次无线修复，不能据此判定无线已经修好。
+2. 日志的 =-b= 只看本次启动，=-o short-monotonic= 把每条消息的时间显示为开机后经过的秒数。找最近的 =Internet access via= ，读出网卡名。若只有 =neither link= ，两条线路都还没通过外网检查。
+3. 在设备列表里找同名的 =GENERAL.DEVICE= 。实机的 =enp5s0= 对应 =coral-wired= ，=wlp4s0= 切到加密无线后对应 =coral-pku-secure= 。查看它下面的 =IP4.DNS= 。空白时先等地址和 DNS 下发。不要拿 Meta 或 tailscale0 的值代替。
+4. 最后一行在终端走默认网络，可能经过 Clash。要判断指定网卡是否能上网，以服务对该接口的探测结果为准。若只是 Tailscale 显示离线，再按[[#tailscale][第五章]]分别查直连和控制连接。
+
+*** 需要备用无线时，再做一次现场验收
+
+只有远程连接时先保留有线。人在 Coral 旁边、能插回网线且了解[[#quota][席位影响]]时，可按以下顺序验证。检查菜单不会替你断开网线。
+
+1. 有线正常时先运行一次 =network= ，记下有线网卡名。初次接管前，程序可能还没有生成无线配置。
+2. 拔线后再看 =network= 。预期出现 =coral-pku-secure= 和 =Internet access via wlp4s0= 。如果只看到 =coral-pku-open= 或 SSH 能连，继续看该无线接口有没有通过 IPv4 外网检查。失败时先插回网线，按[[#wifi-handoff][无线认证分步说明]]排查。
+3. 插回网线，等有线地址稳定至少 30 秒，再运行 =network= 。预期日志改为 =Internet access via enp5s0= ，活动连接中不再有备用无线。30 秒是允许尝试切回的门槛，实际还需等待下一轮探测和可能的登录。
+
 用校园网在线列表核对 Coral 最终只占一个席位。若仍停在可用的 Wi-Fi，查看日志，切回失败后约 5 分钟才会重新尝试有线登录。
+实机曾经历加载失败、加载成功却拿不到密码、完整接管成功三个阶段。见[[#coral-link-dns-history][逐项讲解]]和[[file:clash-verge.org::#coral-pku-link-dns][实测记录]]。
+
+*** 联网后补齐 Git 仓库
 
 联网后用 =git -C ~/nixos-config status --short= 检查仓库。若还没有 .git，以 Topaz 身份执行下列命令。
 第一行只查本机预置的 GitHub 服务器公钥，后两行会重试克隆并查看结果。
@@ -1545,12 +1565,12 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 再从构建读到运行。=overlays/sunshine-wayland/default.nix= 派生一个独立软件包，生成 Wayland 接口并链接所需库。=wayland-input.patch= 更换 libvirtualhid 的键鼠创建函数，=wayland-input.inc= 把按键和鼠标事件送到捕获画面的那个 Wayland 会话。程序不必写入系统的虚拟输入设备。[[file:smoothen-guide.org::#coral-sunshine-input][按 Shift+A 的逐步讲解]]可以对照这三个文件阅读。三份文档也在此版补记了旧提交号、硬件文件的分工和键鼠实验边界。
 
-**** 未提交 · 2026-12-27，保留 WayVNC，增加两个 Remmina 串流入口
+**** 720be17 · 2026-12-27，保留 WayVNC，增加两个 Remmina 串流入口
 :PROPERTIES:
 :CUSTOM_ID: coral-stream-worktree
 :END:
 
-基于 =c2574d7= 。以下是已暂存的首版，两个串流条目都固定请求 1080p60。过去需要手动启动临时服务，视频也封装进 SSH。现在双击条目就能按需配对，视频走 Tailscale 上的原生 UDP。独立桌面和主屏可同时连接。原来的 =Coral= 仍可用于恢复。操作见[[#coral-viewer-choice][第 9 步]]，工具与语法见[[file:smoothen-guide.org::#coral-stream-code][从 Nix 模块到 Python 进程]]。
+基于 =c2574d7= 。开发时首版两个串流条目都固定请求 1080p60。过去需要手动启动临时服务，视频也封装进 SSH。现在双击条目就能按需配对，视频走 Tailscale 上的原生 UDP。独立桌面和主屏可同时连接。原来的 =Coral= 仍可用于恢复。操作见[[#coral-viewer-choice][第 9 步]]，工具与语法见[[file:smoothen-guide.org::#coral-stream-code][从 Nix 模块到 Python 进程]]。
 
 - [[file:../hosts/coral/hardware.nix][硬件模块]]新增两项显卡映射。=headless= 对应 Arc A370M，=main= 对应 Iris Xe。用 PCI 位置找到渲染设备，不依赖启动时的编号。重新扫描仍只更新 =hardware-configuration.nix= 。
 - [[file:../secrets/default.nix][Fisher 的登记配置]]把现有的 =enrolled= 布尔值交给客户端开关。[[file:../modules/nixos/desktop/networking/coral-stream.nix][新模块]]用 =writeShellScriptBin= 生成选好角色和依赖的命令。Coral 开启独立桌面且有显卡映射时才装服务端。Fisher 的 Home Manager 在激活时用 =install -Dm600= 补齐缺失的普通文件，让 Remmina 可以保存更改。两端用固定链接指向不同的 Nix store 启动器。未修改全局 Sunshine 服务或防火墙。
@@ -1559,17 +1579,33 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 两端系统构建通过，CoralInstall 重新求值通过。两端单独装入启动器，Fisher 补齐两个条目，未切换整套系统。双路并发、关闭主屏后保留无头、退出后释放端口均通过。随后单独验证了登录前无头串流，Remmina 一次启动超时，重试成功。Fisher 编译 Sunshine 曾耗尽内存，改由 Coral 构建自己的系统，避免重新导入未签名成品。
 
-**** 未提交 · 2026-12-27，让无头串流跟随 Fisher 的焦点屏
+**** 720be17 续 · 让无头串流跟随 Fisher 的焦点屏
 
-在上一节的暂存版上继续修改，以下差异尚未暂存。先前 Moonlight 固定请求 1080p60，单改 Biri 仍要缩放画面。现在在目标屏的终端执行 =coral-stream headless auto= 即可连入。双屏时选启动命令那一刻有焦点的屏幕。想自己指定，用 =coral-stream headless 2240x1400@60 --bitrate 20 --scale 1.5= 。退出后恢复先前的虚拟输出。默认 Remmina 条目不变。完整参数和验收方法见[[file:smoothen-guide.org::#coral-stream-mode][配置手记]]。
+同一提交还包含第二轮修改。先前 Moonlight 固定请求 1080p60，单改 Biri 仍要缩放画面。现在在目标屏的终端执行 =coral-stream headless auto= 即可连入。双屏时选启动命令那一刻有焦点的屏幕。想自己指定，用 =coral-stream headless 2240x1400@60 --bitrate 20 --scale 1.5= 。退出后恢复先前的虚拟输出。默认 Remmina 条目不变。完整参数和验收方法见[[file:smoothen-guide.org::#coral-stream-mode][配置手记]]。
 
 [[file:../modules/nixos/desktop/networking/coral-stream.nix][Nix 模块]]把系统选择的 Niri 加到两端命令的 PATH。[[file:../modules/nixos/desktop/networking/coral-stream.py][Python 启动器]]用 argparse 解析参数，读取 Niri 的当前输出模式。客户端只把校验过的模式和缩放数字交给远端。服务端用匹配 Biri 的套接字切换 HEADLESS-1，在 finally 中恢复，避免影响主屏。Moonlight 使用同一分辨率和帧率，启动后按进程号和窗口标题核对位置。
 
-[[file:../tests/test_coral_stream.py][tests/test_coral_stream.py]] 是未跟踪的新文件。它用模拟的输出和窗口数据测试默认档位、旋转和覆盖参数、错误输入、窗口归属及失败恢复，不需要两台机器。[[file:../tests/coral-stream.py][tests/coral-stream.py]] 则在首版的并发测试上增加 =--auto= 。它使用两块虚拟屏，启动时选中外屏，读到参数后主动切回内屏，核对窗口留在外屏，并在退出后比对 Coral 前后的模式。两机系统构建、双屏定位、自定义参数、正常与中断恢复通过。单独更新了启动器，未切换整套系统。[[file:smoothen-handoff.org::#coral-desktop][交接页]]记录尚未验证的实体双屏和实际高帧率。
+[[file:../tests/test_coral_stream.py][tests/test_coral_stream.py]] 随本提交加入。它用模拟的输出和窗口数据测试默认档位、旋转和覆盖参数、错误输入、窗口归属及失败恢复，不需要两台机器。[[file:../tests/coral-stream.py][tests/coral-stream.py]] 则在首版的并发测试上增加 =--auto= 。它使用两块虚拟屏，启动时选中外屏，读到参数后主动切回内屏，核对窗口留在外屏，并在退出后比对 Coral 前后的模式。两机系统构建、双屏定位、自定义参数、正常与中断恢复通过。单独更新了启动器，未切换整套系统。[[file:smoothen-handoff.org::#coral-desktop][交接页]]记录尚未验证的实体双屏和实际高帧率。
 
-**** 未提交 · 2026-12-27，区分启动解析失败与控制连接超时
+**** 720be17 续 · 区分启动解析失败与控制连接超时
 
-基于 =c2574d7= ，仅更新文档。此前只记录开机等待和 fake-IP。[[file:clash-verge.org::#coral-control-dns][docs/clash-verge.org]] 增加七次启动对照，说明 [[file:../hosts/coral/pku.py][hosts/coral/pku.py]] 的一分钟重试间隔、校内域名解析和备用无线加载路径。用隔离的 Mihomo 和 NetworkManager 分别复现，另在 Coral 固定地址对比 IPv4 与 IPv6。本文补充无线验收限制和[[#tailscale][离线时的判断方法]]。[[file:smoothen-guide.org::#coral-stream-network][docs/smoothen-guide.org]] 说明何时可尝试串流，[[file:smoothen-handoff.org::#coral-desktop][docs/smoothen-handoff.org]] 保留待验项。尚未验证修复后的冷启动和无线接管。
+同一提交的联网排查部分只更新了文档。此前只记录开机等待和 fake-IP。[[file:clash-verge.org::#coral-control-dns][docs/clash-verge.org]] 增加七次启动对照，说明 [[file:../hosts/coral/pku.py][hosts/coral/pku.py]] 的一分钟重试间隔、校内域名解析和备用无线加载路径。用隔离的 Mihomo 和 NetworkManager 分别复现，另在 Coral 固定地址对比 IPv4 与 IPv6。本文补充无线验收限制和[[#tailscale][离线时的判断方法]]。[[file:smoothen-guide.org::#coral-stream-network][docs/smoothen-guide.org]] 说明何时可尝试串流，[[file:smoothen-handoff.org::#coral-desktop][docs/smoothen-handoff.org]] 保留待验项。此时还没改校园网程序，无线接管的修复与实测见下一节。
+
+**** 未提交 · 2026-12-27，校园网客户端自己选 DNS 并修正无线加载路径
+:PROPERTIES:
+:CUSTOM_ID: coral-link-dns-history
+:END:
+
+基于 =720be17= ，下面两版都在同一批未提交的修改里。两版都在 Coral 构建并激活，当前运行第二版。修改不要求重装、重做凭据包或重新授权 Tailscale。
+
+| 阶段 | 对照哪些文件 | 发生了什么 |
+|------+--------------+------------|
+| 原版 | [[file:../hosts/coral/pku.py][hosts/coral/pku.py]] 的 request 和 connect_wifi | HTTPS 已绑网卡，域名仍可能交给 TUN。无线配置语法检查通过，实机却拒绝加载 =/run= 路径。 |
+| 第一版 | [[file:../hosts/coral/pku.nix][hosts/coral/pku.nix]] 和 pku.py | 给服务单独编译支持指定 DNS 的 curl。[[#pku-dns][link_dns]] 读取接口参数，缺地址时先等。改用 =/var/run= 加载配置，保留旧的临时密码文件和 passwd-file。实机能加载两份配置，但 Secure 缺少密码代理，转到开放 PKU 后 IPv4 仍未通过。 |
+| 第二版 | pku.nix 中的 python 和 pku.py 中的 wifi_secret | 加入 dbus-python，用系统总线把密码临时交给指定连接。[[#wifi-handoff][第八章]]讲解加载、认证和清理，含为什么还会有临时文件。PKU Secure 实机接管和回切有线均通过。 |
+| 复验 | 本文的 =coral-test-menu= 和 =coral-test-network-both= | [[file:../installer/coral-test/sync.py][sync.py]] 将第 6 步的只读检查同步到 [[file:../installer/coral-test/check.sh][check.sh]] 与 [[file:../installer/coral-test/check.nu][check.nu]]。菜单仍为 26 项。原来只列活动连接，现可同时读本次开机时间线和每块网卡的 DNS。 |
+
+[[file:../hosts/coral/test_pku.py][hosts/coral/test_pku.py]] 扩展密码保护测试，验证源地址、网卡和多个 DNS 参数。另测 DHCP 未完成不消耗登录重试机会、无可用 DNS 不调用默认解析、两份无线配置先加载再连接。按[[#verify][第十二章]]运行，共 38 项通过，包括模拟无线连接超时后的密码清理。用[[#coral-remote-deploy][远程更新]]部署，旧代可从启动菜单恢复。[[file:clash-verge.org::#coral-pku-link-dns][docs/clash-verge.org]] 记录真机结果和边界，[[file:smoothen-guide.org::#coral-stream-network][docs/smoothen-guide.org]] 说明热点串流，[[file:smoothen-handoff.org::#coral-desktop][docs/smoothen-handoff.org]] 保留交接结论。本文和手记同时归档上一版开发步骤。
 
 *** 按功能回查 E 之后的源码
 
@@ -2639,6 +2675,10 @@ B 引入网络循环和账号设置，D 改了凭据存储并在启动前加了�
 下面跟着当前版本的函数名读。用 =git diff 1a56f61 0356da7 -- hosts/coral/pku.nix hosts/coral/pku.py= 可单看 D 的改动。
 pku.nix 打包了一个内部命令 coral-pku 和一个用户可见的设置入口。
 依赖包括 NetworkManager 的 nmcli、curl、iproute2 的 ip，以及 systemd 的 systemctl、systemd-analyze 和 systemd-creds。
+这里有两处限定作用范围的 Nix 写法。=pkgs.python3.withPackages (ps: [ ps.dbus-python ])= 接受一个函数。
+=ps= 代表这套 Python 对应的包集合，方括号里列出本程序还要导入的库。启动脚本用这个解释器执行 pku.py。
+~curlMinimal.override { c-aresSupport = true; }~ 用不同的构建参数生成另一份 curl。
+它排在这个脚本的 PATH 前面。终端里的普通 curl 仍可能不支持 =--dns-servers= ，不能用它的报错判断服务打包失败。
 =LC_ALL=C= 让工具输出采用统一语言环境。Python 用 =-I= 隔离用户环境的影响， =-u= 让输出尽快进入日志。
 执行同一个 [[file:../hosts/coral/pku.py][pku.py]] 时，最后传入的参数决定做什么。
 
@@ -2702,7 +2742,7 @@ B 用 =LoadCredential= 传递本机明文 JSON。D 改成了 =LoadCredentialEncr
 | =$CREDENTIALS_DIRECTORY/account= | 服务启动时由 systemd 提供的只读明文，服务结束后移除 |
 | =/var/lib/coral-pku/= 下的 last-ip、last-recovery | 最近一次网关返回成功时记下的地址、最近一次尝试释放席位的标记，重启后仍可能有效 |
 | =/run/coral-pku/= | 短期的密码传递文件、网页会话 cookie 等，代码在临时上下文结束时清理 |
-| =/run/NetworkManager/system-connections/= | 两份运行期无线配置的存放位置。安全网络配置里有身份字段，密码单独传递。 |
+| =/var/run/NetworkManager/system-connections/= | 两份运行期无线配置的加载路径。指向服务获准写入的 =/run/NetworkManager/system-connections/= 。安全网络配置里有身份字段，密码单独传递。 |
 
 ** host 和 host+tpm2 分别保护什么
 
@@ -2814,6 +2854,9 @@ Manager.run 开机先最多做八次两秒等待，只要发现激活的有线�
 短期等待用 =time.monotonic()= ，适合算时间间隔。跨进程的上次 IP 和恢复标记则用文件修改时间和系统时间比较。
 
 ** links、profile 和 connect_wifi，连接怎么找，无线怎么开
+:PROPERTIES:
+:CUSTOM_ID: wifi-handoff
+:END:
 
 =nm()= 统一调用 nmcli，默认十秒超时，非零返回转成异常。 =links()= 让它只列激活的连接，取 TYPE、DEVICE、UUID 三列。
 逐行拆开后先过滤设备名字符。以太网取遇到的第一个，Wi-Fi 只认代码中 SECURE、OPEN 两个固定配置 UUID。
@@ -2830,11 +2873,19 @@ Manager.run 开机先最多做八次两秒等待，只要发现激活的有线�
 实际选择仍受其他路由、规则和 DNS 配置影响。开放式 PKU 的无线链路缺少 Secure 的保护，网关请求仍走 HTTPS。
 
 =connect_wifi()= 先试 [[https://its.pku.edu.cn/setting_6.jsp][PKU Secure]]，再试开放网络。每个候选先检查停止信号，然后写配置并用 nmcli 加载。
-Secure 指定 =password-flags=2= ，要求不保存该秘密。程序把密码写到运行目录的临时文件，flush 后用 passwd-file 传入路径。
+日志里 =Wi-Fi profile load failed= 表示还没交给无线网卡，=Wi-Fi activation failed= 才表示已经加载并尝试连接。
+Secure 配置平时设 =password-flags=2= ，要求不保存密码。旧版临时密码文件配合 passwd-file 在实机报没有可用代理。
+现在 =wifi_secret()= 用固定 UUID 取得此连接。进入 Python 的 with 代码块前，临时设为系统管理密码，调用
+[[https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.Connection.html][UpdateUnsaved]]，不调用 Save。NetworkManager 1.58.1 仍会在激活期间更新 =/run= 内的 0600 文件。
+退出代码块时，finally 删除密码并恢复标志 2。普通异常也走清理。强制杀进程时不能保证执行 finally。
+=Wi-Fi secret handoff failed= 和 =Wi-Fi secret cleanup failed= 分别提示交付或清理环节失败。
 nmcli 最多等 16 秒，Python 给这个激活命令 20 秒。激活失败或超时才试下一份。
 *Secure 激活成功但随后外网探测失败，不会在这次 connect_wifi 里继续切到开放网络。* 这两个判断发生在不同函数里。
 
 ** request、online 和 local_ip，怎样防止测错网卡
+:PROPERTIES:
+:CUSTOM_ID: pku-dns
+:END:
 
 假设 Wi-Fi 还能上网，有线已经断了外网。如果直接访问一个网页，系统可能从 Wi-Fi 出去，
 程序就会误以为有线好了，接着关掉唯一能用的 Wi-Fi。 =request()= 为此给 curl 明确指定接口。
@@ -2842,7 +2893,9 @@ nmcli 最多等 16 秒，Python 给这个激活命令 20 秒。激活失败或�
 | 参数或处理 | 对程序的意义 |
 |------------+--------------|
 | =-q= 、 =-4= 、 =--noproxy "*"= | 忽略默认 curl 配置，限定 IPv4，绕过 curl 的代理选择。IPv6 可用不代表 IPv4 网关已经登录。 |
-| =--interface if!设备名= | 将连接绑定到指定接口，分别检验两条线路。DNS 解析等系统因素仍会影响结果。 |
+| =--interface if!设备名= | 将 HTTPS 连接绑定到指定接口，分别检验两条线路。 |
+| =--dns-interface= 和 =--dns-ipv4-addr= | DNS 请求也使用本次检查的物理接口和它的 IPv4 源地址。 |
+| =--dns-servers= | =link_dns()= 从 NetworkManager 读取该接口的 IP4.DNS，用 IPv4Address 校验后以逗号分隔。无源地址或无有效 DNS 时跳过请求，等下一轮，不退回系统解析。 |
 | =--silent --fail= | 不输出进度，对 HTTP 错误让 curl 返回失败。 |
 | =--max-time 5= 、 =--max-filesize 262144= | 限制请求耗时和响应规模，Python 外层另设 7 秒超时。 |
 | 有 data 时 | 用 urlencode 编码表单，经标准输入交给 =--data-binary @-= 。例如密码里的 & 和 + 会编码成 %26 和 %2B，不会被误拆成字段。 |
@@ -3193,7 +3246,11 @@ self.online.side_effect = [False, False, False, False, True]
 | portal_session | 网页请求丢失 cookie 文件或 rid，或把请求失败当作空响应成功 |
 | ignore_unmanaged_devices | 把其他 Wi-Fi、隧道当作自己的备用线路，或漏掉使用其他配置的有线 |
 | table | 空表也被当作真实连接，或无法读出演示控件里的 IP |
-| bind_and_secrets | 请求没有绑设备、明文密码进入命令参数，或特殊字符编码出错 |
+| bind_and_secrets | HTTPS 或 DNS 没有绑对设备，遗漏源地址或第二台 DNS，明文密码进入命令参数，或特殊字符编码出错 |
+| dhcp_pending_does_not_start_gateway_backoff | DHCP 未完成就触发登录，白等一次 60 秒冷却 |
+| no_fallback_to_system_dns | 物理网卡缺源地址或没有合法 IPv4 DNS 时又退回系统解析 |
+| load_runtime_wifi_before_activation | 两份配置的目录或加载顺序错误，或 Secure 激活失败后把密码带到开放网络 |
+| secure_handoff_restores_flags_even_if_activation_fails | 模拟 nmcli 超时后，第二次更新仍含密码、未恢复标志 2 或调用了持久化保存 |
 | wifi_profile | 无线配置格式不被 nmcli 接受，自动连接或安全网络关键选项写错 |
 
 这些测试没有构造完整的真实校园网。比如最后一项能证明本机 nmcli 读得懂配置，无法证明办公室无线信号、证书和账号都有效。
@@ -3362,6 +3419,18 @@ Git 2.56.1、OpenSSH 10.6p2、Python 3.13.18、Bash 5.3.20、Nushell 0.117.0。
 复查已有的两种 Coral 构建产物，[[#coral-recovery][激活脚本的两条提示]]分别能区分安装代和正式代。
 这两份产物仍含 ~trusted-users = root Topaz~ ，早于公共 Nix 设置收紧。新版的 root 限制、缓存与 SSH 转发策略需按[[#nix-trust][配置检查]]和[[#ssh-check][连接验收]]另行确认。
 运行 =python3 -B tests/test_coral_shells.py Examples Recovery -v= ，文档命令语法和模拟回退测试通过。
+
+** Coral 物理网卡 DNS 和加密无线接管（2026-12-27）
+
+[[#coral-link-dns-history][两次改动]]均已在 Coral 构建、激活。第二版使用 Python 3.14.10、dbus-python 1.4.0、curl 8.23.0、c-ares 1.34.9 和 NetworkManager 1.58.1。[[#verify][练习一]]的校园网测试由 34 项增至 38 项。检查菜单仍为 26 项，Bash 与 Nu 由同一段教程生成。
+
+| Coral 本地时间 | 读到的事实 | 怎样理解 |
+|----------------+------------+----------|
+| 22:27:23 至 22:27:38 | 服务启动，随后确认有线外网 | 这 15 秒从重启服务算起。整机冷启动耗时待验。 |
+| 22:27:53 至 22:27:59 | Secure 通过认证，随后无线外网通过 | 加密无线接管成功。第一次测试中开放 PKU 仅恢复了 IPv6 SSH。 |
+| 22:30:25 至 22:30:26 | 已切回有线，随后 Tailscale 收到新的控制信息 | 最后无线已断开。此次恢复不代表之前的 IPv6 间歇故障已定位。 |
+
+测试现场另设一次性定时器恢复有线连接。日常服务只负责选用可用线路，检查菜单不负责模拟断线。手机热点下的两次串流和临时密码清理的验证范围见[[file:clash-verge.org::#coral-pku-link-dns][实机记录]]。
 
 ** Coral 单席位交接与满额恢复（2026-12-25）
 
