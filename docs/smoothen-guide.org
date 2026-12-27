@@ -11,6 +11,7 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
+| [[#fisher-doom][新装 Fisher 或 Coral 后要手动下载 Doom 吗？]] | 登录后分别补齐 Doom 框架和个人配置，插件仍在本机手动安装。 | 两机配置均已构建，待激活 |
 | [[#coral-desktop][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 正式系统开机启动独立 Biri 桌面，Fisher 通过 Tailscale 连接。 | 双机已连通，复用 Niri 的新版待部署 |
 | [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | Coral 配置检查通过，待验真实签名 |
 | [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
@@ -110,10 +111,7 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 
 [[file:../modules/nixos/desktop/networking/remote-desktop.nix][远程模块]]移除 Biri 独有的快捷键。[[file:../tests/coral-desktop.py][回环测试]]按共享的 Super 键位操作桌面，并核对 Alt+数字进入终端。三份文档同步[[#coral-desktop][操作方法和验收范围]]。
 
-** 工作区里还有什么
-:PROPERTIES:
-:CUSTOM_ID: smoothen-pending
-:END:
+** c3e394c · 2026-12-27，从 Fisher 让 Coral 构建并切换
 
 基于 =87e7b3c= 。在 Fisher 改好配置后，运行 =just remote Coral= 就能让已登记的 Coral 自己构建并切换，无需先推送系统仓库。三份文档补记这次部署方式的调整。
 
@@ -131,6 +129,55 @@ Home Manager 激活后，终端能直接运行 =vncviewer= ，省去每次进入
 [[file:../justfile][justfile]] 的 =remote= 配方把参数作为环境变量交给 Nushell。比如 =Coral= 在 =.#Coral= 中保留大小写，=str downcase= 只把 SSH 别名变为 =coral= 。=switch= 同时更新当前系统和下次启动项，=boot= 只更新下次启动项。[[file:../tests/test_coral_shells.py][Recovery.test_remote_deployment]] 在临时目录用记录参数的小脚本代替 =nixos-rebuild= ，检查两种模式、错误参数和失败状态，不接触真实系统。
 
 2026-12-27 在 Fisher 用 just 1.59.0、Nushell 0.117.0 和 Nix 2.35.6 验证。=quick= 四项通过。另在 Fisher 求值，经 SSH 把系统构建说明复制给 Coral，在 Coral 离线构建成功。实机验证到构建为止，尚未用新配方输入 sudo 密码、切换系统或设置启动代。
+
+** 工作区里还有什么
+:PROPERTIES:
+:CUSTOM_ID: smoothen-pending
+:END:
+
+2026-12-27，基于 =c3e394c= 。两个首次克隆服务从临时放置的 =home/hosts/fisher.nix= 移入[[file:../modules/nixos/desktop/emacs.nix][共享 Emacs 模块]]。[[file:../hosts/fisher/configuration.nix][Fisher]] 和 [[file:../hosts/coral/default.nix][Coral]] 各自选择何时启用。见[[#fisher-doom][下载、安装和验收]]。
+
+* 新装 Fisher 或 Coral 后要手动下载 Doom 吗？
+:PROPERTIES:
+:CUSTOM_ID: fisher-doom
+:END:
+
+** 照着做
+1. 在 Fisher 或 Coral 启用这版系统后，用户服务随用户管理器启动。已经有两个仓库就保持原样。想在当前会话立即检查或重试，可在终端执行下面第一行，再用第二行看日志。
+   #+begin_src sh
+   systemctl --user start bootstrap-doom-core.service bootstrap-doom-config.service
+   journalctl --user -b -u bootstrap-doom-core.service -u bootstrap-doom-config.service --no-pager
+   #+end_src
+2. 服务在后台下载。等两份仓库都就绪，分别运行 =git -C ~/.config/emacs status --short --branch= 和 =git -C ~/.config/doom status --short --branch= 。已有文件可能显示为本地修改，要保留的内容先核对。已有仓库时服务显示条件不满足属于预期。
+3. 全新安装且已有自己的配置时，确认 =~/.config/doom/init.el= 是自己的版本，再运行 =~/.config/emacs/bin/doom install= 。已有安装改过模块或包声明时运行 =~/.config/emacs/bin/doom sync= ，完成后重启 Emacs。不要用 sudo 运行这两条命令。
+
+** 三层配置各管什么
+[[file:../modules/nixos/desktop/emacs.nix][系统模块]]提供 Emacs、vterm 和外部工具。原先只有这些软件，新家目录里还没有 Doom。
+现在同一个 Emacs 模块还用 =doomCheckout= 函数生成两个后台服务，通过 Home Manager 安装到用户会话。各自检查自己的目标，一边下载失败不妨碍另一边。
+
+| 服务 | 仓库和目录 | 作用 |
+|------+------------+------|
+| bootstrap-doom-core | 通过 HTTPS 取 doomemacs/doomemacs 到 =~/.config/emacs= | 包含 Doom 入口和 =bin/doom= 。递归克隆会一起取回子模块。 |
+| bootstrap-doom-config | 通过 SSH 取 TopazYC/EmacsConfig 到 =~/.config/doom= | =init.el= 选模块，=packages.el= 声明插件，=config.el= 加载个人设置。每台机器用自己的 GitHub 身份读取仓库。 |
+
+模块里的 =mkEnableOption= 声明了默认关闭的 =modules.editors.emacs.doom.autoClone= 。只有 Emacs 和自动克隆两个开关都打开，=mkIf= 才会加入服务。
+[[file:../hosts/fisher/configuration.nix][Fisher]] 让自动克隆开关跟随 =config.disko.enableConfig= 。日常系统启用磁盘配置，Fisher Live 关闭它。
+[[file:../hosts/coral/default.nix][Coral]] 在 Emacs 配置中设置 =doom.autoClone = true;= 。正式系统和首次启动用的 CoralInstall 都加载这份配置。离线安装时无需下载 Doom，进入系统联网后再补齐。
+Coral 使用自己的 =~/.ssh/github_id= 。如果框架已下载却没有个人配置，先确认[[file:2026-12-23-coral-fisher-walkthrough.org::#prepare][安装时登记的 Authentication Key]]有权读取 EmacsConfig。Coral 仍关闭 TeX Live，两端插件和外部工具可能有差异。
+=ConditionPathExists= 前的感叹号表示仅在目标缺少 =.git= 时才启动。已有仓库即使指向别的远端也跳过，目录本身是符号链接时同样跳过。
+克隆先写入临时目录。目标不存在就整体移入，已有普通目录则用 =cp -R --update=none= 只补缺失文件，最后移入 Git 历史。
+同名文件保留本地内容，哪怕它是 Emacs 自动生成的默认配置。遇到这种情况，先用 Git 看差异，再决定要保留哪一份。
+
+=Type=exec= 让登录流程不必等到下载结束。每次最多运行 10 分钟，失败后 15 分钟重试。个人仓库沿用[[file:../home/base/tui/ssh.nix][GitHub 身份设置]]，另给克隆进程指定 GitHub 主机公钥，避免首次连接时停在确认提示。
+首次克隆取得当时的远端默认分支。之后不会自动拉取更新、推送本地修改或执行 Doom 命令。=doom sync= 处理本机插件和缓存，两台电脑之间传递配置仍要用 Git。
+
+** 验证与撤回
+2026-12-27，Fisher，Nix 2.35.6、Git 2.56.1、GNU coreutils 9.12。=just eval-host Fisher= 和 =just build-host Fisher= 通过。
+用临时家目录和 Git 的 =insteadOf= 将两个地址映射到本地测试仓库，只允许文件协议，运行构建出的服务脚本。
+验证了首次克隆和子模块、保留同名修改和额外文件、跳过已有仓库与符号链接、模拟远端不可用后重新运行成功。
+同日移入共享模块后重新求值并构建 Fisher。对比前后两份 Home Manager 构建说明，两个服务各自的 =.drv= 路径都没变。单独求值开关条件，Fisher 日常系统开启，Live、默认设置和关闭 Emacs 三种情况均关闭。
+同日在 Fisher 对 Coral 和 CoralInstall 分别执行 =just eval-host= 与 =just build-host= ，均通过。核对三份 Home Manager 构建说明，两项服务的 =.drv= 路径分别与 Fisher 一致。尚未验证 Coral 的 GitHub 读取权限。
+未切换系统、访问真实远端或实测登录和定时重试。要停用自动克隆，删除对应主机的 =doom.autoClone= 赋值并重新部署。已经克隆的仓库会保留。
 
 * Coral 停在登录界面，能从 Fisher 打开桌面吗？
 :PROPERTIES:

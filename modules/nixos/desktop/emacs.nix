@@ -21,10 +21,60 @@ let
         vterm
       ]
     );
+
+  # Same GitHub host key as Coral. A new home has no known_hosts yet.
+  githubHosts = pkgs.writeText "doom-github-known-hosts" ''
+    github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+  '';
+  doomCheckout =
+    directory: remote:
+    let
+      checkout = pkgs.writeShellApplication {
+        name = "bootstrap-doom-${directory}";
+        runtimeInputs = with pkgs; [
+          coreutils
+          git
+          openssh
+        ];
+        text = ''
+          dest="$HOME/.config/${directory}"
+          [[ ! -L "$dest" && ! -e "$dest/.git" && ! -L "$dest/.git" ]] || exit 0
+          mkdir -p "$HOME/.config"
+          work=$(mktemp -d "$HOME/.config/.${directory}.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${githubHosts} -S none"
+          git clone --quiet --recurse-submodules ${lib.escapeShellArg remote} "$work/repo"
+
+          # Publish a complete checkout, or fill gaps in an existing snapshot.
+          mv -Tn "$work/repo" "$dest"
+          [[ -d "$work/repo" && ! -L "$dest" && ! -e "$dest/.git" && ! -L "$dest/.git" ]] || exit 0
+          mv "$work/repo/.git" "$work/git"
+          cp -R --update=none "$work/repo/." "$dest/"
+          mv -Tn "$work/git" "$dest/.git"
+        '';
+      };
+    in
+    {
+      Unit = {
+        Description = "Clone the initial ${directory} checkout for Doom Emacs";
+        ConditionPathExists = "!%h/.config/${directory}/.git";
+      };
+      Service = {
+        # Let default.target proceed while Git waits for the network.
+        Type = "exec";
+        ExecStart = lib.getExe checkout;
+        RuntimeMaxSec = "10min";
+        Restart = "on-failure";
+        RestartSec = "15min";
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
 in
 {
   options.modules.editors.emacs = {
     enable = mkEnableOption "emacs";
+    doom.autoClone = mkEnableOption "initial checkout of Doom Emacs and the personal configuration";
     latex.enable = mkEnableOption "TeX Live for Doom Emacs and Org previews" // {
       default = true;
     };
@@ -98,6 +148,11 @@ in
     ];
 
     environment.variables.PATH = [ "$XDG_CONFIG_HOME/emacs/bin" ];
+
+    home-manager.users.${myvars.username}.systemd.user.services = mkIf cfg.doom.autoClone {
+      bootstrap-doom-core = doomCheckout "emacs" "https://github.com/doomemacs/doomemacs.git";
+      bootstrap-doom-config = doomCheckout "doom" "git@github.com:TopazYC/EmacsConfig.git";
+    };
 
     #modules.shell.zsh.rcFiles = [ "${hey.configDir}/emacs/aliases.zsh" ];
 

@@ -615,6 +615,9 @@ HTTPS 克隆成功也可能没有 SSH 访问权。补齐后可在 Coral 上运�
 能读到提交号才说明当前身份可以读取这个 SSH 远端。私有输入的授权还需在第 9 步单独验证。
 自动安装留下的硬件配置可能显示为本地修改，请保留。若同时看到 flake.lock 有改动，按[[#lock-check][第 9 步]]核对。详见[[#seed][首次启动与 Git 补齐]]。
 
+使用 Doom Emacs 时，用户登录后还会分别下载框架和个人配置。等两份仓库就绪再按[[file:smoothen-guide.org::#fisher-doom][手记]]完成首次安装。
+若只有框架，确认 Coral 的 GitHub 登录公钥有权读取 EmacsConfig。暂时离线可以继续安装后的其他步骤。
+
 ** 7. 准备远程管理，离开前再重启验收
 
 新版已把 Fisher 的用户公钥交给 Coral 的 sshd。 *无需编辑 authorized_keys，也无需把 Fisher 私钥复制到 Coral。*
@@ -1291,9 +1294,16 @@ Coral 旧的锁文件差异保存在 Git stash。新服务使用独立账号，�
 =modules/nixos/desktop/networking/remote-desktop.nix= 删除生成 Alt 别名的代码和远程启动文件中的整个 binds 块。原来按 Alt+2 会切到 Biri 的浏览器工作区，现在让终端收到这组键。桌面的 Cmd+数字、Cmd+Space 和 Cmd+Enter 均来自 =home/linux/gui/niri/conf/keybindings.kdl= 。专用虚拟输出、会话隔离和低延迟设置保留。仅需更新 Coral，切换前保存远程工作。
 =tests/coral-desktop.py= 逐个核对 Alt+数字的终端输入，改用共享快捷键操作窗口，改用 Biri 的 IPC 命令测试两种分辨率。三份文档同步操作与测试结果。[[file:smoothen-guide.org::#coral-desktop][手记]]区分了 Remmina 抓键和 Niri 放行。
 
-**** 未提交 · 2026-12-27，从 Fisher 让 Coral 构建并切换
+**** c3e394c · 2026-12-27，从 Fisher 让 Coral 构建并切换
 
 原先仅传 =--target-host coral= ，复制 Fisher 构建的未签名文件时被 Coral 拒绝。=justfile= 新增 =remote= ，将 =--build-host= 和 =--target-host= 都设为 =coral= ，用 =--ask-sudo-password= 请求远端提权。保留 =just local= 和原有信任设置。=tests/test_coral_shells.py= 用替身核对命令参数和退出状态。三份文档同步[[#coral-remote-deploy][日常部署流程]]及[[file:smoothen-guide.org::#smoothen-remote][原理与验证范围]]。
+
+**** 未提交 · 2026-12-27，Coral 复用 Fisher 的 Doom 首次克隆
+
+以前安装了 Emacs 本体，新用户仍要手动下载 Doom。[[file:../hosts/coral/default.nix][Coral 主机模块]]现在把 =doom.autoClone= 设为真。
+[[file:../outputs/x86_64-linux/src/coral.nix][正式配置与 CoralInstall]] 共用这份模块，因此从硬盘第一次启动就能用。Fisher Live 自身不启动这些服务。
+[[file:../modules/nixos/desktop/emacs.nix][共享 Emacs 模块]]通过 Home Manager 生成两个独立的用户服务，用 HTTPS 取框架、用本机 SSH 登录密钥取个人配置。
+下载发生在用户会话里，离线制盘和写盘都不要求访问这两个仓库。已有 Git 仓库会跳过，详见[[file:smoothen-guide.org::#fisher-doom][验收、重试和插件安装]]。
 
 *** 按功能回查 E 之后的源码
 
@@ -1364,7 +1374,7 @@ stateVersion 记录兼容性默认值，和启动画面上的系统版本可以�
 | 系统基础 | NetworkManager、SSH、防火墙、Nix 镜像和 nh 自动清理 |
 | 容器与虚拟化 | Podman（含 Docker 命令兼容）、QEMU/KVM、Flatpak |
 | 网络 | Tailscale（接收路由）、Avahi、Clash Verge、Wireshark |
-| 开发和终端 | Doom Emacs、Neovim、Nushell、Git、Yazi、TUIOS、Codex CLI 和桌面客户端 |
+| 开发和终端 | Emacs（登录后补齐 Doom 仓库）、Neovim、Nushell、Git、Yazi、TUIOS、Codex CLI 和桌面客户端 |
 | 桌面 | Niri、Noctalia、greetd、Fcitx5/Rime、浏览器、文件管理器、PipeWire、蓝牙、打印 |
 | 媒体和远程访问 | OBS、mpv、Remmina、TigerVNC。正式系统另有[[#coral-desktop][独立 Biri 虚拟桌面]]，通过 Tailscale 和 wayvnc 连接。 |
 | 电源 | TLP 和 UPower |

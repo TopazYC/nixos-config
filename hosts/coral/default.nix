@@ -44,6 +44,7 @@
   };
   modules.editors.emacs = {
     enable = true;
+    doom.autoClone = true;
     latex.enable = false;
   };
 

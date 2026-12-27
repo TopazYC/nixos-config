@@ -150,6 +150,9 @@
   # programs.hyprland.enable = true;
   modules.desktop.fonts.enable = true;
 
+  # Fisher Live has no persistent checkout or personal GitHub identity.
+  modules.editors.emacs.doom.autoClone = config.disko.enableConfig;
+
   #modules.desktop.wayland.enable = true;
 
   ## networking.firewall = {
