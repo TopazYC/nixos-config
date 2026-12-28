@@ -230,11 +230,7 @@ class Profiles(unittest.TestCase):
         servers["B"].online = True
         expect("B")
 
-    @unittest.skipUnless(os.getenv("CORAL_SYSTEM") and shutil.which("bwrap"),
-                         "set CORAL_SYSTEM to the built system and provide bubblewrap")
-    def test_biri_verge_startup(self):
-        # Run the actual service command on a disposable Wayland display. Never
-        # expose the host's network, service socket or subscription template.
+    def biri_commands(self):
         units = Path(os.environ["CORAL_SYSTEM"]) / "etc/systemd/system"
         desktop = (units / "coral-desktop.service").read_text()
         startup = Path(re.search(r"^ExecStart=(\S+)", desktop, re.M)[1]).read_text()
@@ -242,6 +238,14 @@ class Profiles(unittest.TestCase):
         unit = (units / "coral-clash.service").read_text()
         command = shlex.split(re.search(r"^ExecStart=(.+)", unit, re.M)[1])
         path = re.search(r'^Environment="PATH=([^"]+)"', unit, re.M)[1]
+        return biri, command, path
+
+    @unittest.skipUnless(os.getenv("CORAL_SYSTEM") and shutil.which("bwrap"),
+                         "set CORAL_SYSTEM to the built system and provide bubblewrap")
+    def test_biri_verge_startup(self):
+        # Run the actual service command on a disposable Wayland display. Never
+        # expose the host's network, service socket or subscription template.
+        biri, command, path = self.biri_commands()
         root = self.path.parent
         app = root / ".local/share/io.github.clash-verge-rev.clash-verge-rev"
         app.mkdir(parents=True)
@@ -343,6 +347,133 @@ api() {"""))
         self.assertIn('"current": "REJECT"', status)
         self.assertIn('"mode": "global"', status)
         self.assertIn('"tun": false', status)
+
+    @unittest.skipUnless(shutil.which("nu") and shutil.which("verge-mihomo"),
+                         "requires Nushell and verge-mihomo")
+    def test_nu_controls(self):
+        temp = self.path.parent
+        ipc = temp / "test.sock"
+        nodes = ["🛟 美国优先", "🇺🇸 US-B2", "🇺🇸 [v6]US-B2", "🇯🇵 JP-G1 (0.6x)"]
+        config = {
+            "external-controller-unix": str(ipc), "mode": "rule",
+            "proxies": [{"type": "direct", "name": n} for n in nodes],
+            "proxy-groups": [{"name": "🧱 GFW", "type": "select", "proxies": nodes}],
+        }
+        (temp / "config.yaml").write_text(json.dumps(config, ensure_ascii=False))
+        core = subprocess.Popen(["verge-mihomo", "-d", str(temp)], stdout=subprocess.DEVNULL)
+        self.addCleanup(core.wait, timeout=5)
+        self.addCleanup(core.terminate)
+        for _ in range(50):
+            if ipc.is_socket():
+                break
+            time.sleep(.1)
+        self.assertTrue(ipc.is_socket())
+
+        def run(command, ok=True):
+            result = subprocess.run(
+                ["nu", "-n", "-c", f"use home/base/tui/shell/modules.nu *; {command} | to json -r"],
+                cwd=Path(__file__).resolve().parents[1],
+                env=dict(os.environ, CLASH_VERGE_SOCKET=str(ipc), DBUS_SESSION_BUS_ADDRESS=f"unix:path={temp}/no-bus"),
+                stdin=subprocess.DEVNULL, text=True, capture_output=True)
+            self.assertEqual(result.returncode == 0, ok, result.stderr)
+            if ok:
+                return json.loads(result.stdout)
+
+        rows = run("clash list us-b")
+        self.assertEqual([(r["index"], r["key"]) for r in rows], [(2, "US-B2"), (3, "US-B2-v6")])
+        self.assertCountEqual(run('"clash use US-" | commandline complete'), ["US-B2", "US-B2-v6"])
+        self.assertCountEqual(run('"clash mode " | commandline complete'), ["rule", "global", "direct"])
+        for switch in ["tun", "proxy"]:
+            self.assertCountEqual(run(f'"clash {switch} " | commandline complete'), ["on", "off", "toggle"])
+        self.assertIsNone(run("clash")["proxy"])
+        self.assertFalse(run("clash tun"))
+        run("clash tun invalid", ok=False)
+        run("clash proxy", ok=False)
+        self.assertEqual(run("clash use us-b2")["node"], nodes[1])
+        self.assertEqual(run("clash use 3")["node"], nodes[2])
+        for invalid in ["clash use US", "clash use zz", "clash use 0", "clash mode auto"]:
+            run(invalid, ok=False)
+        self.assertEqual(run("clash")["node"], nodes[2])
+        self.assertEqual(run("clash use JP-G1")["node"], nodes[3])
+        self.assertEqual(run("clash mode global"), "global")
+        self.assertEqual(run("clash use US-B2-v6")["group"], "GLOBAL")
+        self.assertEqual(run("clash")["node"], nodes[2])
+        self.assertEqual(run("clash mode direct"), "direct")
+        self.assertEqual(run("clash use 美国优先")["mode"], "direct")
+        self.assertEqual(run("clash mode rule"), "rule")
+        self.assertEqual(run("clash")["node"], nodes[0])
+
+    def isolated_switch(self, tools, script, *args, tun=False):
+        # No host bus, display, routes, home, or Verge service socket.
+        root = self.path.parent
+        (root / "run").mkdir(mode=0o700)
+        shutil.copy(Path(__file__).resolve().parents[1] / "home/base/tui/shell/modules/verge.nu", root)
+        bins = []
+        for name in ["bwrap", "bash", "nu", "sleep", *tools]:
+            if not shutil.which(name):
+                self.skipTest(f"missing {name}")
+            bins.append(str(Path(shutil.which(name)).resolve().parent))
+        extra = ["--dev-bind", "/dev/net/tun", "/dev/net/tun"] if tun else []
+        # These commands run only inside the new isolated namespaces.
+        launch = ["unshare", "--user", "--map-root-user", "--net"] if tun else ["dbus-run-session", "--"]
+        result = subprocess.run([
+            "bwrap", "--unshare-all", "--die-with-parent", "--clearenv",
+            "--ro-bind", "/nix/store", "/nix/store", "--ro-bind", "/etc", "/etc",
+            "--ro-bind", "/bin/sh", "/bin/sh", "--dev", "/dev", *extra, "--proc", "/proc",
+            "--tmpfs", "/tmp", "--bind", str(root), "/home/test", "--chdir", "/home/test",
+            "--setenv", "HOME", "/home/test", "--setenv", "XDG_RUNTIME_DIR", "/home/test/run",
+            "--setenv", "LANG", "C.UTF-8", "--setenv", "PATH", ":".join(bins),
+            *launch, "bash", "-ec", script, "test", *args,
+        ], capture_output=True, text=True, timeout=25)
+        self.assertEqual(result.returncode, 0, result.stderr[-1600:])
+        self.assertEqual(result.stdout.splitlines(), ["true", "true", "false", "true", "false", "false"])
+
+    @unittest.skipUnless(Path("/dev/net/tun").exists(), "requires /dev/net/tun")
+    def test_nu_tun(self):
+        (self.path.parent / "config.yaml").write_text(json.dumps({
+            "external-controller-unix": "/home/test/test.sock",
+            "tun": {"enable": False, "device": "testtun", "stack": "gvisor", "auto-route": False},
+        }))
+        self.isolated_switch(["unshare", "verge-mihomo", "ip", "curl"], """
+            ip link set lo up
+            export CLASH_VERGE_SOCKET="$HOME/test.sock"
+            verge-mihomo -d "$HOME" >core.log 2>&1 &
+            for i in {1..50}; do test -S test.sock && break; sleep .1; done
+            for op in on on toggle toggle off off; do
+                state=$(nu -n -c "use verge.nu *; clash tun $op")
+                echo "$state"
+                if ip link show testtun >/dev/null 2>&1; then
+                    test "$state" = true
+                else
+                    test "$state" = false
+                fi
+            done
+        """, tun=True)
+
+    @unittest.skipUnless(os.getenv("CORAL_SYSTEM"), "set CORAL_SYSTEM to the built system")
+    def test_nu_system_proxy(self):
+        biri, command, _ = self.biri_commands()
+        app = self.path.parent / ".local/share/io.github.clash-verge-rev.clash-verge-rev"
+        app.mkdir(parents=True)
+        (app / "verge.yaml").write_text("enable_silent_start: true\nlanguage: en\n")
+        (self.path.parent / "config.kdl").touch()
+        # Run the packaged application on the same disposable D-Bus as Nu, like Fisher.
+        self.isolated_switch(["dbus-run-session", "dbus-daemon", "busctl", "dconf"], """
+            export NIRI_BACKEND=headless GDK_BACKEND=wayland WAYLAND_DISPLAY=wayland-1 XDG_CURRENT_DESKTOP=niri
+            "$1" -c config.kdl >niri.log 2>&1 &
+            for i in {1..50}; do test -S run/wayland-1 && break; sleep .1; done
+            "$2" >verge.log 2>&1 &
+            for i in {1..50}; do
+                nu -n -c 'use verge.nu *; clash proxy' >/dev/null 2>&1 && break
+                sleep .1
+            done
+            for op in on on toggle toggle off off; do
+                state=$(nu -n -c "use verge.nu *; clash proxy $op")
+                echo "$state"
+                mode=$(dconf read /system/proxy/mode)
+                if test "$state" = true; then test "$mode" = "'manual'"; else test "$mode" = "'none'"; fi
+            done
+        """, biri, command[-1])
 
     def test_rotated_token(self):
         old = dict(SEED["items"][1], url="https://example.invalid/old", updated=50, name="mine")

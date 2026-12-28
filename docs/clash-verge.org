@@ -1,5 +1,23 @@
 #+title: Fisher、Fisher Live、Coral 的 Clash Verge 订阅与 Tailscale DNS
 
+* Nushell 选择节点与模式
+:PROPERTIES:
+:CUSTOM_ID: clash-nu
+:END:
+
+2026-12-28，Fisher，Nu 0.117.0、Clash Verge Rev 2.5.2、Mihomo 1.19.34、Python 3.14.10。[[file:smoothen-guide.org::#clash-nu][使用方法]]。[[file:../home/base/tui/shell/modules/verge.nu][命令]]从 Biri 的 =/run/coral-desktop= 或登录会话的 =XDG_RUNTIME_DIR= 下寻找 =clash-verge-rev/verge-mihomo.sock= 。无需开启 TCP 控制端口。Fisher 加载实际配置后，只读查询规则组的 42 个候选，普通和 IPv6 短名、过滤后编号与当前选择均正确。
+
+[[file:../tests/test_clash_profiles.py][Profiles.test_nu_controls]] 用 =CLASH_VERGE_SOCKET= 指向临时内核。按[[#coral-clash-startup][测试命令]]在 =-v= 后加 =Profiles.test_nu_controls= 可单独运行，需提供 nu、curl、verge-mihomo。验证短名、编号、中文组、Tab 补全、错误和歧义输入、三种模式与两组独立选择。在临时终端另测筛选后回车、方向键切模式和 Esc 取消。全套分两次通过 12 项，其中两项用已有 Coral 构建产物补跑。含新模块的临时源码副本通过 Fisher、Coral 和 Fisher Live ISO 求值。未切换真实线路、重制镜像或在 Coral 实机运行新命令。
+
+** TUN 与系统代理开关，2026-12-28
+Fisher，版本同上，busctl 262.2。[[file:smoothen-guide.org::#clash-switches][命令表]]。实机只读确认规则模式、TUN 开启、系统代理关闭。两个开关在隔离环境依次执行 =on on toggle toggle off off= ，结果均为开、开、关、开、关、关。
+
+- [[file:../tests/test_clash_profiles.py][test_nu_tun]] 需要 Bubblewrap、unshare、ip 和 =/dev/net/tun= 。在 Bubblewrap 里再用 =unshare --user --map-root-user --net= 让测试进程管理自己的网络。Mihomo 使用 gVisor，关闭自动路由，临时套接字接收 =PATCH /configs= 。逐次比较 =tun.enable= 与 =ip link show testtun= 。只靠 HTTP 成功码会漏掉内核创建网卡失败的情况。
+- =test_nu_system_proxy= 复用 =biri_commands= 解析已有 Coral 构建中的程序路径。在临时家目录运行独立 Niri、Verge 和 Nu，模拟 Fisher 的共享会话总线。每次比较返回值和 =dconf read /system/proxy/mode= ，分别得到 manual 或 none。没有修改用户的桌面设置。这个测试不能证明 Coral 的独立总线允许从主屏访问。
+- Verge 2.5.2 的 =src-tauri/src/core/tray/mod.rs= 将相邻点击限制为 300 毫秒。早期实现只等勾选变化，连续反转时观察到勾选已变而 dconf 仍是旧值。现用 =busctl= 在 Clash Verge 连接的 =/org/ayatana/NotificationItem/tray_icon_tray_app_clash_verge_rev_tray/Menu= 上调用 =GetLayout= ，按中英文标签找开关。发一次 =Event= 后等 350 毫秒，核对菜单项编号已刷新且状态正确。超时直接报错，避免重复点击。升级后应复查菜单路径和刷新行为。
+
+按下方[[#coral-clash-startup][测试命令]]提供现有 Coral 构建产物，14 项全部通过。含新版 Nu 模块的临时副本通过 Fisher、Coral 和 Fisher Live ISO 求值。未激活系统或重制镜像。
+
 * Coral 在登录前启动代理
 :PROPERTIES:
 :CUSTOM_ID: coral-clash
@@ -27,9 +45,11 @@
 
 重新生成的配置仍只有三个组。用模拟订阅运行真实 Verge，确认 Boa 能读到候选，旧正则匹配到零个美国节点，字符串前缀判断则成功。改为先识别国旗再匹配余下的 ASCII 部分。用普通和 v6 两个美国候选复验，新增四组，两个美国组均各有两项。在 Coral 更新受管脚本并用现有运行配置热加载，确认自动组恢复、美国池 22 个候选、原选择和 TUN 保留。未重启临时客户端。
 
-[[file:../tests/test_clash_profiles.py][test_biri_verge_startup]] 从生成的 systemd 单元读取 PATH、ExecStart 与 Biri 路径。Bubblewrap 隔离网络和主机服务套接字，在临时家目录用模拟节点检查 Verge 生成的文件。旧服务可重现 127 对应的总线错误，新版完整测试 11 项通过。此测试未运行真实 systemd 管理器、特权服务或校园网。Coral 修复版在两机构建成功，Fisher 和 CoralInstall 也通过求值和构建。远程 sudo 需交互，修复版尚未激活，待复验冷启动、订阅更新、主屏控制和注销。
+[[file:../tests/test_clash_profiles.py][test_biri_verge_startup]] 从生成的 systemd 单元读取 PATH、ExecStart 与 Biri 路径。Bubblewrap 隔离网络和主机服务套接字，在临时家目录用模拟节点检查 Verge 生成的文件。旧服务可重现 127 对应的总线错误，新版完整测试 11 项通过。此测试未运行真实 systemd 管理器、特权服务或校园网。Coral 修复版在两机构建成功，Fisher 和 CoralInstall 也通过求值和构建。
 
-2026-12-28 19:22 再经 SSH 核对。运行代和默认启动代均为旧版。=coral-desktop= 与 =clash-verge= 正常，=coral-clash= 为 =activating/auto-restart= ，主进程号为 0。此时手动启动的客户端仍在，内核报告规则模式、TUN 开启且有自动组。这组对照说明，热加载成功和开机接管须分别验收。修复版重启后按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][第 9 步]]核对，再结束[[file:smoothen-guide.org::#coral-clash-transition][临时安排]]。
+2026-12-28 19:22 再经 SSH 核对。运行代和默认启动代均为旧版。=coral-desktop= 与 =clash-verge= 正常，=coral-clash= 为 =activating/auto-restart= ，主进程号为 0。此时手动启动的客户端仍在，内核报告规则模式、TUN 开启且有自动组。这组对照说明，热加载成功和开机接管须分别验收。
+
+同日 19:25 重启后，运行代和默认代相同，运行系统的派生路径与 Fisher 在 =a820e41= 求值结果相符。主屏停在 tuigreet。按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][第 9 步]]复核，三个服务均为 active，客户端进程属于 =coral-clash.service= ，重试次数为 0。7897 和 33331 都在监听，规则模式、TUN 和美国优先均已启用。Biri 窗口列表中一个 Verge 窗口位于 =5utility= 。[[file:smoothen-guide.org::#coral-clash-transition][手动恢复已结束]]。未操作窗口、刷新订阅、验证新连接或登录注销主屏。
 
 在 Fisher 仓库根目录用 Bash 复验。需要 node、verge-mihomo 和 bwrap 在 PATH，允许隔离命名空间、回环和临时 Unix 套接字。=CORAL_SYSTEM= 指向整个系统构建结果，供启动测试读取单元。=CORAL_PROXY= 指向选择窗口的命令，供控制测试调用。缺少这些条件时相应测试会被跳过，注意检查输出中的 skipped。
 #+begin_src bash
@@ -77,6 +97,14 @@ Live 的实际密文在制作时解密后与模板逐字节相同。用模拟对
 #+begin_src bash
 nix shell --impure --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux.python3.withPackages (p: [ p.pyyaml ])' -c python3 -I tests/test_clash_profiles.py
 #+end_src
+
+** 普通节点和 [v6] 的入口（2026-12-28）
+Fisher，Mihomo 1.19.34，规则模式，TUN、IPv6 和 fake-ip 开启。直接用系统 DNS 查节点域名时，
+两类都能拿到合成地址。改用内核的 =/dns/query= 分别查询当前 🧱 GFW 组各节点的 =server= 域名，
+只统计 A 和 AAAA 记录类型。22 个普通节点都只有 A，20 个 =[v6]= 节点都只有 AAAA。
+在 =/connections= 中核对经过普通 US-B1 的连接，=metadata.remoteDestination= 均为 IPv4。
+这说明当次订阅的标记区分本机到代理的入口。分流仍按规则和组选择执行，直连不经过该入口。
+未切换节点或测量代理到网站的出口。订阅或 DNS 变化后需重新核对。
 
 * WallessPKU 自动选点和故障转移
 :PROPERTIES:

@@ -32,7 +32,10 @@
 :END:
 2026-12-28，=36bc910= 引入，=a820e41= [[file:clash-verge.org::#coral-clash-startup][修复总线路径与 Boa 国旗匹配]]。用户通常只连 Biri，保留一份完整 Verge 和主屏切 TUN 能力。=coral-clash.service= 在 Biri 管客户端，=clash-verge.service= 托管内核。窗口在 =5utility= 。[[file:smoothen-guide.org::#coral-clash][两端操作]]。勿另起独立 Mihomo。
 
-修复版两机构建成功，11 项测试通过。19:22 复查时运行代和默认启动代均为旧版，内核可用，客户端由 Biri 手动启动，旧单元仍重试。见[[file:smoothen-guide.org::#coral-clash-transition][临时安排]]。远端 sudo 需交互。部署含 =a820e41= 的版本后，按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][proxy 验收]]复核冷启动、订阅更新、主屏控制和注销。确认服务接管后移除临时计划。
+修复版两机构建成功，11 项测试通过。19:25 重启后[[file:clash-verge.org::#coral-clash-startup][确认系统服务接管]]，主屏停在 tuigreet，Biri 中有 Verge 窗口，TUN 和美国优先已启用。手动恢复已结束。按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][proxy 验收]]复核订阅在线更新、新连接分流、主屏控制和注销。
+
+** Coral 登录前的桌面服务
+2026-12-28，=a820e41= ，Biri 64218b5。[[file:smoothen-guide.org::#coral-prelogin-services][实机与隔离对照]]。Biri 无 Fcitx5 进程，密钥环解锁提示打不开显示。仅给独立总线传入 =WAYLAND_DISPLAY= 后，隔离环境的提示程序和文件选择框可启动。尚未改 =modules/nixos/desktop/networking/remote-desktop.nix= 。后续须早于 Noctalia 设置，不向主屏导入环境。另起输入法前先处理 Rime 词库锁。SSH 能启动用户管理器，单连 WayVNC 不保证它常驻。
 
 ** Coral 文字登录界面息屏
 2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-consoleblank][操作和验证]]。=hosts/coral/hardware.nix= 的 =consoleblank=30= 作用于 Coral 和 CoralInstall 的文字控制台，包括 tuigreet。Fisher Live 自身不继承。已随 =36bc910= 重启，内核运行参数为 30。待现场实测空闲黑屏、背光和 Shift 唤醒。Niri 仍由 Noctalia 控制。
@@ -126,6 +129,12 @@ Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofil
 维护 =coral-test-menu= 和紧贴 caption 前的 =#+name: coral-test-名称-both= 或配对的 =-nu= 、 =-bash= 标记。
 多段在语言后缀前加 =-1= 、 =-2= 。只标记可独立运行的检查，保留交互和写盘边界。
 按 [[file:../AGENTS.md][仓库指引]]运行 =sync.py --write= 和 =quick= 。无参数的生成器只检查。离线快照未纳入 installer 目录。
+
+** 终端选节点
+:PROPERTIES:
+:CUSTOM_ID: clash-nu
+:END:
+2026-12-28，用户希望免输国旗。[[file:smoothen-guide.org::#clash-nu][Nu 命令]]保留普通与 IPv6 两种短名，按当前模式选组。Fisher 新开终端读仓库，Coral 的仓库需单独同步。[[file:smoothen-guide.org::#clash-switches][TUN 与模式]]走内核，系统代理要与 Verge 共用 D-Bus，Coral 开机客户端使用独立总线。升级后复核[[file:clash-verge.org::#clash-nu][托盘路径、菜单刷新和点击间隔]]。制作 Live 前确保新模块和入口同时进入源码快照。
 
 ** WallessPKU 自动组
 :PROPERTIES:
