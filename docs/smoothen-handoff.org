@@ -30,11 +30,11 @@
 :PROPERTIES:
 :CUSTOM_ID: coral-clash
 :END:
-2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-clash][两端操作]]、[[file:clash-verge.org::#coral-clash][2.5.2 实测]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][proxy 验收]]。用户平时只连 Biri，需保留 Verge 和主屏切 TUN 能力。已登记订阅和 Biri 时，=coral-clash.service= 在 Biri 静默启动唯一客户端，=clash-verge.service= 管内核。主屏图标通过私有套接字临时改 TUN、模式和节点。勿在另一桌面另起独立 Mihomo。
-两端已构建，10 项代理测试和 quick 通过。远端 sudo 要密码，未激活。旧系统已备份原厂 Script.js 并安装新版，热加载四组，未切换手选节点。待重启核对无人登录、订阅联网更新、主屏控制和注销。首次直接切换若旧客户端占用 33331，需完整退出一次。
+2026-12-28，基于 =36bc910= 。[[file:smoothen-guide.org::#coral-clash][两端操作]]、[[file:clash-verge.org::#coral-clash][2.5.2 实测]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][proxy 验收]]。用户平时只连 Biri，需保留 Verge 和主屏切 TUN 能力。已登记订阅和 Biri 时，=coral-clash.service= 在 Biri 静默启动唯一客户端，=clash-verge.service= 管内核。主屏图标通过私有套接字临时改 TUN、模式和节点。勿在另一桌面另起独立 Mihomo。
+=36bc910= 已开机，旧服务缺 dbus-daemon，Verge 内置引擎也未识别国旗正则。[[file:clash-verge.org::#coral-clash-startup][两项修复]]已构建，11 项测试通过。远端 sudo 要密码，修复版未激活。已在 Biri 临时启动窗口并热加载四组，保留手选节点。旧服务每 15 秒重试并让出 33331。建议部署修正版本到 boot，保存 Biri 工作后重启，不要提前退出旧客户端。待验无人登录、联网更新、主屏控制和注销。
 
 ** Coral 文字登录界面息屏
-2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-consoleblank][操作和验证]]。=hosts/coral/hardware.nix= 的 =consoleblank=30= 作用于 Coral 和 CoralInstall 的文字控制台，包括 tuigreet。Fisher Live 自身不继承。模块隔离求值通过，尚需整机求值、部署和重启。实测开机与注销后空闲 30 秒、背光和 Shift 唤醒。Niri 仍由 Noctalia 控制。
+2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-consoleblank][操作和验证]]。=hosts/coral/hardware.nix= 的 =consoleblank=30= 作用于 Coral 和 CoralInstall 的文字控制台，包括 tuigreet。Fisher Live 自身不继承。已随 =36bc910= 重启，内核运行参数为 30。待现场实测空闲黑屏、背光和 Shift 唤醒。Niri 仍由 Noctalia 控制。
 
 ** 锁屏后 30 秒息屏
 2026-12-28，基于 =136a02e= ，[[file:smoothen-guide.org::#locked-screen-off][手记]]。Fisher、Fisher Live 和 Coral 共用 =home/linux/gui/base/noctalia/config.toml= 。Noctalia 5.8.0 的 =screen_off= 仅在锁屏空闲 30 秒触发，解锁超时和全局渐暗均为 0。Fisher 日志确认热重载。旧 Coral 仓库需同步配置，Live 需新镜像。未实测关屏，留意本机 settings.toml 覆盖和空闲抑制。

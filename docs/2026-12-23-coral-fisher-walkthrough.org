@@ -1227,7 +1227,7 @@ systemctl is-active coral-desktop.service clash-verge.service coral-clash.servic
 coral-proxy --status
 #+end_src
 
-预期三行 =active= ，随后 =tun= 为真。=auto= 表示 GFW 里有「🛟 美国优先」，是否选中要看 =current= 。不要公开节点名。首轮订阅没下载成功可能还在重试。用 Biri 的 Verge 查看订阅和连接，选自动组后新建连接确认分流。登录再注销主屏，重复检查，Biri 的代理应继续工作。详见[[#coral-clash][两端操作和恢复]]。
+预期三行 =active= ，随后 =tun= 为真。若代理还能用但点图标没窗口，第三行又一直是 =activating= ，见[[#coral-clash-startup][启动修复]]。=auto= 表示 GFW 里有「🛟 美国优先」，是否选中要看 =current= 。不要公开节点名。首轮订阅没下载成功可能还在重试。用 Biri 的 Verge 查看订阅和连接，选自动组后新建连接确认分流。登录再注销主屏，重复检查，Biri 的代理应继续工作。详见[[#coral-clash][两端操作和恢复]]。
 
 **** 选择查看器
 :PROPERTIES:
@@ -1651,7 +1651,7 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 只想用美国节点可改选「🇺🇸 自动美国」或「🇺🇸 美国故障转移」。已有选择仍会保留。校园网登录和 Tailscale 的 DNS 例外继续单独维护。
 [[file:../tests/test_clash_profiles.py][回归测试]]用本机三个模拟节点验证美国组内择优、全球接管与美国恢复。实机验收时看新连接是否按「🧱 GFW → 🛟 美国优先 → 🇺🇸 自动美国 → 具体节点」转发。见[[file:smoothen-guide.org::#clash-auto][操作与原理]]和[[file:clash-verge.org::#clash-auto][测试边界]]。
 
-**** 未提交 · 2026-12-28，Coral 在 Biri 运行一份 Verge
+**** 36bc910 · 2026-12-28，Coral 在 Biri 运行一份 Verge
 :PROPERTIES:
 :CUSTOM_ID: coral-clash
 :END:
@@ -1663,7 +1663,7 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 3. 同一个图标在 Biri 显示完整界面，在主屏通过 =coral-proxy= 打开选择窗口。两边共用一份 TUN 和节点。主屏的 TUN 与模式修改可能在配置重载时重置。恢复旧流程可回退到上一系统代，在 Verge 设置里关闭静默启动，并按需恢复原 TUN 开关。旧系统代不会回滚家目录。
 4. [[file:../tests/test_clash_profiles.py][测试]]增加隔离内核和模拟选项，[[file:clash-verge.org::#coral-clash][专题记录]]区分构建、现网热加载和冷启动。本文新增 =proxy= ，由 [[file:../installer/coral-test/sync.py][sync.py]] 生成[[file:../installer/coral-test/check.sh][Bash]]、[[file:../installer/coral-test/check.nu][Nu]] 菜单。[[file:smoothen-guide.org::#coral-clash][手记]]解释选择 Biri 的原因，[[file:smoothen-handoff.org::#coral-clash][交接页]]记录部署状态。
 
-**** 未提交 · 2026-12-28，Coral 登录前空闲 30 秒自动黑屏
+**** 36bc910 · 2026-12-28，Coral 登录前空闲 30 秒自动黑屏
 :PROPERTIES:
 :CUSTOM_ID: coral-consoleblank
 :END:
@@ -1672,7 +1672,18 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 因此在 [[file:../hosts/coral/hardware.nix][hosts/coral/hardware.nix]] 给内核添加 =consoleblank=30= ，让所有文字控制台空闲约 30 秒后黑屏。重新扫描硬件只替换生成的文件，会保留这个手写参数。
 
 [[file:../outputs/x86_64-linux/src/coral.nix][Coral 和 CoralInstall]] 共用这份模块。用新版安装盘装出的 Coral 在首次启动时就能读取参数，Fisher Live 自己的登录界面保持原样。旧机器部署后要重启到新一代。
-按[[file:smoothen-guide.org::#coral-consoleblank][验收步骤]]分别在开机和注销后等待，再按 Shift 唤醒。模块已单独求值，物理背光和唤醒效果仍待实测。
+按[[file:smoothen-guide.org::#coral-consoleblank][验收步骤]]分别在开机和注销后等待，再按 Shift 唤醒。已在重启后的 Coral 确认运行参数为 30，物理背光和唤醒效果仍待实测。
+
+**** 未提交 · 2026-12-28，修正 Biri 里点不开 Verge 和缺少自动组
+:PROPERTIES:
+:CUSTOM_ID: coral-clash-startup
+:END:
+
+基于 =36bc910= 。内核可以单独转发流量。图标则需要一个已经启动的客户端接收显示请求。旧版找不到消息总线程序，主屏在 tuigreet 时只恢复了内核。[[file:../modules/nixos/desktop/networking/clash-verge.nix][启动命令]]现在用 =--dbus-daemon= 告诉 dbus-run-session 到哪个 Nix 包里找它，无需桌面终端提供搜索路径。按[[#coral-clash-check][第 9 步]]部署含修复的系统，打开 Biri 的 Verge 验证。不要只重启故障版本。
+
+另一个问题在[[file:../modules/nixos/desktop/networking/clash-profiles.py][自动组脚本]]。内置 JavaScript 引擎没有匹配正则中的国旗，因而跳过了全部新组。现在先用 =startsWith= 检查国旗，=slice= 切掉前缀，再用正则匹配后面的 US- 和可选的 v6 标记。共享同一脚本的 Fisher 和 Live 也会在下次受管初始化时更新。
+
+[[file:../tests/test_clash_profiles.py][新增测试]]让 Biri 和真实 Verge 在独立环境中用模拟订阅生成配置。旧服务失败，修复后通过。[[file:clash-verge.org::#coral-clash-startup][测试步骤和现网边界]]、[[file:smoothen-guide.org::#coral-clash][临时恢复]]、[[file:smoothen-handoff.org::#coral-clash][交接]]。
 
 *** 按功能回查 E 之后的源码
 

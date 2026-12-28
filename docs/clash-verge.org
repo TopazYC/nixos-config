@@ -17,12 +17,22 @@
 - 在临时家目录用两条模拟订阅连续执行两遍构建产物中准备文件的部分，核对应用目录 0700、两条订阅、Merge 与 Script 各一个、五条 DNS 例外、静默启动和 TUN 开启、应用自启动关闭。未连接真实 Wayland 或服务套接字。
 - Fisher 用 Python 3.14.10、PyYAML 6.0.4、Node.js 26.15.0 和回环网络运行下方测试，10 项通过。新增 =test_coral_controls= 只替换菜单选择和套接字路径，用独立 Mihomo 验证含空格和表情的组、切换模式、提交关闭 TUN 和读取状态。另在临时 Biri 打开 Zenity 4.2.2 窗口核对组名、模式和 TUN 列。未在真实主屏切换路由。
 - 在 Coral 就地核对两条索引和模板相符，两个缓存各 46 个节点。分别应用脚本后从 3 组变 7 组，均通过 =verge-mihomo -t= 。备份原厂脚本到应用目录的 =.before-auto-f348ojho/Script.js= ，仅安装受管脚本，未改索引。用本机 Unix 套接字向运行内核热加载相同组，未覆盖生成文件，保留三个手选项。新建 SSH 复查，客户端和内核 PID 未变，规则模式、TUN、本机 7897 正常，两个测速组报告可用，美国池 22 个候选。主组仍选原来的手动节点。状态命令及启动后检查在现有内核上通过。自动审批拒绝直接携带订阅凭据联网下载，本轮只验证已有缓存。
-- 上述热加载不等于激活。远程 sudo 需要交互认证，未切系统或重启。待验冷启动、首次空缓存下载、订阅更新、Biri 显示完整窗口、主屏开关和注销后的持续运行。首次安装若不能下载，先查校园网和订阅有效性。服务健康检查只要求出现非 GLOBAL 的选择组，不能证明上游可用。
+- 上述热加载发生在切换系统之前。首次安装若不能下载，先查校园网和订阅有效性。服务健康检查只要求出现非 GLOBAL 的选择组，不能证明上游可用。
 
-在 Fisher 仓库根目录用 Bash 复验。需要 node 和 verge-mihomo 在 PATH，允许回环和临时 Unix 套接字。
+** 36bc910 冷启动失败与临时恢复
+:PROPERTIES:
+:CUSTOM_ID: coral-clash-startup
+:END:
+2026-12-28，软件版本同上，D-Bus 1.16.4。重启 12 分钟后，主屏停在 tuigreet，Mihomo 能响应，TUN 正常。Biri 查不到窗口，33331 没有监听，=coral-clash.service= 已重试 49 次，退出码 127。日志显示 dbus-run-session 找不到 dbus-daemon。修正为同一个包的绝对路径，用 Biri 的 IPC 临时启动修正命令后，=coral-proxy= 唤起窗口，HEADLESS-1 第 5 工作区获得焦点。旧服务仍会检测到端口占用并重试。
+
+重新生成的配置仍只有三个组。用模拟订阅运行真实 Verge，确认 Boa 能读到候选，旧正则匹配到零个美国节点，字符串前缀判断则成功。改为先识别国旗再匹配余下的 ASCII 部分。用普通和 v6 两个美国候选复验，新增四组，两个美国组均各有两项。在 Coral 更新受管脚本并用现有运行配置热加载，确认自动组恢复、美国池 22 个候选、原选择和 TUN 保留。未重启临时客户端。
+
+[[file:../tests/test_clash_profiles.py][test_biri_verge_startup]] 从生成的 systemd 单元读取 PATH、ExecStart 与 Biri 路径。Bubblewrap 隔离网络和主机服务套接字，在临时家目录用模拟节点检查 Verge 生成的文件。旧服务可重现 127 对应的总线错误，新版完整测试 11 项通过。此测试未运行真实 systemd 管理器、特权服务或校园网。Coral 修复版在两机构建成功，Fisher 和 CoralInstall 也通过求值和构建。远程 sudo 需交互，修复版尚未激活，待复验冷启动、订阅更新、主屏控制和注销。
+
+在 Fisher 仓库根目录用 Bash 复验。需要 node、verge-mihomo 和 bwrap 在 PATH，允许隔离命名空间、回环和临时 Unix 套接字。
 #+begin_src bash
 system=$(nix build .#nixosConfigurations.Coral.config.system.build.toplevel --no-link --print-out-paths)
-CORAL_PROXY="$system/sw/bin/coral-proxy" nix shell --impure --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux.python3.withPackages (p: [ p.pyyaml ])' -c python3 -I tests/test_clash_profiles.py -v
+CORAL_SYSTEM="$system" CORAL_PROXY="$system/sw/bin/coral-proxy" nix shell --impure --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux.python3.withPackages (p: [ p.pyyaml ])' -c python3 -I tests/test_clash_profiles.py -v
 #+end_src
 
 * 启动时补齐 WallessPKU 订阅

@@ -4,6 +4,8 @@ import http.server
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -227,6 +229,73 @@ class Profiles(unittest.TestCase):
         expect("C")
         servers["B"].online = True
         expect("B")
+
+    @unittest.skipUnless(os.getenv("CORAL_SYSTEM") and shutil.which("bwrap"),
+                         "set CORAL_SYSTEM to the built system and provide bubblewrap")
+    def test_biri_verge_startup(self):
+        # Run the actual service command on a disposable Wayland display. Never
+        # expose the host's network, service socket or subscription template.
+        units = Path(os.environ["CORAL_SYSTEM"]) / "etc/systemd/system"
+        desktop = (units / "coral-desktop.service").read_text()
+        startup = Path(re.search(r"^ExecStart=(\S+)", desktop, re.M)[1]).read_text()
+        biri = re.search(r"-- (\S+/bin/niri) -c ", startup)[1]
+        unit = (units / "coral-clash.service").read_text()
+        command = shlex.split(re.search(r"^ExecStart=(.+)", unit, re.M)[1])
+        path = re.search(r'^Environment="PATH=([^"]+)"', unit, re.M)[1]
+        root = self.path.parent
+        app = root / ".local/share/io.github.clash-verge-rev.clash-verge-rev"
+        app.mkdir(parents=True)
+        self.path = app / "profiles.yaml"
+        self.path.write_text(json.dumps({"current": "Local", "items": [
+            {"uid": "Local", "type": "local", "name": "Dummy", "file": "local.yaml"}]}))
+        index = self.run_merge()
+        index["items"] = [i for i in index["items"] if i["type"] != "remote"]
+        self.path.write_text(json.dumps(index))
+        (app / "verge.yaml").write_text("enable_silent_start: true\n")
+        (app / "profiles/Merge.yaml").write_text("profile: {store-selected: true}\n")
+        nodes = ["🇺🇸 US-A", "🇺🇸 [v6]US-B", "🇯🇵 JP-C"]
+        (app / "profiles/local.yaml").write_text(json.dumps({
+            "proxies": [{"name": n, "type": "http", "server": "127.0.0.1", "port": 8080}
+                        for n in nodes],
+            "proxy-groups": [{"name": "🧱 GFW", "type": "select", "proxies": nodes}],
+            "rules": ["MATCH,🧱 GFW"],
+        }, ensure_ascii=False))
+        (root / "config.kdl").touch()
+        (root / "run").mkdir(mode=0o700)
+        runner = """
+            set -eu
+            export NIRI_BACKEND=headless GDK_BACKEND=wayland
+            export WAYLAND_DISPLAY="$XDG_RUNTIME_DIR/vnc-wayland"
+            "$1" -c config.kdl &
+            shift
+            for i in {1..80}; do
+                test -S "$XDG_RUNTIME_DIR/wayland-1" && break
+                sleep .1
+            done
+            ln -s wayland-1 "$WAYLAND_DISPLAY"
+            "$@" &
+            gui=$!
+            for i in {1..100}; do
+                kill -0 "$gui"
+                test -s .local/share/io.github.clash-verge-rev.clash-verge-rev/clash-verge.yaml && exit 0
+                sleep .1
+            done
+            exit 1
+        """
+        result = subprocess.run([
+            "bwrap", "--unshare-all", "--die-with-parent", "--clearenv",
+            "--ro-bind", "/nix/store", "/nix/store", "--ro-bind", "/etc", "/etc",
+            "--ro-bind", "/bin/sh", "/bin/sh", "--dev", "/dev", "--proc", "/proc",
+            "--tmpfs", "/tmp", "--bind", str(root), "/home/test", "--chdir", "/home/test",
+            "--setenv", "HOME", "/home/test", "--setenv", "XDG_RUNTIME_DIR", "/home/test/run",
+            "--setenv", "LANG", "C.UTF-8", "--setenv", "PATH", path,
+            os.path.realpath(shutil.which("bash")), "-c", runner, "test", biri, *command,
+        ], capture_output=True, text=True, timeout=25)
+        self.assertEqual(result.returncode, 0, result.stderr[-1500:])
+        groups = yaml.safe_load((app / "clash-verge.yaml").read_text())["proxy-groups"]
+        selectors = {g["name"]: g["proxies"] for g in groups}
+        self.assertEqual(selectors["🧱 GFW"][0], "🛟 美国优先")
+        self.assertEqual(selectors["🇺🇸 自动美国"], nodes[:2])
 
     @unittest.skipUnless(os.getenv("CORAL_PROXY") and shutil.which("verge-mihomo"),
                          "set CORAL_PROXY to the built coral-proxy executable")

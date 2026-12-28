@@ -28,7 +28,7 @@
 | [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
 | [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 27 项，两版已核对 |
-| [[#coral-clash][Coral 主屏没人登录时怎样用代理？]] | 在 Biri 打开完整 Verge，主屏点同一图标切节点、TUN 和模式。 | 已构建，旧系统热加载自动组，待激活 |
+| [[#coral-clash][Coral 主屏没人登录时怎样用代理？]] | 在 Biri 打开完整 Verge，主屏点同一图标切节点、TUN 和模式。 | 已临时恢复 Biri 窗口，修复版待激活 |
 | [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 图形登录时补齐，正式 Coral 可随 Biri 启动，Fisher Live 输口令导入。 | 已构建，待部署实测 |
 | [[#clash-auto][美国节点超时，怎样自动换一个？]] | 在「代理 → 🧱 GFW」选「🛟 美国优先」，美国组内测速，失效后全球接管。只用美国则选「🇺🇸 自动美国」。 | 模拟切换与恢复通过，待部署实测 |
 | [[#markless-window][为什么打开问答预览后焦点跑了？]] | 新版会打开独立窗格，默认滚动布局下按 Alt+H 回去。 | 已验证预览内容，前台焦点待实测 |
@@ -216,12 +216,16 @@ Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../
 [[#locked-screen-off][Noctalia 锁屏息屏]]和[[#clash-auto][代理自动组]]已提交。代理先按节点顺序切换，后来改为按地区优先级选择测速组。
 同一提交中 =home/linux/gui/niri/conf/libinput.kdl= 又去掉了触摸板的 =off= ，见[[#smoothen-bbfe1ca][开关原理]]。
 
+** 36bc910 · 2026-12-28，Coral 文字控制台息屏和 Biri 代理
+
+[[#coral-consoleblank][硬件模块]]增加文字控制台计时。[[#coral-clash][代理模块]]和家目录同时关闭旧自启动项，新增 Biri 系统服务、主屏控制和隔离内核测试。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash][安装教程]]补充第 9 步、代理检查和两份生成脚本，[[file:clash-verge.org::#coral-clash][专题]]记录双机试验。[[file:smoothen-handoff.org::#coral-clash][交接页]]按实机状态更新。开机后确认计时为 30，客户端启动失败，见下条修正。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-28，基于 =398d1d5= ，新增[[#coral-consoleblank][Coral 登录前息屏]]和[[#coral-clash][Biri 代理服务与主屏控制]]，未暂存。
+2026-12-28，基于 =36bc910= ，修正[[#coral-clash][Verge 启动和自动组识别]]，增加真实客户端隔离测试，未暂存。
 
 * Coral 开机停在登录界面也能息屏吗？
 :PROPERTIES:
@@ -240,7 +244,7 @@ Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../
 这个计时器也管 Coral 的其他文字控制台，不会挂起主机。显示器是否进入省电状态要看驱动和硬件。要撤回，移除这项参数，重新部署并重启。
 
 ** 验证范围
-2026-12-28，用 Nix 2.35.6 和锁定的 nixpkgs =0e38b80= 在隔离求值中加载 Coral 硬件模块，分别关闭和打开 =coral.install= ，两种情况下都只得到一个 =consoleblank=30= 参数。未完成整机求值，尚未在 Coral 实测背光和唤醒。
+2026-12-28，用 Nix 2.35.6 和锁定的 nixpkgs =0e38b80= 在隔离求值中加载 Coral 硬件模块，分别关闭和打开 =coral.install= ，两种情况下都只得到一个 =consoleblank=30= 参数。随后构建并重启了 Coral，读取内核运行参数确认 30 秒。背光和唤醒仍需在现场验证。
 
 * 锁屏后还要手动关屏吗？
 :PROPERTIES:
@@ -1082,7 +1086,7 @@ Nu 可以筛选结构化数据，Bash 直接显示磁盘表。=decrypt= 按编�
 :CUSTOM_ID: coral-clash
 :END:
 
-2026-12-28，未提交。已登记的 Coral 开机就让 Verge 在 Biri 静默运行，登录主屏和断开查看器都无需再启动客户端。
+2026-12-28，=36bc910= 引入，需带上后续启动修复。已登记的 Coral 开机就让 Verge 在 Biri 静默运行，登录主屏和断开查看器都无需再启动客户端。
 
 ** 照着做
 1. 确认正式 Coral 已有两份 VNC 密文和匹配主机公钥的订阅快照。首次迁移在 Fisher 仓库运行 =just remote Coral boot= ，在终端输入远端 sudo 密码。保存 Biri 的工作，择时重启。若直接切换系统且旧客户端还在运行，在原桌面完整退出一次，代理会短暂断开。新服务每 15 秒重试接管。
@@ -1098,7 +1102,11 @@ Nu 可以筛选结构化数据，Bash 直接显示磁盘表。=decrypt= 按编�
 若首轮校园网认证还没完成且没有缓存，Verge 的 720 分钟更新间隔太长。启动后每两秒检查一次有无订阅选择组，最多 40 次，失败由 systemd 重启再试。有组时即使某节点暂时不通也不重启。测试见[[file:../tests/test_clash_profiles.py][回归测试]]。教程和 =installer/coral-test/check.sh= 、=check.nu= 同步新增只读检查，quick 四项通过。
 
 ** 验证边界与撤回
-两机已构建，正式 Coral 仍需激活和重启验收。旧系统已备份原厂脚本、安装受管脚本并热加载四个组，未覆盖现有手选节点。回退到旧系统代可恢复图形自启动。若还要撤销自动组，先选普通节点，完全退出旧版客户端后恢复[[file:clash-verge.org::#coral-clash][备份]]，并在设置中恢复静默和 TUN 偏好。若启动流程仍启用受管脚本，下次会再次替换原厂空脚本。
+2026-12-28，=36bc910= 首次冷启动时，内核恢复了旧配置，但点图标没有窗口。服务能找到 dbus-run-session，后者却找不到 dbus-daemon。已改用绝对路径。修正后的命令已在运行中的 Biri 手动启动，主窗口位于第 5 个工作区。旧系统服务仍重试，检测到已有客户端会让出。使用「关闭窗口」即可，完整退出会停掉这次临时启动的客户端。修复版已在双机构建，仍需按上面步骤激活重启，不能只重启旧服务。
+
+同时修复[[file:../modules/nixos/desktop/networking/clash-profiles.py][自动组脚本]]。原先 Node.js 能匹配的国旗正则在 Verge 内置引擎中没有选中美国节点，改用字符串前缀判断。[[file:clash-verge.org::#coral-clash-startup][隔离测试]]复现了两处故障。原厂脚本已备份，修正后的脚本已装到 Coral，热加载四个组时保留了手选节点。
+
+回退到旧系统代可恢复图形自启动。若还要撤销自动组，先选普通节点，完全退出旧版客户端后恢复[[file:clash-verge.org::#coral-clash][备份]]，并在设置中恢复静默和 TUN 偏好。若启动流程仍启用受管脚本，下次会再次替换原厂空脚本。
 
 * 美国节点超时，怎样自动换一个？
 :PROPERTIES:

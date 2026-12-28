@@ -19,7 +19,9 @@ AUTO_GROUPS = r"""function main(config, profileName) {
 
   const nodes = new Set(config.proxies.map(p => p.name));
   const eligible = gfw.proxies.filter(n => nodes.has(n));
-  const isUS = n => /^🇺🇸\s*(?:\[v6\])?US-/i.test(n);
+  // Verge 2.5.2's Boa misses the flag in a case-insensitive regexp.
+  const flag = "🇺🇸";
+  const isUS = n => n.startsWith(flag) && /^\s*(?:\[v6\])?US-/i.test(n.slice(flag.length));
   const us = eligible.filter(isUS);
   if (!us.length) return config;
   function preferV4(names) {

@@ -289,7 +289,8 @@ in
           Restart = "always";
           RestartSec = 15;
           TimeoutStartSec = 100;
-          ExecStart = "${pkgs.dbus}/bin/dbus-run-session -- ${lib.getExe pkgs-master.clash-verge-rev}";
+          # dbus-run-session otherwise looks up dbus-daemon on the unit's PATH.
+          ExecStart = "${pkgs.dbus}/bin/dbus-run-session --dbus-daemon=${pkgs.dbus}/bin/dbus-daemon -- ${lib.getExe pkgs-master.clash-verge-rev}";
         };
         preStart = ''
           # During migration a manually started instance may still own the files.
