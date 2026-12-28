@@ -11,6 +11,7 @@
 
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
+| [[#locked-screen-off][锁屏后还要手动关屏吗？]] | Fisher、Fisher Live 和 Coral 锁屏后空闲 30 秒自动息屏，唤醒仍需解锁。 | Fisher 已热重载，未实测关屏 |
 | [[#coral-hardware][Coral 的硬件文件要手工换吗？]] | 第一次切正式系统时运行 =hardware= ，先看差异，确有变化再替换。 | 两版构建和模拟检查通过，未部署 |
 | [[#fisher-codex-tpm][Fisher 给 Codex Community 开放 TPM 了吗？]] | 持久规则已撤回，当前设备的临时授权需单独核对。 | 未激活持久规则 |
 | [[#codex-approve-for-me][Codex CLI 能默认替我审核请求吗？]] | Fisher 和 Coral 默认使用 Approve for me，保留工作区沙箱。 | 已求值并验证配置读取，未切换 |
@@ -27,6 +28,7 @@
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
 | [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 26 项，两版已核对 |
 | [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 和 Coral 在图形登录时补齐，Fisher Live 输一次口令导入。 | 已构建，待部署实测 |
+| [[#clash-auto][美国节点超时，怎样自动换一个？]] | 在「代理 → 🧱 GFW」选「🛟 美国优先」，美国组内测速，失效后全球接管。只用美国则选「🇺🇸 自动美国」。 | 模拟切换与恢复通过，待部署实测 |
 | [[#markless-window][为什么打开问答预览后焦点跑了？]] | 新版会打开独立窗格，默认滚动布局下按 Alt+H 回去。 | 已验证预览内容，前台焦点待实测 |
 | [[#smoothen-bbfe1ca][为什么没改配置，Git 却显示触摸板文件变了？]] | 快捷键也会改写仓库里的开关。 | 已提交 |
 | [[#side-chats][换了侧聊，怎样接着上次的进度？]] | 在这里查用法和原理，侧聊从交接页接手。 | 已建立 |
@@ -203,12 +205,40 @@ Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../
 
 同一提交也保留了撤回[[#fisher-codex-tpm][Fisher 的 TPM 授权]]的说明。
 
+** 136a02e · 2026-12-27，校园网按接口解析并修复 PKU Secure
+
+[[#coral-campus][校园网修复]]已部署在 Coral。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-link-dns-history][安装教程]]同步更新第 6 步、源码课和测试表。由教程生成的 =installer/coral-test/check.sh= 与 =check.nu= 增加网卡 DNS 和本次启动的时间线。更新后的检查菜单在工作区验证，未重制 Live 盘。[[file:clash-verge.org::#coral-pku-link-dns][专项记录]]保留实测条件，[[file:smoothen-handoff.org::#coral-campus-handoff][交接页]]列出后续检查点。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-27，基于 =720be17= ，改动未暂存。[[#coral-campus][校园网修复]]已经部署在 Coral。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-link-dns-history][安装教程]]同步更新第 6 步、源码课和测试表。由教程生成的 =installer/coral-test/check.sh= 与 =check.nu= 增加网卡 DNS 和本次启动的时间线。更新后的检查菜单在工作区验证，未重制 Live 盘。[[file:clash-verge.org::#coral-pku-link-dns][专项记录]]保留实测条件，[[file:smoothen-handoff.org::#coral-campus-handoff][交接页]]列出后续检查点。
+2026-12-28，基于 =136a02e= ，新增[[#locked-screen-off][锁屏息屏规则]]，未暂存。原有触摸板开关差异独立保留。
+同日为 Fisher、Fisher Live 和正式 Coral 增加[[#clash-auto][自动代理组]]。第一版按节点顺序切换，第二版按地区优先级选择测速组。共享订阅脚本、回归测试和说明均未提交。
+
+* 锁屏后还要手动关屏吗？
+:PROPERTIES:
+:CUSTOM_ID: locked-screen-off
+:END:
+
+** 照着做
+1. 在 Fisher、Fisher Live 或 Coral 的本地 Niri 桌面按 =Ctrl+Alt+L= 。等锁屏画面出现，停止键鼠操作。
+2. 空闲约 30 秒后屏幕应关闭。移动鼠标应回到锁屏画面。保持锁定再等 30 秒，应再次息屏。
+3. 解锁后再等同样时间，这条规则不会关屏，也不会让机器挂起。若锁屏后一直亮着，先检查防休眠开关和正在播放的视频。
+
+** 为什么解锁后不关屏
+[[file:../home/linux/gui/niri/conf/spawn-at-startup.kdl][Niri 快捷键]]让 Noctalia 锁定会话。原来自动息屏默认关闭。现在[[file:../home/linux/gui/base/noctalia/config.toml][共享配置]]启用 =[idle.behavior.screen-off]= ，用 =screen_off= 控制显示器电源。
+按[[https://docs.noctalia.dev/noctalia/v5.8.0/services/idle/][Noctalia 5.8.0 的空闲规则]]，=timeout = 0= 让解锁状态不计时，=locked_timeout = 30= 只在锁定时计时。
+全局 =pre_action_fade_seconds= 从默认 2 秒设为 0，避免计时结束后再等两秒。以后新增的空闲动作也会沿用这个设置。
+
+[[file:../home/linux/gui/base/noctalia/default.nix][Home Manager]] 把配置链接到各自家目录下的仓库。已安装的 Coral 需要同步该文件，已有 Git 仓库不会被系统激活覆盖。
+Live 从新镜像取得快照，旧盘不变。要撤回这条规则，移除本次新增的两个表及其内容。
+
+** 验证范围
+2026-12-28，Fisher 的 Noctalia 5.8.0 通过 =noctalia config validate home/linux/gui/base/noctalia/config.toml= 。
+用 =noctalia config export full --credentials omit= 分别核对本机和空白状态目录，空闲动作都只有息屏。Fisher 日志确认热重载并注册 =timeout=0s locked_timeout=30s= 。
+未实测物理屏幕。沙箱无法连接 Nix 守护进程，未完成主机求值、更新 Coral 或重制 ISO。
 
 * Coral 断网后，怎样确认它能自己连回来
 :PROPERTIES:
@@ -1021,6 +1051,61 @@ Nu 可以筛选结构化数据，Bash 直接显示磁盘表。=decrypt= 按编�
 =python3 -B tests/test_coral_shells.py -v= 的 6 项测试通过，其中含 quick 的 3 项。
 临时副本中改动命令、漏掉一个语言版本或跳过步骤编号都会被检出。模拟解密检查了主机名、路径、失败返回和明文重定向。
 未实测安装机器、真实密钥、联网、Nix 取包或系统构建。
+
+* 美国节点超时，怎样自动换一个？
+:PROPERTIES:
+:CUSTOM_ID: clash-auto
+:END:
+
+** 照着做
+1. 已安装的 Fisher 和正式 Coral 同步仓库并切换到新配置，保存工作后注销，再登录图形桌面。Fisher Live 需要用新 ISO 启动，按[[#wallesspku][订阅说明]]解锁。等订阅下载完成。
+2. 打开 Clash Verge 的「代理」，用规则模式，展开「🧱 GFW」。新配置首选「🛟 美国优先」。如果这里仍勾着某台服务器，点一次你要的自动组。两个订阅可能各自保留选择，切换订阅后再看一眼。
+3. 在「连接」里打开一条新连接，核对是否经过 🧱 GFW 和所选组。走 DIRECT 的连接保持直连。若要让「🚀 Accel.」也使用同一组，在它里面选「🧱 GFW」。全局模式则在 GLOBAL 中选目标组。
+4. 更新一次订阅，确认自动组还在。想手动指定出口时，回到「🧱 GFW」点原来的节点即可。
+
+| 想要什么 | 在 🧱 GFW 里选 | 节点不可用时 |
+|----------+----------------+--------------|
+| 美国优先，尽量保持联网 | 🛟 美国优先 | 自动美国组内择优，美国组探测失败后使用全球自动，恢复后优先回美国 |
+| 只用美国，偏好低延迟 | 🇺🇸 自动美国 | 在美国候选中测速选择 |
+| 只用美国，按顺序切换 | 🇺🇸 美国故障转移 | 使用排在最前的可用美国节点，靠前的恢复后可切回 |
+| 地区不限，偏好低延迟 | 🌐 全球自动 | 在原组所有实际代理节点中测速选择 |
+
+「自动美国」和「美国故障转移」都不会主动改用其他地区。节点地区按订阅名称识别，实际出口以服务商线路为准。切换可能改变出口 IP，已有下载或 SSH 连接中断后可能需要重连。
+
+** 美国优先怎样同时考虑地区和速度
+手动组 =select= 记住你点过的名字。第一版「美国优先」把所有美国节点放在列表前面，第一台只要能用，哪怕明显更慢也会被选中。
+现在用两层做两个决定。外层按顺序选择能通过探测的组，内层各自用延迟挑选节点。保持两层自动，手动固定子组或节点会干预自动选择。
+
+#+begin_example
+🧱 GFW（手动选择一次）
+└─ 🛟 美国优先（fallback）
+   ├─ 1. 🇺🇸 自动美国（url-test，只有美国）
+   └─ 2. 🌐 全球自动（url-test，含美国）
+#+end_example
+
+假设美国 A 延迟 280 毫秒，美国 B 为 120 毫秒，日本 C 为 10 毫秒。新连接最终走哪条线路？
+
+| 探测结果稳定后 | 选哪个 | 原因 |
+|----------------+--------+------|
+| 三个都能用 | 美国 B | 先选美国组，再在组内比较，C 再快也不能抢走优先级 |
+| B 失效 | 美国 A | 美国组还能提供线路 |
+| A 和 B 都失效 | 日本 C | 外层发现美国组不可用，全球组接管 |
+| B 恢复 | 美国 B | 美国组仍在后台测速，外层再次探测成功后恢复优先级 |
+
+[[https://wiki.metacubex.one/config/proxy-groups/url-test/][url-test]] 设 80 毫秒容差，减少小幅波动引起的换线。因此「自动」偏好较低延迟，不能保证每次都选瞬时最低值。
+[[https://wiki.metacubex.one/config/proxy-groups/fallback/][fallback]] 探测的是两个组各自选出的线路。内外两层的检测时间可能错开，短时可能在美国组内更新前先走全球组。已经断开的连接还需要重试。
+
+** 为什么刷新后还能用
+
+[[file:../modules/nixos/desktop/networking/clash-verge.nix][自启动服务]]在打开 GUI 前调用[[file:../modules/nixos/desktop/networking/clash-profiles.py][clash-profiles.py]]。它在合并索引时安装全局 =Script.js= 。
+每次 Clash Verge 重新生成配置都会运行其中的 =main= 。它取出原组名单，与真实代理名称求交集，排除 DIRECT、其他组和订阅说明。
+再按美国国旗和 US- 前缀识别节点。名为 =autoUS= 和 =autoGlobal= 的两个对象各自保存一组实际节点。外层的 =proxies= 只引用这两个对象的名字。
+单独保留的「美国故障转移」仍优先使用没有 =[v6]= 标记的美国线路。原始列表和分流规则都保留。
+
+「美国优先」和两个测速组都设置 =lazy: false= ，即使暂时没有连接也每 60 秒探测，单次等待 5 秒。独立的「美国故障转移」按需探测。探测成功只说明测试地址可达。
+它无法修复校园网掉线、两份订阅同时失效或特定网站不可用，也不保证在 5 秒内切换。两个订阅各自分组，不跨订阅取节点。
+
+若四个组都没出现，先核对自动启动、订阅内容和自定义脚本，见[[file:clash-verge.org::#clash-auto][排查、验证与撤回]]。
 
 * 开机后找不到两条 WallessPKU 订阅
 :PROPERTIES:

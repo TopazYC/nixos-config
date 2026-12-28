@@ -1,16 +1,23 @@
-"""Exercise the autostart merger with dummy data, without running Clash."""
+"""Exercise the autostart merger with dummy data and an optional isolated Mihomo."""
+import http.client
+import http.server
 import json
 import os
 from pathlib import Path
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 import yaml
 
 MERGER = Path(__file__).resolve().parents[1] / "modules/nixos/desktop/networking/clash-profiles.py"
 URLS = ["https://example.invalid/a?key=x&y=z", "https://example.invalid/b"]
+SCRIPT = {"uid": "Script", "type": "script", "file": "Script.js"}
 SEED = {
     "current": "Rwallesspku1",
     "items": [{"uid": "Merge", "type": "merge", "file": "Merge.yaml"}] + [
@@ -26,6 +33,7 @@ class Profiles(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "profiles.yaml"
+        self.script = self.path.parent / "profiles/Script.js"
 
     def run_merge(self, ok=True):
         result = subprocess.run(
@@ -43,10 +51,13 @@ class Profiles(unittest.TestCase):
             self.path.unlink(missing_ok=True)
             if value is not None:
                 self.path.write_text(value)
-            self.assertEqual(self.run_merge(), SEED)
+            expected = dict(SEED, items=[*SEED["items"], SCRIPT])
+            self.assertEqual(self.run_merge(), expected)
             before = self.path.stat()
-            self.assertEqual(self.run_merge(), SEED)
+            script_before = self.script.stat()
+            self.assertEqual(self.run_merge(), expected)
             self.assertEqual(before.st_ino, self.path.stat().st_ino)
+            self.assertEqual(script_before.st_ino, self.script.stat().st_ino)
 
     def test_keep_gui_profiles_and_selection(self):
         items = [{"uid": "Local", "type": "local", "name": "工作"},
@@ -55,7 +66,167 @@ class Profiles(unittest.TestCase):
         result = self.run_merge()
         self.assertEqual(result["current"], "Local")
         self.assertEqual(result["items"][:2], items)
-        self.assertEqual(result["items"][2:], [SEED["items"][0], SEED["items"][2]])
+        self.assertEqual(result["items"][2:], [SEED["items"][0], SEED["items"][2], SCRIPT])
+
+    def test_stock_script_and_custom_edits(self):
+        self.script.parent.mkdir()
+        self.script.write_text("// Define main function (script entry)\n\n"
+                               "function main(config, profileName) {\n  return config;\n}\n")
+        self.path.write_text(json.dumps({"items": [SCRIPT]}))
+        self.assertEqual(self.run_merge()["items"].count(SCRIPT), 1)
+        self.assertIn("美国优先", self.script.read_text())
+        edited = self.script.read_text() + "// user edit\n"
+        self.script.write_text(edited)
+        self.run_merge()
+        self.assertEqual(self.script.read_text(), edited)
+        self.script.write_text("function main(c) { return c; }")
+        self.run_merge()
+        self.assertEqual(self.script.read_text(), "function main(c) { return c; }")
+
+    def test_script_symlink(self):
+        self.script.parent.mkdir()
+        other = self.path.parent / "user.js"
+        other.touch()
+        self.script.symlink_to(other)
+        self.assertNotIn(SCRIPT, self.run_merge()["items"])
+        self.assertTrue(self.script.is_symlink())
+        self.assertEqual(other.read_text(), "")
+
+    def transform(self, config):
+        js = self.script.read_text() + """
+          const config = JSON.parse(require("fs").readFileSync(0, "utf8"));
+          console.log(JSON.stringify(main(config, "imported")));
+        """
+        return json.loads(subprocess.check_output(
+            ["node", "-e", js], input=json.dumps(config), text=True))
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to exercise Script.js")
+    def test_automatic_groups(self):
+        self.run_merge()
+        v6, jp, us = "🇺🇸 [v6]US-A", "🇯🇵 JP-B", "🇺🇸 US-B (0.6x)"
+        nodes = [v6, jp, us]
+        config = {
+            "proxies": [{"name": n, "type": "http", "server": "127.0.0.1", "port": 8080}
+                        for n in nodes + ["🇺🇸 US-outside"]],
+            "proxy-groups": [{"name": "🧱 GFW", "type": "select", "proxies": nodes + ["DIRECT"]}],
+            "rules": ["MATCH,🧱 GFW"],
+        }
+        result = self.transform(config)
+        selector, first, fastest, failover, global_auto = result["proxy-groups"]
+        self.assertEqual(selector["proxies"][0], "🛟 美国优先")
+        self.assertEqual(selector["proxies"][4:], nodes + ["DIRECT"])
+        self.assertEqual(first["proxies"], [fastest["name"], global_auto["name"]])
+        self.assertEqual(first["proxies"], ["🇺🇸 自动美国", "🌐 全球自动"])
+        for group in (first, fastest, global_auto):
+            self.assertIs(group["lazy"], False)
+            self.assertEqual((group["interval"], group["timeout"]), (60, 5000))
+        for group in (fastest, global_auto):
+            self.assertEqual(group["tolerance"], 80)
+        self.assertEqual(failover["proxies"], [us, v6])
+        self.assertEqual(fastest["proxies"], [v6, us])
+        self.assertEqual(global_auto["proxies"], nodes)
+        self.assertEqual(first["type"], failover["type"], "both should fail over")
+        self.assertEqual(first["type"], "fallback")
+        self.assertEqual(fastest["type"], "url-test")
+        self.assertEqual(global_auto["type"], "url-test")
+        self.assertEqual(result["rules"], config["rules"])
+        self.assertEqual(self.transform(result), result)
+        if shutil.which("verge-mihomo"):
+            check = subprocess.run(
+                ["verge-mihomo", "-t", "-d", str(self.path.parent), "-f", "/dev/stdin"],
+                input=json.dumps(result, ensure_ascii=False), text=True, capture_output=True)
+            self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        config["proxies"].pop(2)
+        refreshed = self.transform(config)["proxy-groups"]
+        self.assertEqual(refreshed[1], first)
+        self.assertEqual(refreshed[2]["proxies"], [v6])
+        self.assertEqual(refreshed[4]["proxies"], [v6, jp])
+        config["proxy-groups"][0]["name"] = "Other"
+        self.assertEqual(self.transform(config), config)
+
+    @unittest.skipUnless(shutil.which("node") and shutil.which("verge-mihomo"),
+                         "requires Node.js and verge-mihomo")
+    def test_nested_failover(self):
+        # Each loopback proxy answers probes itself. No traffic leaves this host.
+        class Proxy(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def do_CONNECT(self):
+                self.send_response_only(200)
+                self.end_headers()
+
+            def do_HEAD(self):
+                time.sleep(self.server.delay)
+                self.send_response_only(204 if self.server.online else 503)
+                self.send_header("X-Node", self.server.label)
+                self.send_header("Connection", "close")
+                self.end_headers()
+
+            do_GET = do_HEAD
+
+        try:
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+        except PermissionError:
+            self.skipTest("loopback sockets unavailable")
+        servers = {}
+        proxies = []
+        for label, name, delay in [("A", "🇺🇸 US-A", .28), ("B", "🇺🇸 US-B", .12),
+                                   ("C", "🇯🇵 JP-C", .01)]:
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+            server.label, server.delay, server.online = label, delay, True
+            servers[label] = server
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            proxies.append({"name": name, "type": "http", "server": "127.0.0.1",
+                            "port": server.server_port})
+        self.run_merge()
+        config = self.transform({
+            "port": port, "allow-lan": False, "proxies": proxies,
+            "proxy-groups": [{"name": "🧱 GFW", "type": "select",
+                              "proxies": [p["name"] for p in proxies]}],
+            "rules": ["MATCH,🧱 GFW"],
+        })
+        for group in config["proxy-groups"][1:]:
+            group.update(url="http://127.0.0.1:8888/generate_204", interval=1)
+        temp = self.path.parent
+        (temp / "config.yaml").write_text(json.dumps(config, ensure_ascii=False))
+        core = subprocess.Popen(["verge-mihomo", "-d", str(temp)], stdout=subprocess.DEVNULL)
+        self.addCleanup(core.wait, timeout=5)
+        self.addCleanup(core.terminate)
+
+        def expect(label):
+            # A failed inner pool may need another outer probe before failover.
+            deadline = time.monotonic() + 30
+            last = None
+            while time.monotonic() < deadline:
+                self.assertIsNone(core.poll(), "Mihomo exited during test")
+                client = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+                try:
+                    client.request("GET", "http://127.0.0.1:8888/test")
+                    response = client.getresponse()
+                    last = (response.status, response.getheader("X-Node"))
+                    if last == (204, label):
+                        return
+                except (OSError, http.client.HTTPException):
+                    pass
+                finally:
+                    client.close()
+                time.sleep(.2)
+            self.fail(f"expected {label}, last reply {last}")
+
+        expect("B")  # Faster US node, even though C is faster globally.
+        servers["B"].online = False
+        expect("A")
+        servers["A"].online = False
+        expect("C")
+        servers["B"].online = True
+        expect("B")
 
     def test_rotated_token(self):
         old = dict(SEED["items"][1], url="https://example.invalid/old", updated=50, name="mine")

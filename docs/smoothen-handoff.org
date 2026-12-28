@@ -26,6 +26,9 @@
 - 另看 =git status --short --branch= 、 =git diff --cached= 、 =git diff= 和 =git ls-files --others --exclude-standard= 。同一路径可同时有两层差异。未提交项标明状态，提交后用实际提交号归档，撤销后更新现状，保留有学习价值的过程。不要为了归档而暂存或提交文件。
 
 * 当前交接
+** 锁屏后 30 秒息屏
+2026-12-28，基于 =136a02e= ，[[file:smoothen-guide.org::#locked-screen-off][手记]]。Fisher、Fisher Live 和 Coral 共用 =home/linux/gui/base/noctalia/config.toml= 。Noctalia 5.8.0 的 =screen_off= 仅在锁屏空闲 30 秒触发，解锁超时和全局渐暗均为 0。Fisher 日志确认热重载。旧 Coral 仓库需同步配置，Live 需新镜像。未实测关屏，留意本机 settings.toml 覆盖和空闲抑制。
+
 ** Coral 硬件扫描
 首次切正式密文按[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-check][第 9 步]]在 Coral 拉取并核对锁文件后运行 =hardware= ，再试解密、构建和重启。脚本只输出候选文件，备份、替换和[[file:2026-12-23-coral-fisher-walkthrough.org::#hardware-sync][回传 Fisher]]单独操作。=just local boot= 不扫描。
 2026-12-27，[[file:smoothen-guide.org::#coral-hardware][实机扫描、构建及测试]]。=hosts/coral/hardware-configuration.nix= 来自 Coral，保留 =--no-filesystems= 。手写硬件设置集中在 =hosts/coral/hardware.nix= ，包括引导、内核、Intel iHD 和安装版的 USB 与 VirtIO 存储支持。重扫只换 =hardware-configuration.nix= 。两版安装器的 =--auto-hardware= 已在构建前替换快照，=--static= 使用制盘版本。从 Fisher 部署前需同步本地扫描差异。未部署。
@@ -74,7 +77,7 @@ Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofil
 :PROPERTIES:
 :CUSTOM_ID: coral-campus-handoff
 :END:
-2026-12-27，基于 =720be17= 的未提交修复已在正式 Coral 构建、激活。[[file:smoothen-guide.org::#coral-campus][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-link-dns-history][两版差异和检查菜单]]、[[file:clash-verge.org::#coral-pku-link-dns][实测]]。
+2026-12-27，=136a02e= 的修复已在正式 Coral 构建、激活。[[file:smoothen-guide.org::#coral-campus][手记]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-link-dns-history][两版差异和检查菜单]]、[[file:clash-verge.org::#coral-pku-link-dns][实测]]。
 
 - 保留 =hosts/coral/pku.nix= 的专用 c-ares curl、dbus-python 和 =pku.py= 的按接口 DNS。NetworkManager 1.58.1 需用 =/var/run= 加载。仅改路径仍会缺密码代理。D-Bus 交付期间 =/run= 的 0600 文件可含临时密码，勿打印配置内容。
 - PKU Secure 接管与有线回切通过。开放 PKU 只恢复过 IPv6 SSH，不能据此认定 IPv4 外网可用。Fisher 已回 PKU，Coral 已回有线。断线测试的恢复定时器只用于现场，未加入系统或检查菜单。
@@ -112,6 +115,13 @@ Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofil
 维护 =coral-test-menu= 和紧贴 caption 前的 =#+name: coral-test-名称-both= 或配对的 =-nu= 、 =-bash= 标记。
 多段在语言后缀前加 =-1= 、 =-2= 。只标记可独立运行的检查，保留交互和写盘边界。
 按 [[file:../AGENTS.md][仓库指引]]运行 =sync.py --write= 和 =quick= 。无参数的生成器只检查。离线快照未纳入 installer 目录。
+
+** WallessPKU 自动组
+:PROPERTIES:
+:CUSTOM_ID: clash-auto
+:END:
+同日第二版以 =fallback= 依次引用美国、全球两个 =url-test= 组。三组均主动探测，60 秒间隔、5 秒超时，测速容差 80 毫秒。独立的「美国故障转移」仍按节点顺序。=test_nested_failover= 用本地 Mihomo 和三个模拟节点验证切换与恢复，需允许回环套接字。
+2026-12-28，基于 =136a02e= ，[[file:smoothen-guide.org::#clash-auto][操作]]、[[file:clash-verge.org::#clash-auto][测试]]。Fisher、已登记 Coral 和成功解锁的 Fisher Live 共用 =clash-profiles.py= 安装 =Script.js= 。只处理带美国节点的 🧱 GFW，保留已有选择和自定义脚本。首次使用旧配置需在 GFW 手选「🛟 美国优先」。命名变化、订阅专属扩展和绕过自启动都可能影响结果。尚未部署。
 
 ** WallessPKU 订阅
 :PROPERTIES:

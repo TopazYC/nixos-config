@@ -41,6 +41,34 @@ Live 的实际密文在制作时解密后与模板逐字节相同。用模拟对
 nix shell --impure --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux.python3.withPackages (p: [ p.pyyaml ])' -c python3 -I tests/test_clash_profiles.py
 #+end_src
 
+* WallessPKU 自动选点和故障转移
+:PROPERTIES:
+:CUSTOM_ID: clash-auto
+:END:
+[[file:smoothen-guide.org::#clash-auto][四种策略与使用步骤]]。2026-12-28，已安装的 Fisher、已登记 Coral 和解锁后的 Fisher Live 在合并订阅时安装[[https://www.clashverge.dev/guide/script.html][全局扩展脚本]]。
+[[file:../modules/nixos/desktop/networking/clash-profiles.py][clash-profiles.py]] 在索引登记 Script 项，使用临时文件替换 =profiles/Script.js= 。只接管空文件、2.5.2 原厂空脚本或内容与管理标记摘要一致的脚本。跳过符号链接和自定义脚本。摘要用来识别本地编辑。
+
+全局脚本按 =🧱 GFW= 的手选列表与实际节点取交集，识别「🇺🇸 US-」和「🇺🇸 [v6]US-」。缺少目标组、未找到美国节点或新组名冲突时原样返回。后续订阅专属扩展仍能覆盖结果。
+第一版按节点顺序回退。第二版将「美国优先」的候选换成「自动美国」「全球自动」两个测速组，容差 80 毫秒。三组均设置 =lazy: false= ，即使手选其他组也会定期通过候选节点请求 =https://www.gstatic.com/generate_204= 。预期响应 204，间隔 60 秒，超时 5000 毫秒。外层看子组当前线路的探测结果，检测与组内换线可能错开。
+已有缓存选择可能覆盖首项。若代理页面没出现新组，检查用户自启动服务是否运行、是否记录了保留自定义脚本、当前订阅的组名和节点格式是否匹配。不要公开完整索引或运行配置。
+
+要临时停用自动选点，手选原节点。要连同后台探测一起停用，可在全局扩展脚本中备份现有内容，改成 =function main(config) { return config; }= 并保存重载。该自定义脚本会保留。要恢复，清空该占位脚本并通过自启动服务重新启动。
+
+** 第二版验证，2026-12-28
+Fisher，Python 3.14.10、Node.js 26.15.0、Mihomo 1.19.34。按上节测试命令运行，需在 PATH 中提供 node、verge-mihomo 并允许本机回环套接字，否则部分检查会跳过。
+[[file:../tests/test_clash_profiles.py][test_nested_failover]] 用临时配置生成三台模拟 HTTP 代理，探测地址只指向本机，间隔缩短到 1 秒。测试用 HTTP 503 模拟探测失败，204 模拟恢复，每次新建连接，读取响应头确认实际经过的节点。
+美国 A、美国 B、日本 C 分别延迟约 280、120、10 毫秒。实测先走 B，停 B 后走 A，再停 A 后走 C，恢复 B 后回 B。此实验不测真实线路、生产配置切换耗时或桌面端选择缓存。
+共 9 项测试通过。Nix 2.35.6 下 Fisher、Coral 求值和构建通过，Fisher Live 的 ISO 求值通过。核对安装版与 Live 的启动脚本派生文件，均引用新版。未切换系统或重制镜像。
+
+** 第一版验证范围
+2026-12-28，Fisher，Clash Verge Rev 2.5.2、Mihomo 1.19.34、Python 3.14.10、Node.js 26.15.0。
+按上节命令运行[[file:../tests/test_clash_profiles.py][合并测试]]，PATH 中需有 node 和 verge-mihomo 才能覆盖脚本执行与内核解析。8 项通过。
+另取本机两份订阅与当前运行配置中的节点名和组结构，替换成模拟 HTTP 代理，Node 运行脚本后分别用 =verge-mihomo -t= 检查。
+三份配置均通过，原组 42 个候选中 22 个为美国节点，其中 12 个没有 v6 标记。未请求真实代理，未实测 GUI 选择、节点掉线和恢复。
+用 Fisher 索引的脱敏副本和原厂脚本模拟升级，20 项索引和已有选择均保持不变。
+Nix 2.35.6 下 Fisher、Coral、CoralInstall 均通过 =just eval-host= ，Fisher 和 Coral 通过 =just build-host= 。
+=nix eval --raw .#Fisher.drvPath= 得到 ISO 派生文件。核对安装版和 Live 版的 clash-subscriptions 派生文件，均引用本次脚本。未生成 ISO 或激活系统。
+
 * 旧版仅首次复制的验证记录（2026-12-23）
 Fisher，Clash Verge Rev 2.5.2。核对 src-tauri/src/core/timer.rs，
 启用自动更新且间隔为正时，updated 为 0 的条目启动即进入更新队列。

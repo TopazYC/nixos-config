@@ -1,4 +1,5 @@
-"""Merge the two private subscriptions before starting Clash Verge."""
+"""Seed subscriptions and the Clash Verge global script before GUI startup."""
+import hashlib
 import os
 import sys
 import tempfile
@@ -6,6 +7,78 @@ from copy import deepcopy
 from pathlib import Path
 
 import yaml
+
+
+# Clash Verge runs this on every profile reload, including subscription updates.
+# Only use concrete nodes already eligible for WallessPKU's GFW selector.
+AUTO_GROUPS = r"""function main(config, profileName) {
+  const groups = config["proxy-groups"];
+  if (!Array.isArray(groups) || !Array.isArray(config.proxies)) return config;
+  const gfw = groups.find(g => g.name === "🧱 GFW" && g.type === "select");
+  if (!gfw || !Array.isArray(gfw.proxies)) return config;
+
+  const nodes = new Set(config.proxies.map(p => p.name));
+  const eligible = gfw.proxies.filter(n => nodes.has(n));
+  const isUS = n => /^🇺🇸\s*(?:\[v6\])?US-/i.test(n);
+  const us = eligible.filter(isUS);
+  if (!us.length) return config;
+  function preferV4(names) {
+    return names.filter(n => !n.includes("[v6]"))
+      .concat(names.filter(n => n.includes("[v6]")));
+  }
+  const ordered = preferV4(us);
+  const check = {url: "https://www.gstatic.com/generate_204", interval: 60,
+                 timeout: 5000, "expected-status": 204, lazy: false};
+  // Keep both pools measured even while the other one carries traffic.
+  const autoUS = {...check, name: "🇺🇸 自动美国", type: "url-test", tolerance: 80, proxies: us};
+  const autoGlobal = {...check, name: "🌐 全球自动", type: "url-test", tolerance: 80,
+                      proxies: eligible};
+  const added = [
+    {...check, name: "🛟 美国优先", type: "fallback", proxies: [autoUS.name, autoGlobal.name]},
+    autoUS,
+    {...check, name: "🇺🇸 美国故障转移", type: "fallback", lazy: true, proxies: ordered},
+    autoGlobal
+  ];
+  const names = added.map(g => g.name);
+  if (names.some(n => nodes.has(n) || groups.some(g => g.name === n))) return config;
+  groups.push(...added);
+  gfw.proxies.unshift(...names);
+  return config;
+}
+"""
+
+STOCK_SCRIPT = """// Define main function (script entry)
+
+function main(config, profileName) {
+  return config;
+}"""
+
+
+def managed_script(body):
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    return f"// nixos-config: clash-profiles.py {digest}\n{body}"
+
+
+def install_script(directory, items):
+    # Never replace a user's custom global script or follow a redirected path.
+    entry = next((item for item in items if item.get("uid") == "Script"), None)
+    if entry and (entry.get("type") != "script" or entry.get("file") != "Script.js"):
+        return
+    path = directory / "Script.js"
+    if directory.is_symlink() or path.is_symlink():
+        return
+    directory.mkdir(mode=0o700, exist_ok=True)
+    original = path.read_text() if path.exists() else ""
+    if original.strip() not in ("", STOCK_SCRIPT) and original != managed_script(
+        original.partition("\n")[2]
+    ):
+        print("Clash Verge: keeping custom Script.js, automatic groups skipped", file=sys.stderr)
+        return
+    content = managed_script(AUTO_GROUPS)
+    if original != content:
+        atomic_write(path, content)
+    if not entry:
+        items.append({"uid": "Script", "type": "script", "file": "Script.js"})
 
 
 def merge(config, seed):
@@ -56,12 +129,20 @@ def update(path, seed):
     original = yaml.safe_load(path.read_text()) if path.exists() else None
     config = {} if original is None else deepcopy(original)
     merge(config, seed)
+    try:
+        install_script(path.parent / "profiles", config["items"])
+    except (OSError, UnicodeError):
+        print("Clash Verge: could not install automatic groups", file=sys.stderr)
     if original == config:
         path.chmod(0o600)
         return
+    atomic_write(path, yaml.safe_dump(config, allow_unicode=True, sort_keys=False))
+
+
+def atomic_write(path, content):
     with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as tmp:
         try:
-            yaml.safe_dump(config, tmp, allow_unicode=True, sort_keys=False)
+            tmp.write(content)
             tmp.close()
             os.replace(tmp.name, path)
         finally:

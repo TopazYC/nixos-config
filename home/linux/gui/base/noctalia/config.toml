@@ -21,6 +21,16 @@ setup_wizard_enabled = false
 annotate = true
 directory = "~/Pictures/Screenshots"
 
+# Power off at the 30-second mark, without an extra pre-action fade.
+[idle]
+pre_action_fade_seconds = 0
+
+[idle.behavior.screen-off]
+action = "screen_off"
+enabled = true
+timeout = 0 # No idle power-off while unlocked.
+locked_timeout = 30
+
 # On-screen display popups: move the input-method/keyboard-layout OSD (shown on
 # every IM change, e.g. focusing an input box) out of the top-center lane and
 # pair it with notifications in the top-right corner. Also moves volume,
