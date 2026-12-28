@@ -134,7 +134,9 @@ Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofil
 :PROPERTIES:
 :CUSTOM_ID: clash-nu
 :END:
-2026-12-28，用户希望免输国旗。[[file:smoothen-guide.org::#clash-nu][Nu 命令]]保留普通与 IPv6 两种短名，按当前模式选组。Fisher 新开终端读仓库，Coral 的仓库需单独同步。[[file:smoothen-guide.org::#clash-switches][TUN 与模式]]走内核，系统代理要与 Verge 共用 D-Bus，Coral 开机客户端使用独立总线。升级后复核[[file:clash-verge.org::#clash-nu][托盘路径、菜单刷新和点击间隔]]。制作 Live 前确保新模块和入口同时进入源码快照。
+2026-12-28，=c6640d6= 记录接管前的验收，=f23a83a= 归档重启结果并提交[[file:../home/base/tui/shell/modules/verge.nu][Nu 命令]]和入口。用户希望免输国旗，普通和 IPv6 保留不同短名。Fisher 新开终端读仓库，Coral 需同步家目录，旧 Live 不含命令。[[file:smoothen-guide.org::#clash-switches][TUN 与模式]]走内核，系统代理要与 Verge 共用 D-Bus，Coral 开机客户端使用独立总线。[[file:clash-verge.org::#clash-nu][14 项测试通过]]，真实 Fisher 只读，未在 Coral 实测 Nu。升级时复核托盘路径、菜单重建和点击间隔。
+
+[[file:smoothen-guide.org::#mihomo-evaluation][独立 Mihomo]]只做过比较，尚无迁移决定。若继续评估，核对完整订阅的分流规则和 GFW 候选范围、解密和更新失败恢复、DNS 例外，以及 =clash proxy= 的桌面替代方案。现有安装仍由 Verge 管内核。
 
 ** WallessPKU 自动组
 :PROPERTIES:

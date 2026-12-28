@@ -30,15 +30,32 @@
 | [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 27 项，两版已核对 |
 | [[#coral-clash][Coral 主屏没人登录时怎样用代理？]] | 在 Biri 打开完整 Verge，按 Cmd+5 找窗口。主屏点同一图标切节点、TUN 和模式。 | 修复版开机接管已验证，主屏操作和注销待验 |
 | [[#coral-prelogin-services][为什么 Biri 能连上，输入法和弹窗却没来？]] | Biri 只直接启动 Noctalia 和 Foot，按需启动的程序还要知道窗口该显示在哪里。 | 实机见密钥环提示失败、输入法未启动，隔离复现文件选择器故障 |
-| [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 图形登录时补齐，正式 Coral 可随 Biri 启动，Fisher Live 输口令导入。 | 已构建，待部署实测 |
+| [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 图形登录时补齐，正式 Coral 可随 Biri 启动，Fisher Live 输口令导入。 | Coral 已有两条记录，在线更新待验 |
 | [[#clash-nu][终端里怎么选节点，不用打国旗？]] | 在 Nushell 运行 =clash use= 搜索，或用 =clash use US-B2= 。运行 =clash mode= 选模式。 | Fisher 查询、隔离内核切换通过 |
 | [[#clash-switches][TUN 和系统代理怎么单独开关？]] | =clash tun toggle= 反转 TUN，=clash proxy toggle= 反转 Verge 系统代理。 | 隔离网卡与桌面验证通过 |
-| [[#clash-auto][美国节点超时，怎样自动换一个？]] | 在「代理 → 🧱 GFW」选「🛟 美国优先」，美国组内测速，失效后全球接管。只用美国则选「🇺🇸 自动美国」。 | 模拟切换与恢复通过，待部署实测 |
+| [[#clash-auto][美国节点超时，怎样自动换一个？]] | 在「代理 → 🧱 GFW」选「🛟 美国优先」，美国组内测速，失效后全球接管。只用美国则选「🇺🇸 自动美国」。 | Coral 已选美国优先，故障转移仅在模拟线路验证 |
+| [[#mihomo-evaluation][去掉 Verge 能省下哪些配置？]] | 可解除代理对图形桌面的依赖，但要接手订阅更新、分流规则和系统代理。 | 方案比较，尚未决定迁移 |
 | [[#markless-window][为什么打开问答预览后焦点跑了？]] | 新版会打开独立窗格，默认滚动布局下按 Alt+H 回去。 | 已验证预览内容，前台焦点待实测 |
 | [[#smoothen-bbfe1ca][为什么没改配置，Git 却显示触摸板文件变了？]] | 快捷键也会改写仓库里的开关。 | 已提交 |
 | [[#side-chats][换了侧聊，怎样接着上次的进度？]] | 在这里查用法和原理，侧聊从交接页接手。 | 已建立 |
 
 * 临时计划
+** 2026-12-28 · 是否让 Mihomo 独立运行？
+:PROPERTIES:
+:CUSTOM_ID: mihomo-evaluation
+:END:
+当前仍用 [[#coral-clash][Verge 管理的单个内核]]。这次讨论源于两个实际问题。Coral 的客户端依赖 Biri 才能启动，终端切系统代理还得找到客户端的托盘。已有的 [[#clash-nu][Nu 命令]]让日常选节点不再依赖窗口，因此可以重新评估是否保留整个客户端。尚未决定迁移，安装和恢复仍按现有教程操作。
+
+| 现在谁在做 | 若改为独立 Mihomo | 还要解决什么 |
+|------------+--------------------+--------------|
+| [[file:../modules/nixos/desktop/networking/clash-verge.nix][Verge 服务和图形自启动]] | 由 NixOS 的 =services.mihomo= 在开机时管理内核 | 给服务授予 TUN 所需权限，在内核配置里开启它，并让指定用户能访问控制套接字。 |
+| [[file:../modules/nixos/desktop/networking/clash-profiles.py][合并订阅、安装全局脚本]]和 Verge 的定时更新 | 可先保留完整订阅，更新后合并自己的策略组和 DNS 例外 | 更新失败时保留上次可用配置。继续由 SOPS 或 Live 口令在运行时交付订阅地址。 |
+| [[file:../home/base/tui/shell/modules/verge.nu][终端命令]]和托盘 | 选节点、改模式和 TUN 可继续走内核接口。查看连接可选本地 Web 面板 | =clash proxy= 现在依赖 Verge。若仍需这个功能，要另做桌面代理设置和恢复。 |
+
+为何不直接改用 =proxy-providers= ？它能让内核定期取节点，但完整订阅里还有决定哪些请求走代理的规则。[[file:clash-verge.org::#mihomo-evaluation][Fisher 的本地样本]]含 5013 条规则。只导入节点就要另行维护规则、规则引用的组和组内候选。想保持现有分流行为，先比较更新前后的规则、节点和 DNS 结果，再衡量少掉的 GUI 代码是否值得新增的维护工作。
+
+如果决定试迁移，先在隔离环境验证订阅更新失败后的恢复、美国优先与回切、校园网登录、Tailscale 和 Live 解锁。确认可回退后再考虑切换。两套服务不能同时接管同一张 TUN 网卡和端口。若保留 Verge，现有配置无需恢复。
+
 ** 2026-12-27 · 暂缓 Fisher 的 TPM 授权
 :PROPERTIES:
 :CUSTOM_ID: fisher-codex-tpm
@@ -227,21 +244,35 @@ Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../
 
 [[#coral-clash-fix][两处故障]]分别落在系统服务的命令和自动组脚本。[[file:../tests/test_clash_profiles.py][回归测试]]增加真实 Biri 与 Verge，检查最终生成的代理组。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-startup][安装教程]]更新第 9 步与逐提交讲解，[[file:clash-verge.org::#coral-clash-startup][专题]]保留旧版失败和新版复验方法。本文与[[file:smoothen-handoff.org::#coral-clash][交接页]]同时归档上一版的代理和息屏实测。
 
+** c6640d6 · 2026-12-28，怎样确认开机服务接管了代理
+:PROPERTIES:
+:CUSTOM_ID: clash-handoff-history
+:END:
+基于 =a820e41= ，只改四份文档。19:22 时，手动启动的客户端能上网，负责开机启动它的服务却一直重试。若此时退出客户端，远程使用的代理可能中断。本文当时把[[#coral-clash-transition][保留手动窗口直到重启]]列入临时计划，补上 =Cmd+5= 找窗口、[[#coral-clash-fix][总线路径与国旗匹配]]的讲解，也把控制台计时值和亲眼看见背光熄灭分开记录。
+
+[[file:2026-12-23-coral-fisher-walkthrough.org::#clash-handoff-history][安装教程]]把第 9 步拆成查服务、读内核、看窗口和新连接。[[file:clash-verge.org::#coral-clash-startup][专题记录]]保留旧系统的对照与测试前提。[[file:smoothen-handoff.org::#coral-clash][交接页]]约定何时结束过渡。四处改动都没有改变启动顺序，修复代码仍在 =a820e41= 。
+
+** f23a83a · 2026-12-28，在 Nushell 选节点和切换代理
+:PROPERTIES:
+:CUSTOM_ID: clash-nu-history
+:END:
+基于 =c6640d6= 。[[file:../home/base/tui/shell/modules.nu][模块入口]]加载新文件 [[file:../home/base/tui/shell/modules/verge.nu][verge.nu]]。先做短名、搜索和模式，再补 TUN 与系统代理，两轮代码一起提交。跟着[[#clash-nu][操作步骤]]选一次节点，再读[[#clash-nu-source][命令怎样生效]]和[[#clash-switches][两个开关的区别]]。[[file:../tests/test_clash_profiles.py][测试]]把读取 Biri 启动命令的部分提取成 =biri_commands= ，在原有 11 项上新增 3 项，覆盖节点与模式、虚拟网卡、桌面代理。
+
+同一提交更新了四份文档。19:25 重启后的 Coral 已由修复版接管，本文将过渡办法移入历史，并补上[[#coral-prelogin-services][登录前桌面服务的限制]]。[[file:2026-12-23-coral-fisher-walkthrough.org::#clash-nu][安装教程]]区分系统更新和家目录同步。[[file:clash-verge.org::#clash-nu][专题]]记录测试与[[file:clash-verge.org::#clash-ip-family][节点入口地址族]]。[[file:smoothen-handoff.org::#clash-nu][交接页]]保留独立总线的限制。开机实测对应 =a820e41= ，当时还没有验证 Coral 上的新 Nu 命令。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-28，基于 =a820e41= ，四份文档的补记已暂存，包括两次提交的归档、[[#coral-clash-transition][过渡办法]]、窗口位置和逐层验收。手记和安装教程另有未暂存的归档状态更新。
-
-未暂存的[[#coral-prelogin-services][登录前排查]]补充 Biri 实测。[[file:clash-verge.org::#coral-clash-startup][代理记录]]和[[file:smoothen-handoff.org::#coral-clash][交接]]更新到重启后，手动恢复移入历史。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][安装教程]]说明验收范围。未改启动配置。
-
-2026-12-28，基于 =a820e41= 的[[#clash-nu][代理命令]]。共享 Nu 入口、回归测试、本页、[[file:clash-verge.org::#clash-nu][实测]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#clash-nu][安装教程]]与[[file:smoothen-handoff.org::#clash-nu][交接]]有未暂存的修改。新文件 =home/base/tui/shell/modules/verge.nu= 尚未跟踪，打包时需与入口一起纳入 Git。
+2026-12-28，基于 =f23a83a= ，本轮未暂存改动只涉及文档。本文归档上面两次提交，补充从 Nu 命令到内核和托盘的过程，以及[[#mihomo-evaluation][独立运行方案]]。[[file:2026-12-23-coral-fisher-walkthrough.org::#clash-nu][安装教程]]补上 Live 与 Coral 的使用和恢复入口，[[file:clash-verge.org::#mihomo-evaluation][专题]]记录本地订阅样本，[[file:smoothen-handoff.org::#clash-nu][交接页]]标明已提交范围和未决定事项。没有切换服务。
 
 * 终端里怎么选节点，不用打国旗？
 :PROPERTIES:
 :CUSTOM_ID: clash-nu
 :END:
+
+[[#clash-nu-history][f23a83a]] 把原先要手输完整组名、节点名的请求做成了 Nu 命令。最简单的用法是输入 =clash use= ，打几个字母，选中后按回车。
 
 ** 照着做
 1. 让 Clash Verge 保持运行。新开 Nushell，输入 =clash= ，记下模式、组名和当前选择。旧终端可先运行 =use ~/nixos-config/home/base/tui/shell/modules/verge.nu *= 。
@@ -249,10 +280,39 @@ Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../
 3. 常用节点直接输短名，例如 =clash use us-b2= 和 =clash use US-B2-v6= 。在 =clash use= 后打空格按 Tab 也能补全。列表里有「美国优先」时可用 =clash use 美国优先= 切回[[#clash-auto][自动选择]]。
 4. =clash mode= 打开菜单。也可直接运行 =clash mode global= 、=clash mode direct= 或 =clash mode rule= 。全局模式选 GLOBAL，规则模式选 🧱 GFW。直连时选节点只改变规则组的预选值。要恢复原状，先恢复模式，再恢复对应组的选择。
 
-** 为什么能省掉国旗
-以前要打开代理面板或把完整名称传给内核。现在[[file:../home/base/tui/shell/modules.nu][模块入口]]用 =export use= 导出[[file:../home/base/tui/shell/modules/verge.nu][命令]]。=enumerate= 给每项编号，正则表达式去掉开头的图标和末尾倍率，把 =[v6]= 移到短名末尾写成 =-v6= 。原名保留在 =name= 。先比对短名和全名，忽略大小写。没有精确匹配才搜索子串。多个候选交给 =input list -f= ，没有交互终端时拒绝猜选。
+** 跟着一次选点读源码
+:PROPERTIES:
+:CUSTOM_ID: clash-nu-source
+:END:
+*** 为什么新开终端就有命令
+[[file:../home/base/tui/shell/default.nix][Home Manager 模块]]早已让 Nu 启动时执行 =use ./modules.nu *= 。星号表示加载这个文件公开的全部命令。以前[[file:../home/base/tui/shell/modules.nu][modules.nu]]只转交 bat 和 Emacs 的别名。这次新增 =export use ./modules/verge.nu *= ，将[[file:../home/base/tui/shell/modules/verge.nu][verge.nu]] 里用 =export def= 定义的命令也交给外层。普通 =def= 定义的辅助函数仍留在模块内部。
 
-命令通过本机套接字调用 [[https://wiki.metacubex.one/api/][Mihomo API]]。=GET= 读取状态，=PUT= 提交选中项的原名，=PATCH= 改运行模式或 TUN 后再查询确认。切换会影响共用该内核的应用。Verge 重载可能恢复保存的模式，已有连接也可能沿用旧线路。用新连接确认实际出口。移除入口的导出行后重开 Nu 即可停用命令。[[file:clash-verge.org::#clash-nu][测试和边界]]。
+Fisher 的模块文件链接到家目录里的仓库。Nu 启动时读入定义，已经打开的终端不会随文件修改自动刷新。切到 Bash 也没有这些命令。Coral 与 Live 从哪里取得文件，见[[file:2026-12-23-coral-fisher-walkthrough.org::#clash-nu][教程里的交付过程]]。
+
+*** 为什么输入短名不会选到带相同字母的 IPv6 节点
+先在 =clash list us-b2= 中比较两列。下表用示例说明，实际候选取决于当前订阅。
+
+| 内核认识的 =name= | 可以输入的 =key= | =clash use us-b2= 如何处理 |
+|-------------------+-------------------+-----------------------------|
+| 🇺🇸 US-B2 | US-B2 | 忽略大小写后完全相等，优先选中 |
+| 🇺🇸 [v6]US-B2 | US-B2-v6 | 只包含这段文字，有精确匹配时不参与选择 |
+
+1. =selector= 先读当前模式，取对应组的 =all= 候选列表和 =now= 当前选择。=choices= 用 =enumerate= 从零编号，再加一供人阅读。先编号后过滤，所以缩短列表不会把第一条结果改成 1。
+2. =short-name= 用 =str replace -r= 按正则表达式替换。开头的图标和空格、末尾的倍率或 =(free)= 只从短名移除。遇到 =[v6]= 时，用括号捕获剩余文字，再用 =${1}-v6= 把标记放到末尾。[[file:clash-verge.org::#clash-ip-family][实测]]只能说明这次本机连代理入口所用的地址族，无法据此推断网站看到的出口地址。
+3. =clash list= 展示全部包含关键词的候选。=clash use= 对纯数字查编号，对文字先查短名和原名是否完全相等，没有精确匹配才查子串。若普通版消失而只剩一个含该词的 IPv6 候选，输入普通短名也可能选中它。想先确认就用列表或交互菜单。
+4. 有多个结果时，=input list -f= 打开可搜索菜单。Esc 返回空值，代码在发送请求前退出。没有交互终端时要给唯一结果。参数里的 =string@complete-nodes= 表示接收字符串并用指定函数提供 Tab 候选，补全失败仍可手动输入。
+
+*** 按回车后谁改了什么
+=api= 用 =^curl= 调外部程序。=--unix-socket= 指向本机进程通信文件，=--noproxy '*'= 让控制请求绕过代理。组名先经 =url encode --all= 处理空格和图标，节点原名经 =to json -r= 序列化。这样无论输入短名还是编号，Mihomo 最终收到的都是当前订阅里的完整名称。
+
+| 请求 | 用途 | 结果怎么读 |
+|------+------|------------|
+| =GET /configs= | 查模式和 TUN | =mode= 是分流方式，=tun.enable= 是开关 |
+| =GET /proxies/组名= | 读该组 | =now= 可能是另一个自动组，具体线路要看新连接 |
+| =PUT /proxies/组名= | 在这个组中选节点或子组 | =clash use= 重新显示状态，核对 =group= 和 =node= |
+| =PATCH /configs= | 只提交所改的模式或 TUN 字段 | 再读一次，与目标值不一致就报错 |
+
+接口字段见 [[https://wiki.metacubex.one/api/][Mihomo API]]。切换会影响共用该内核的应用。已有连接也可能沿用旧线路。用新连接确认实际出口。
 
 ** TUN 和系统代理怎么单独开关？
 :PROPERTIES:
@@ -268,6 +328,16 @@ Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../
 TUN 影响流经虚拟网卡的连接，远程操作前要考虑断线。命令只改内核运行值，Verge 界面可能仍显示保存值，重载后也可能复原。系统代理只影响遵循桌面设置的程序。命令通过 =busctl= 操作 Verge 自己的托盘菜单，由客户端保存设置。切换其中一项不会主动改另一项，也不改变 =rule= 、=global= 或 =direct= 的选择。
 
 Fisher 的 Nu 和 Verge 共用会话总线。Coral 的开机客户端另有独立总线，普通终端可能看不到它。此时 =clash= 的 =proxy= 留空，=clash proxy= 会说明原因。需要系统代理时打开 Biri 中的 Verge，节点、模式、TUN 仍可通过内核套接字操作。
+
+*** 连着执行两次 on 为什么不会关掉
+=target= 先算出目标值。=on= 总是要求真，=off= 总是要求假，只有 =toggle= 会把当前值取反。目标与现状相同就直接返回。TUN 可以把布尔值直接交给内核，系统代理的托盘菜单却只能模拟一次点击，所以先读状态尤其重要。
+
+早期实现以勾选变化为准，快速反转时会出现菜单已变、桌面仍沿用旧值的情况。Verge 2.5.2 还会忽略 300 毫秒内的重复点击。最终实现用 =busctl= 通过桌面程序传递消息的 D-Bus 找到 Verge，按中英文标签识别系统代理，只发一次点击。等 350 毫秒后，要求菜单已经重建、选项编号已换且勾选值正确。超时先查看托盘，避免再点一次把刚生效的设置改回去。[[file:clash-verge.org::#clash-nu][隔离测试]]还核对了桌面设置本身。
+
+** 验证和撤回
+新终端里输入 =clash= 。=proxy= 留空表示读不到托盘状态，=false= 才表示已关闭。若节点列表可用，按原模式和原节点恢复选择，再按记录恢复两个开关。Verge 重载可能恢复保存的模式和 TUN，必要时在客户端核对偏好。
+
+只想停用这组命令时，从 =home/base/tui/shell/modules.nu= 去掉导出 =verge.nu= 的那一行，再开一个终端。单独删掉被导入的文件会让 Nu 加载时报错。移除命令不会自动恢复网络设置，也不会停掉 Verge。
 
 * 主屏停在 tuigreet 时，Biri 还缺什么？
 :PROPERTIES:

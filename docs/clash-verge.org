@@ -1,6 +1,6 @@
 #+title: Fisher、Fisher Live、Coral 的 Clash Verge 订阅与 Tailscale DNS
 
-* Nushell 选择节点与模式
+* f23a83a · Nushell 选择节点与模式
 :PROPERTIES:
 :CUSTOM_ID: clash-nu
 :END:
@@ -17,6 +17,14 @@ Fisher，版本同上，busctl 262.2。[[file:smoothen-guide.org::#clash-switche
 - Verge 2.5.2 的 =src-tauri/src/core/tray/mod.rs= 将相邻点击限制为 300 毫秒。早期实现只等勾选变化，连续反转时观察到勾选已变而 dconf 仍是旧值。现用 =busctl= 在 Clash Verge 连接的 =/org/ayatana/NotificationItem/tray_icon_tray_app_clash_verge_rev_tray/Menu= 上调用 =GetLayout= ，按中英文标签找开关。发一次 =Event= 后等 350 毫秒，核对菜单项编号已刷新且状态正确。超时直接报错，避免重复点击。升级后应复查菜单路径和刷新行为。
 
 按下方[[#coral-clash-startup][测试命令]]提供现有 Coral 构建产物，14 项全部通过。含新版 Nu 模块的临时副本通过 Fisher、Coral 和 Fisher Live ISO 求值。未激活系统或重制镜像。
+
+** 评估独立 Mihomo 时要保留什么
+:PROPERTIES:
+:CUSTOM_ID: mihomo-evaluation
+:END:
+2026-12-28，Fisher，版本同上。只读打开 Clash Verge 数据目录下的 =profiles.yaml= ，按其中的 =file= 找本地缓存，用 Nu 读取 YAML，比较各份 =rules= 列表与运行文件 =clash-verge.yaml= 的对应字段。当前选中的缓存与运行文件规则顺序和内容相同。该份缓存含 46 个节点、3 个策略组、5013 条规则，🧱 GFW 的候选为 42 个。统计的是这份配置，不能把全部节点数当作手选组的长度，也不能据此保证下次订阅内容相同。
+
+[[file:../modules/nixos/desktop/networking/clash-profiles.py][脚本]]先拿 GFW 候选与实际节点求交集，才生成测速组。迁移时若直接把全部节点加入测速组，就会改变可选范围。[[file:smoothen-guide.org::#mihomo-evaluation][方案比较]]仅依据已有配置和缓存。未下载新订阅、启动常驻独立内核或验证替代方案。不要公开索引、订阅地址或完整配置。
 
 * Coral 在登录前启动代理
 :PROPERTIES:
@@ -51,7 +59,7 @@ Fisher，版本同上，busctl 262.2。[[file:smoothen-guide.org::#clash-switche
 
 同日 19:25 重启后，运行代和默认代相同，运行系统的派生路径与 Fisher 在 =a820e41= 求值结果相符。主屏停在 tuigreet。按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][第 9 步]]复核，三个服务均为 active，客户端进程属于 =coral-clash.service= ，重试次数为 0。7897 和 33331 都在监听，规则模式、TUN 和美国优先均已启用。Biri 窗口列表中一个 Verge 窗口位于 =5utility= 。[[file:smoothen-guide.org::#coral-clash-transition][手动恢复已结束]]。未操作窗口、刷新订阅、验证新连接或登录注销主屏。
 
-在 Fisher 仓库根目录用 Bash 复验。需要 node、verge-mihomo 和 bwrap 在 PATH，允许隔离命名空间、回环和临时 Unix 套接字。=CORAL_SYSTEM= 指向整个系统构建结果，供启动测试读取单元。=CORAL_PROXY= 指向选择窗口的命令，供控制测试调用。缺少这些条件时相应测试会被跳过，注意检查输出中的 skipped。
+在 Fisher 仓库根目录用 Bash 复验。需要 node、verge-mihomo 和 bwrap 在 PATH，允许隔离命名空间、回环和临时 Unix 套接字。=f23a83a= 的 Nu 测试还用到 nu、curl、ip、unshare、busctl、dbus-run-session、dbus-daemon、dconf 和 =/dev/net/tun= 。=CORAL_SYSTEM= 指向整个系统构建结果，供测试读取单元和程序路径。=CORAL_PROXY= 指向选择窗口的命令，供控制测试调用。缺少依赖时留意输出中的 skipped 或错误，不能只看最后一行 OK。
 #+begin_src bash
 system=$(nix build .#nixosConfigurations.Coral.config.system.build.toplevel --no-link --print-out-paths)
 CORAL_SYSTEM="$system" CORAL_PROXY="$system/sw/bin/coral-proxy" nix shell --impure --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux.python3.withPackages (p: [ p.pyyaml ])' -c python3 -I tests/test_clash_profiles.py -v
@@ -99,6 +107,9 @@ nix shell --impure --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.leg
 #+end_src
 
 ** 普通节点和 [v6] 的入口（2026-12-28）
+:PROPERTIES:
+:CUSTOM_ID: clash-ip-family
+:END:
 Fisher，Mihomo 1.19.34，规则模式，TUN、IPv6 和 fake-ip 开启。直接用系统 DNS 查节点域名时，
 两类都能拿到合成地址。改用内核的 =/dns/query= 分别查询当前 🧱 GFW 组各节点的 =server= 域名，
 只统计 A 和 AAAA 记录类型。22 个普通节点都只有 A，20 个 =[v6]= 节点都只有 AAAA。

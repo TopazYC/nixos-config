@@ -23,6 +23,7 @@
 | 已装过一次，准备重装 | [[#reinstall][重装清单]] | 知道哪些可以复用，哪些必须更新 |
 | 只想读代码或查一个提交 | [[#start][按问题读]]、[[#history][从头读]]、[[#after-e][接着 E 读]]、[[#coral-dev][coral-dev 和未提交改动]] | 看懂每次改动前后的区别，找到源码和验证结果 |
 | 想少敲几行检查命令 | [[#coral-test][检查脚本速查]] | 选一项运行，Bash 和 Nu 均可 |
+| 在 Live 或 Coral 上切换代理 | [[#clash-nu][命令来源和用法]]、[[#coral-clash-check][正式系统的代理验收]] | 区分选节点、切模式和开关 TUN。旧镜像仍可用 Verge。 |
 | 在 Fisher 打开独立图形桌面 | [[#coral-desktop][第 9 步的桌面验收]] | 正式 Coral 可以停在登录界面。用「Coral · 无头桌面」串流，或用原来的「Coral」连接 WayVNC。 |
 | 双屏选错了显示器，或想改变分辨率 | [[file:smoothen-guide.org::#coral-stream-mode][自动选屏与手动模式]] | 先退出当前串流，在目标屏的终端运行 =coral-stream headless auto= 。 |
 | 让 Coral 保存 Fisher 的 Garden | [[#restic-garden][备份与重装须知]] | 分清空目录、已初始化的仓库和可恢复的快照。 |
@@ -320,6 +321,7 @@ Ventoy/
 进入 Live 桌面后，若弹出「Fisher Live · WallessPKU」，只做离线安装就点取消。要导入订阅才输入本版镜像的订阅口令。
 Installer 临时口令留到第 3 步的 =Enter passphrase= 提示再输。
 需要代理时，等订阅更新完成，打开「代理 → 🧱 GFW」确认选中了[[#clash-auto][美国优先]]。离线安装可跳过。
+若镜像已包含 [[#clash-nu][f23a83a]]，也可以在 Nu 中运行 =clash use= ，输入「美国优先」后确认。这个命令只在已有候选中选择，无法代替订阅口令。旧镜像没有命令时继续用图形界面即可。
 接着打开终端。桌面进不去时可试 Ctrl+Alt+F2 切到文字控制台。
 
 带有[[#locked-screen-off][锁屏息屏规则]]的新镜像在手动锁屏、空闲 30 秒后会关闭显示器。移动鼠标即可唤醒，仍需解锁。息屏本身不会暂停安装。
@@ -825,6 +827,7 @@ just build-host Coral
 重新求值、构建 Coral，确认警告消失。将更新后的订阅密文一并同步到 Coral，下面只提交锁文件的命令不会包含它。
 启用独立桌面后，切换正式系统，停在文字登录界面就能做[[#coral-clash-check][代理验收]]。在 Biri 的 Clash Verge「订阅」页核对两条记录，再联网验证节点能否更新。没有部署 Biri 时仍在本地登录后操作。
 打开「代理 → 🧱 GFW」，确认能选择[[#clash-auto][自动组]]。若保留着已失效的手选节点，改选「🛟 美国优先」并新建连接验证。
+已有 Coral 的家目录仓库同步到 [[#clash-nu][f23a83a]] 后，也可在规则模式下用 =clash use 美国优先= 。远程部署不会自动更新这个仓库。若尚未同步，仍按上面的图形步骤恢复，不必重装。
 
 确认锁文件变化只涉及预期的私有输入，构建成功后再把锁文件按自己的 Git 流程同步到 Coral。若使用同一远端分支，
 可在 Fisher 上检查 =git status --short= 后执行下面的命令。已有其他改动时不要一并提交。
@@ -1230,6 +1233,8 @@ coral-proxy --status
 1. 逐行读结果。前两行 =active= 说明 Biri 和内核托管服务在运行。第三行也应是 =active= ，表示启动客户端的服务通过了启动检查。若长期为 =activating= ，即使末尾能读到代理状态也不能算通过。首次订阅可能还在重试，旧版另有[[#coral-clash-startup][启动故障]]。
 2. 读状态。=tun= 应为真。=auto= 表示 GFW 里有「🛟 美国优先」，是否选中要看 =current= 。不要公开节点名。打开代理组后选择自动组，再发起一条需代理的新连接，确认实际分流。
 3. 连接 Biri，点「Clash Verge」，按 =Cmd+5= 找窗口。静默启动时默认不弹窗。打开后核对两条订阅和新连接。在有机会登录主屏时，点同一图标，应看到 TUN、模式和代理组选择窗口。注销主屏后重复检查，Biri 的代理应继续工作。详见[[#coral-clash][两端操作和恢复]]。
+
+这里的 =proxy= 是检查菜单里的项目名。它调用 =coral-proxy --status= 读取内核。[[file:smoothen-guide.org::#clash-switches][Nu 的系统代理开关]]另走 Verge 的桌面消息总线。在 Coral 主屏或 SSH 里，托盘可能不可见，状态栏的 =proxy= 因而为空。此时仍按上面三步判断开机接管是否成功。远程验收时无需切换 TUN。
 
 2026-12-28，正式 Coral 在 19:25 重启后已确认修复版接管，Biri 上有 Verge 窗口且已选美国优先。[[file:clash-verge.org::#coral-clash-startup][实测范围]]不含新连接和主屏操作。若能打开 Verge，却无法输入中文或弹出解锁框，见[[file:smoothen-guide.org::#coral-prelogin-services][登录前的桌面服务]]。Verge 自己的消息总线与 Biri 其他应用分开。
 
@@ -1691,22 +1696,32 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 同一提交把 =36bc910= 的代理和控制台改动归档到本文与[[file:smoothen-guide.org::#coral-clash][手记]]，修正息屏验证范围。[[file:clash-verge.org::#coral-clash-startup][专题记录]]补上失败对照和测试入口，[[file:smoothen-handoff.org::#coral-clash][交接页]]保留手动恢复与待验项。若要回到本地登录后自启动，需选 =36bc910= 以前的可用系统代。退回 =36bc910= 会再次触发启动错误。
 
-**** 未提交 · 2026-12-28，补记无头代理的交接与验收
+**** c6640d6 · 2026-12-28，分清代理能用和开机服务已接管
+:PROPERTIES:
+:CUSTOM_ID: clash-handoff-history
+:END:
 
-基于 =a820e41= ，四份文档的补记已暂存。本文在第 9 步将服务状态、内核状态和实际窗口分开验收。[[file:smoothen-guide.org::#coral-clash-fix][手记]]补充启动命令与脚本语法，[[file:clash-verge.org::#coral-clash-startup][实测]]和[[file:smoothen-handoff.org::#coral-clash][交接]]说明何时可以结束手动恢复。原 =proxy= 检查命令保持不变。本文和手记另有未暂存的归档状态更新。
+基于 =a820e41= ，只改四份文档。19:22 的 Coral 还运行旧代。手动客户端能让内核响应，开机服务却仍在重试。此时关掉客户端会失去临时恢复的代理。本文将[[#coral-clash-check][第 9 步]]细分为三项服务、内核状态、窗口与新连接。=systemctl is-active= 对每个单元各输出一行，不能只看最后一个结果。=auto= 只说明列表有自动组，=current= 才能告诉你选了什么。
 
-未暂存的补记更新了第 9 步、[[file:clash-verge.org::#coral-clash-startup][实机结果]]和[[file:smoothen-handoff.org::#coral-clash][交接]]。修复版已随重启生效，[[file:smoothen-guide.org::#coral-clash-transition][手动恢复]]移入历史。[[file:smoothen-guide.org::#coral-prelogin-services][手记]]用启动时间和隔离桌面对照说明，Biri 能连上时，密钥环、输入法和文件选择器仍可能不可用。本轮没有修改服务、安装器或检查命令。
+[[file:smoothen-guide.org::#clash-handoff-history][手记]]记录保留手动客户端直到重启的原因、窗口位置、启动命令和脚本语法。[[file:clash-verge.org::#coral-clash-startup][专题]]补了实测时间与隔离测试的运行条件。[[file:smoothen-handoff.org::#coral-clash][交接页]]给出结束过渡的条件。旧版控制台计时和窗口修复也归入相应提交。检查脚本的 =proxy= 项没有改动。
 
-**** 未提交 · 2026-12-28，Nushell 选择代理和模式
+**** f23a83a · 2026-12-28，Nushell 选择代理和模式
 :PROPERTIES:
 :CUSTOM_ID: clash-nu
 :END:
 
-基于 =a820e41= 。以前在 Live 和 Coral 上要打开 Verge 或图形菜单。现在订阅就绪后，新开 Nu，运行 =clash use= 搜索并回车，或用 =clash mode= 切换模式。Coral 上改动与 Biri 共享，Live 仍需先解锁订阅。[[file:smoothen-guide.org::#clash-nu][手记]]逐步说明短名、编号、切换原理与恢复。第 9 步的只读验收保持不变。
+基于 =c6640d6= 。以前在 Live 和 Coral 上要打开 Verge 或图形菜单。现在订阅就绪后，新开 Nu，运行 =clash use= 搜索并回车，或用 =clash mode= 切换模式。Coral 上改动与 Biri 共享，Live 仍需先解锁订阅。[[file:smoothen-guide.org::#clash-nu][手记]]逐步说明短名、编号、切换原理与恢复。
 
-[[file:../home/base/tui/shell/modules.nu][共享入口]]增加一行导出，[[file:../home/base/tui/shell/modules/verge.nu][新模块]]通过 Unix 套接字操作现有内核。[[file:../home/base/tui/shell/default.nix][Home Manager]] 在这两台机器上把模块链接到家目录里的仓库。已有 Coral 需同步当地仓库。新 Live 使用构建时的源码快照，Git 未跟踪的新文件会被遗漏，打包前应将它和入口一起纳入版本控制。入口、[[file:../tests/test_clash_profiles.py][临时内核测试]]和文档修改尚未暂存。[[file:clash-verge.org::#clash-nu][验证记录]]区分实机查询、隔离切换和镜像求值。[[file:smoothen-handoff.org::#clash-nu][交接页]]记录同步边界。
+1. *从源码到终端。* [[file:../home/base/tui/shell/modules.nu][共享入口]]新增 =export use ./modules/verge.nu *= ，把[[file:../home/base/tui/shell/modules/verge.nu][新模块]]公开的命令一并导出。两份文件在同一次提交中进入 Git。[[file:../home/base/tui/shell/default.nix][Home Manager]] 让 Nu 从家目录里的仓库加载它们。若终端找不到命令，先核对本机仓库版本和两个文件是否齐全，再新开 Nu。
+2. *为什么更新 Fisher 后旧 U 盘和 Coral 没跟着变。* [[file:../lib/default.nix][configSource]] 把 =home/= 纳入构建快照。[[file:../home/hosts/seed-config.nix][首次填充家目录]]在已有 Git 仓库时跳过，复制时的 =--ignore-existing= 也会保留原文件。新 Live 要从包含这次修改的快照制作，已有 Coral 则需单独同步仓库。安装器和 =CoralInstall= 的订阅策略没有改动。
+3. *两轮实现。* 第一轮用本机 Unix 套接字读写内核，支持节点、模式和 TUN 状态查询。第二轮让 TUN 可写，又通过客户端托盘控制系统代理。两轮同属这次提交。[[file:smoothen-guide.org::#clash-nu-source][逐行读命令]]解释为什么短名和编号都能选中原节点。[[file:smoothen-guide.org::#clash-switches][开关说明]]讲解连续点击时为什么要等待菜单重建。
+4. *如何验证。* [[file:../tests/test_clash_profiles.py][测试]]提取 =biri_commands= ，让旧的启动测试和新桌面测试复用同一组构建产物。=test_nu_controls= 用临时内核验证补全、误输入、选点和模式。=test_nu_tun= 比对测试网卡的出现和消失。=test_nu_system_proxy= 在临时桌面比较托盘和 dconf，模拟 Fisher 的共享总线。[[file:clash-verge.org::#clash-nu][14 项通过]]，三个目标已求值，未重制 ISO 或实测 Coral 的 Nu 切换。撤回终端入口前先恢复原来选择，之后仍可用图形菜单。
 
-同日第二版在同一个 Nu 模块补齐[[file:smoothen-guide.org::#clash-switches][两个独立开关]]。原来只能查 TUN，现在用 =clash tun toggle= 反转它。系统代理用 =clash proxy toggle= 操作客户端菜单，需要同一条会话总线。正式 Coral 的开机客户端使用自己的总线，普通终端找不到菜单时从 Biri 的 Verge 操作。测试把网卡、桌面和总线隔离，分别核对网卡是否存在和桌面代理设置，未在真实 Coral 上切换。
+同一提交还更新了本文第 9 步、[[file:clash-verge.org::#coral-clash-startup][19:25 实机记录]]和[[file:smoothen-handoff.org::#coral-clash][交接页]]。重启后 =a820e41= 的服务已接管，[[file:smoothen-guide.org::#coral-clash-transition][手动恢复]]转入历史。[[file:smoothen-guide.org::#coral-prelogin-services][手记]]解释为什么 Biri 能连上时，密钥环、输入法和文件选择器仍可能不可用。专题另记[[file:clash-verge.org::#clash-ip-family][普通与 IPv6 节点的入口差异]]。
+
+**** 未提交 · 2026-12-28，补齐代理命令的使用入口与版本归档
+
+基于 =f23a83a= ，本轮仅四份文档有未暂存修改。本文把上面两次提交分开，在速查表、第 1 步和第 9 步补充命令适用条件与旧版恢复方法。[[file:smoothen-guide.org::#smoothen-pending][手记]]补充源码讲解，[[file:clash-verge.org::#mihomo-evaluation][专题]]和[[file:smoothen-handoff.org::#clash-nu][交接页]]记录独立运行的评估边界。仍使用 Verge，安装器和检查菜单不变。
 
 *** 按功能回查 E 之后的源码
 
