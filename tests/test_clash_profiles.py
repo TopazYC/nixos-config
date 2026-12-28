@@ -228,6 +228,53 @@ class Profiles(unittest.TestCase):
         servers["B"].online = True
         expect("B")
 
+    @unittest.skipUnless(os.getenv("CORAL_PROXY") and shutil.which("verge-mihomo"),
+                         "set CORAL_PROXY to the built coral-proxy executable")
+    def test_coral_controls(self):
+        # Exercise the packaged shell script with deterministic dialog choices.
+        # Redirect only its socket, never contact the real GUI or enable TUN.
+        temp = self.path.parent
+        ipc = temp / "test.sock"
+        script = Path(os.environ["CORAL_PROXY"]).read_text()
+        live = "/run/coral-desktop/clash-verge-rev/verge-mihomo.sock"
+        self.assertIn(live, script)
+        script = script.replace(live, str(ipc))
+        program = temp / "controls"
+        program.write_text(script.replace("api() {", """
+zenity() {
+    case "$*" in
+        *--error*) return 1 ;;
+        *"Clash Verge"*) echo "$CONTROL" ;;
+        *) echo "$CHOICE" ;;
+    esac
+}
+api() {"""))
+        config = {"external-controller-unix": str(ipc), "mode": "rule",
+                  "proxy-groups": [{"name": "🧱 GFW", "type": "select",
+                                    "proxies": ["DIRECT", "REJECT"]}]}
+        (temp / "config.yaml").write_text(json.dumps(config, ensure_ascii=False))
+        core = subprocess.Popen(["verge-mihomo", "-d", str(temp)], stdout=subprocess.DEVNULL)
+        self.addCleanup(core.wait, timeout=5)
+        self.addCleanup(core.terminate)
+        for _ in range(50):
+            if ipc.is_socket():
+                break
+            time.sleep(.1)
+        self.assertTrue(ipc.is_socket())
+
+        def run(control, choice, *args):
+            return subprocess.check_output(
+                ["bash", program, *args], text=True,
+                env=dict(os.environ, XDG_RUNTIME_DIR=str(temp), CONTROL=control, CHOICE=choice))
+
+        run("🧱 GFW", "REJECT")
+        run("模式", "global")
+        run("TUN", "关闭")
+        status = run("", "", "--status")
+        self.assertIn('"current": "REJECT"', status)
+        self.assertIn('"mode": "global"', status)
+        self.assertIn('"tun": false', status)
+
     def test_rotated_token(self):
         old = dict(SEED["items"][1], url="https://example.invalid/old", updated=50, name="mine")
         self.path.write_text(json.dumps({"items": [old]}))

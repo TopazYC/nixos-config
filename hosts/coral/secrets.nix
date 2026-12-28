@@ -80,7 +80,10 @@ in
     };
     # The offline installer creates a new host key. Only the enrolled Coral
     # can decrypt this subscription-only snapshot.
-    modules.desktop.clashVerge.subscriptionSopsFile = lib.mkIf enrolled subscriptions;
+    modules.desktop.clashVerge = lib.mkIf enrolled {
+      subscriptionSopsFile = subscriptions;
+      headless = hasVnc;
+    };
     warnings =
       lib.optional (
         !external && !hasVnc

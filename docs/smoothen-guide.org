@@ -12,6 +12,7 @@
 | 我关心的事 | 一句话结论 | 进度 |
 |------------+------------+------|
 | [[#locked-screen-off][锁屏后还要手动关屏吗？]] | Fisher、Fisher Live 和 Coral 锁屏后空闲 30 秒自动息屏，唤醒仍需解锁。 | Fisher 已热重载，未实测关屏 |
+| [[#coral-consoleblank][Coral 开机停在登录界面也能息屏吗？]] | 文字登录界面空闲约 30 秒后自动黑屏，按 Shift 唤醒。 | 模块已验证，待重启实测 |
 | [[#coral-hardware][Coral 的硬件文件要手工换吗？]] | 第一次切正式系统时运行 =hardware= ，先看差异，确有变化再替换。 | 两版构建和模拟检查通过，未部署 |
 | [[#fisher-codex-tpm][Fisher 给 Codex Community 开放 TPM 了吗？]] | 持久规则已撤回，当前设备的临时授权需单独核对。 | 未激活持久规则 |
 | [[#codex-approve-for-me][Codex CLI 能默认替我审核请求吗？]] | Fisher 和 Coral 默认使用 Approve for me，保留工作区沙箱。 | 已求值并验证配置读取，未切换 |
@@ -26,8 +27,9 @@
 | [[#coral-signing][Coral 怎样给 Git 提交和标签签名？]] | 签名公钥登记为 GitHub Signing Key，正式系统从独立密文加载私钥。 | Coral 配置检查通过，待验真实签名 |
 | [[#niri-workspaces][为什么 Coral 和 Live 的窗口没有按习惯分组？]] | 共用 Fisher 的窗口规则、键位和 Noctalia 基础设置，六个工作区不绑定特定屏幕。 | 配置已验证，待部署 |
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
-| [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 26 项，两版已核对 |
-| [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 和 Coral 在图形登录时补齐，Fisher Live 输一次口令导入。 | 已构建，待部署实测 |
+| [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 27 项，两版已核对 |
+| [[#coral-clash][Coral 主屏没人登录时怎样用代理？]] | 在 Biri 打开完整 Verge，主屏点同一图标切节点、TUN 和模式。 | 已构建，旧系统热加载自动组，待激活 |
+| [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 图形登录时补齐，正式 Coral 可随 Biri 启动，Fisher Live 输口令导入。 | 已构建，待部署实测 |
 | [[#clash-auto][美国节点超时，怎样自动换一个？]] | 在「代理 → 🧱 GFW」选「🛟 美国优先」，美国组内测速，失效后全球接管。只用美国则选「🇺🇸 自动美国」。 | 模拟切换与恢复通过，待部署实测 |
 | [[#markless-window][为什么打开问答预览后焦点跑了？]] | 新版会打开独立窗格，默认滚动布局下按 Alt+H 回去。 | 已验证预览内容，前台焦点待实测 |
 | [[#smoothen-bbfe1ca][为什么没改配置，Git 却显示触摸板文件变了？]] | 快捷键也会改写仓库里的开关。 | 已提交 |
@@ -209,13 +211,36 @@ Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../
 
 [[#coral-campus][校园网修复]]已部署在 Coral。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-link-dns-history][安装教程]]同步更新第 6 步、源码课和测试表。由教程生成的 =installer/coral-test/check.sh= 与 =check.nu= 增加网卡 DNS 和本次启动的时间线。更新后的检查菜单在工作区验证，未重制 Live 盘。[[file:clash-verge.org::#coral-pku-link-dns][专项记录]]保留实测条件，[[file:smoothen-handoff.org::#coral-campus-handoff][交接页]]列出后续检查点。
 
+** 398d1d5 · 2026-12-28，桌面锁屏息屏和代理自动切换
+
+[[#locked-screen-off][Noctalia 锁屏息屏]]和[[#clash-auto][代理自动组]]已提交。代理先按节点顺序切换，后来改为按地区优先级选择测速组。
+同一提交中 =home/linux/gui/niri/conf/libinput.kdl= 又去掉了触摸板的 =off= ，见[[#smoothen-bbfe1ca][开关原理]]。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-28，基于 =136a02e= ，新增[[#locked-screen-off][锁屏息屏规则]]，未暂存。原有触摸板开关差异独立保留。
-同日为 Fisher、Fisher Live 和正式 Coral 增加[[#clash-auto][自动代理组]]。第一版按节点顺序切换，第二版按地区优先级选择测速组。共享订阅脚本、回归测试和说明均未提交。
+2026-12-28，基于 =398d1d5= ，新增[[#coral-consoleblank][Coral 登录前息屏]]和[[#coral-clash][Biri 代理服务与主屏控制]]，未暂存。
+
+* Coral 开机停在登录界面也能息屏吗？
+:PROPERTIES:
+:CUSTOM_ID: coral-consoleblank
+:END:
+
+** 照着做
+1. 把改动同步到已安装的 Coral。在 Coral 的仓库根目录运行 =just local boot= ，保存工作后重启进入新一代系统。已有系统无需重装。
+2. 停在文字登录界面，约 30 秒不按键，观察屏幕是否变黑、背光是否熄灭。轻按一次 Shift，应能看到登录提示，仍需正常登录。
+3. 登录 Niri 后，解锁状态下等 30 秒应保持亮屏。注销回到文字登录界面后，再验证一次黑屏和唤醒。
+
+** 为什么锁屏和登录界面要分别设置
+[[file:../modules/nixos/desktop.nix][greetd]] 先在 Linux 文字控制台运行 tuigreet，登录成功后才启动 Niri。此前的[[#locked-screen-off][锁屏计时]]由桌面里的 Noctalia 负责，登录前它还没有运行。
+[[file:../hosts/coral/hardware.nix][Coral 硬件模块]]给 =boot.kernelParams= 列表增加字符串 =consoleblank=30= 。[[https://www.kernel.org/doc/html/latest/admin-guide/kernel-parameters.html][内核参数说明]]中的单位是秒，默认值 0 表示不自动黑屏。内核启动时读取这个值，所以只重启登录服务不会应用新设置。
+
+这个计时器也管 Coral 的其他文字控制台，不会挂起主机。显示器是否进入省电状态要看驱动和硬件。要撤回，移除这项参数，重新部署并重启。
+
+** 验证范围
+2026-12-28，用 Nix 2.35.6 和锁定的 nixpkgs =0e38b80= 在隔离求值中加载 Coral 硬件模块，分别关闭和打开 =coral.install= ，两种情况下都只得到一个 =consoleblank=30= 参数。未完成整机求值，尚未在 Coral 实测背光和唤醒。
 
 * 锁屏后还要手动关屏吗？
 :PROPERTIES:
@@ -1052,13 +1077,36 @@ Nu 可以筛选结构化数据，Bash 直接显示磁盘表。=decrypt= 按编�
 临时副本中改动命令、漏掉一个语言版本或跳过步骤编号都会被检出。模拟解密检查了主机名、路径、失败返回和明文重定向。
 未实测安装机器、真实密钥、联网、Nix 取包或系统构建。
 
+* Coral 主屏没人登录时怎样用代理？
+:PROPERTIES:
+:CUSTOM_ID: coral-clash
+:END:
+
+2026-12-28，未提交。已登记的 Coral 开机就让 Verge 在 Biri 静默运行，登录主屏和断开查看器都无需再启动客户端。
+
+** 照着做
+1. 确认正式 Coral 已有两份 VNC 密文和匹配主机公钥的订阅快照。首次迁移在 Fisher 仓库运行 =just remote Coral boot= ，在终端输入远端 sudo 密码。保存 Biri 的工作，择时重启。若直接切换系统且旧客户端还在运行，在原桌面完整退出一次，代理会短暂断开。新服务每 15 秒重试接管。
+2. 不登录主屏，从 Fisher 连接 SSH，按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][教程的 proxy 项]]检查。=coral-proxy --status= 中 =auto= 只说明菜单里有自动组。保留旧选择时，仍要在 🧱 GFW 里选一次[[#clash-auto][美国优先]]。
+3. 连接无头桌面，在启动器点「Clash Verge」显示完整窗口。这里可改订阅、查看连接和调整设置。平时关闭窗口即可。选「退出」会停内核，服务随后重新启动客户端。不要再打开客户端自带的开机自启动。
+4. 在主屏 Niri 点同一图标，或在主屏终端运行 =coral-proxy= 。首行切换 TUN，第二行选规则、全局或直连，下面每个组显示当前选择。选组后再选节点。两端立即共用结果，改路由可能中断已有连接。主屏修改的是当前内核，Verge 界面可能仍显示保存值。重载配置可覆盖临时模式和 TUN，服务启动时会开 TUN。
+
+** 为什么这样启动
+曾考虑让系统直接运行独立 Mihomo，省去后台 GUI。用户希望保留完整 Verge。查阅[[file:clash-verge.org::#coral-clash][2.5.2 源码和实机记录]]后发现，打开 Verge 会自行管理内核，另起一份会争用 TUN 和代理端口。现在只保留一份客户端，固定在开机常驻的 Biri。Mihomo 本身无需显示器。新方案依赖 Biri 能启动，不依赖主屏登录、Remmina 或 Sunshine 一直连接。
+
+[[file:../hosts/coral/secrets.nix][主机开关]]和[[file:../home/linux/gui/base/xdg/autostart.nix][家目录自启动]]配合[[file:../modules/nixos/desktop/networking/clash-verge.nix][共享模块]]。SOPS 激活时渲染模板，变更时请求重启 =coral-clash.service= 。系统服务用 Topaz 身份运行，先确认旧窗口已退出，再收紧目录权限、合并地址、安装脚本、补五条 DNS 例外并设置静默启动。独立 D-Bus 会话通过 Biri 的 Wayland 套接字显示窗口。=clash-verge.service= 继续托管内核。图标在主屏用 Zenity 和 Unix 套接字读写内核，在 Biri 用 Verge 自带的回环接口显示窗口。
+
+若首轮校园网认证还没完成且没有缓存，Verge 的 720 分钟更新间隔太长。启动后每两秒检查一次有无订阅选择组，最多 40 次，失败由 systemd 重启再试。有组时即使某节点暂时不通也不重启。测试见[[file:../tests/test_clash_profiles.py][回归测试]]。教程和 =installer/coral-test/check.sh= 、=check.nu= 同步新增只读检查，quick 四项通过。
+
+** 验证边界与撤回
+两机已构建，正式 Coral 仍需激活和重启验收。旧系统已备份原厂脚本、安装受管脚本并热加载四个组，未覆盖现有手选节点。回退到旧系统代可恢复图形自启动。若还要撤销自动组，先选普通节点，完全退出旧版客户端后恢复[[file:clash-verge.org::#coral-clash][备份]]，并在设置中恢复静默和 TUN 偏好。若启动流程仍启用受管脚本，下次会再次替换原厂空脚本。
+
 * 美国节点超时，怎样自动换一个？
 :PROPERTIES:
 :CUSTOM_ID: clash-auto
 :END:
 
 ** 照着做
-1. 已安装的 Fisher 和正式 Coral 同步仓库并切换到新配置，保存工作后注销，再登录图形桌面。Fisher Live 需要用新 ISO 启动，按[[#wallesspku][订阅说明]]解锁。等订阅下载完成。
+1. Fisher 同步仓库并切换到新配置，保存工作后注销，再登录图形桌面。正式 Coral 见[[#coral-clash][Biri 服务]]。Fisher Live 需要用新 ISO 启动，按[[#wallesspku][订阅说明]]解锁。等订阅下载完成。
 2. 打开 Clash Verge 的「代理」，用规则模式，展开「🧱 GFW」。新配置首选「🛟 美国优先」。如果这里仍勾着某台服务器，点一次你要的自动组。两个订阅可能各自保留选择，切换订阅后再看一眼。
 3. 在「连接」里打开一条新连接，核对是否经过 🧱 GFW 和所选组。走 DIRECT 的连接保持直连。若要让「🚀 Accel.」也使用同一组，在它里面选「🧱 GFW」。全局模式则在 GLOBAL 中选目标组。
 4. 更新一次订阅，确认自动组还在。想手动指定出口时，回到「🧱 GFW」点原来的节点即可。
@@ -1113,7 +1161,7 @@ Nu 可以筛选结构化数据，Bash 直接显示磁盘表。=decrypt= 按编�
 :END:
 
 ** 照着做
-1. *已安装的 Fisher 和 Coral* 各自在更新后的仓库运行 =just local= ，保存工作后注销再登录。Coral 要用已经登记主机公钥的正式配置。无需清空 Clash 的订阅列表。
+1. *已安装的 Fisher* 在更新后的仓库运行 =just local= ，保存工作后注销再登录。*正式 Coral* 用已经登记主机公钥的配置，按[[#coral-clash][Biri 服务]]操作。无需清空 Clash 的订阅列表。
 2. *要带 Fisher Live 出门* ，先在已安装的 Fisher 上打开私人终端，在仓库根目录执行下面的命令。它会显示本版镜像的 24 位口令，请单独保管。切勿贴进聊天或日志。
    #+begin_src nu
    sudo (which age | get path.0) -d -i /etc/ssh/ssh_host_ed25519_key secrets/fisher-live-passphrase.age
@@ -1146,7 +1194,7 @@ Coral 原来没有订阅来源。Live 每次启动都会得到新的临时家目
 Coral 和 Live 的密文是独立快照，地址变化时要重新制作。
 
 ** 从登录到节点更新
-[[file:../modules/nixos/desktop/networking/clash-verge.nix][共享 Nix 模块]]通过 Home Manager 给图形自启动服务增加 =ExecStartPre= ，即启动应用前依次运行的命令。
+[[file:../modules/nixos/desktop/networking/clash-verge.nix][共享 Nix 模块]]在 Fisher 通过 Home Manager 给图形自启动服务增加 =ExecStartPre= ，即启动应用前依次运行的命令。启用 Biri 和订阅的 Coral 使用系统服务的 =preStart= 。
 它先创建目录，再运行[[file:../modules/nixos/desktop/networking/clash-profiles.py][合并脚本]]，最后补齐 [[file:clash-verge.org][Tailscale 和校园网的 DNS 例外]]。直接运行 =clash-verge= 会绕过这些步骤。
 
 1. 索引里的 =items= 是订阅和扩展清单，=current= 指向当前选择的唯一编号。脚本按完整地址认出手动导入的同一条订阅，保留已有名称和选择。两个预留编号为 =Rwallesspku1= 和 =Rwallesspku2= ，地址轮换时可以更新对应条目。

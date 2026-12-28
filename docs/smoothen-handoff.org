@@ -26,6 +26,16 @@
 - 另看 =git status --short --branch= 、 =git diff --cached= 、 =git diff= 和 =git ls-files --others --exclude-standard= 。同一路径可同时有两层差异。未提交项标明状态，提交后用实际提交号归档，撤销后更新现状，保留有学习价值的过程。不要为了归档而暂存或提交文件。
 
 * 当前交接
+** Coral 登录前代理
+:PROPERTIES:
+:CUSTOM_ID: coral-clash
+:END:
+2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-clash][两端操作]]、[[file:clash-verge.org::#coral-clash][2.5.2 实测]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][proxy 验收]]。用户平时只连 Biri，需保留 Verge 和主屏切 TUN 能力。已登记订阅和 Biri 时，=coral-clash.service= 在 Biri 静默启动唯一客户端，=clash-verge.service= 管内核。主屏图标通过私有套接字临时改 TUN、模式和节点。勿在另一桌面另起独立 Mihomo。
+两端已构建，10 项代理测试和 quick 通过。远端 sudo 要密码，未激活。旧系统已备份原厂 Script.js 并安装新版，热加载四组，未切换手选节点。待重启核对无人登录、订阅联网更新、主屏控制和注销。首次直接切换若旧客户端占用 33331，需完整退出一次。
+
+** Coral 文字登录界面息屏
+2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-consoleblank][操作和验证]]。=hosts/coral/hardware.nix= 的 =consoleblank=30= 作用于 Coral 和 CoralInstall 的文字控制台，包括 tuigreet。Fisher Live 自身不继承。模块隔离求值通过，尚需整机求值、部署和重启。实测开机与注销后空闲 30 秒、背光和 Shift 唤醒。Niri 仍由 Noctalia 控制。
+
 ** 锁屏后 30 秒息屏
 2026-12-28，基于 =136a02e= ，[[file:smoothen-guide.org::#locked-screen-off][手记]]。Fisher、Fisher Live 和 Coral 共用 =home/linux/gui/base/noctalia/config.toml= 。Noctalia 5.8.0 的 =screen_off= 仅在锁屏空闲 30 秒触发，解锁超时和全局渐暗均为 0。Fisher 日志确认热重载。旧 Coral 仓库需同步配置，Live 需新镜像。未实测关屏，留意本机 settings.toml 覆盖和空闲抑制。
 
@@ -121,7 +131,7 @@ Fisher 已切换到 Nix 生成的 resticprofile v2 配置与单一 =resticprofil
 :CUSTOM_ID: clash-auto
 :END:
 同日第二版以 =fallback= 依次引用美国、全球两个 =url-test= 组。三组均主动探测，60 秒间隔、5 秒超时，测速容差 80 毫秒。独立的「美国故障转移」仍按节点顺序。=test_nested_failover= 用本地 Mihomo 和三个模拟节点验证切换与恢复，需允许回环套接字。
-2026-12-28，基于 =136a02e= ，[[file:smoothen-guide.org::#clash-auto][操作]]、[[file:clash-verge.org::#clash-auto][测试]]。Fisher、已登记 Coral 和成功解锁的 Fisher Live 共用 =clash-profiles.py= 安装 =Script.js= 。只处理带美国节点的 🧱 GFW，保留已有选择和自定义脚本。首次使用旧配置需在 GFW 手选「🛟 美国优先」。命名变化、订阅专属扩展和绕过自启动都可能影响结果。尚未部署。
+2026-12-28，=398d1d5= ，[[file:smoothen-guide.org::#clash-auto][操作]]、[[file:clash-verge.org::#clash-auto][测试]]。Fisher、已登记 Coral 和成功解锁的 Fisher Live 共用 =clash-profiles.py= 安装 =Script.js= 。只处理带美国节点的 🧱 GFW，保留已有选择和自定义脚本。首次使用旧配置需在 GFW 手选「🛟 美国优先」。命名变化、订阅专属扩展和绕过自启动都可能影响结果。Coral 最新状态见[[#coral-clash][登录前代理]]。
 
 ** WallessPKU 订阅
 :PROPERTIES:

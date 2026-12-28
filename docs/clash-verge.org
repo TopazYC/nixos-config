@@ -1,6 +1,31 @@
 #+title: Fisher、Fisher Live、Coral 的 Clash Verge 订阅与 Tailscale DNS
 
-* 登录时补齐 WallessPKU 订阅
+* Coral 在登录前启动代理
+:PROPERTIES:
+:CUSTOM_ID: coral-clash
+:END:
+
+2026-12-28，Coral 和 Fisher，NixOS 27.05.20261215.0e38b80，Clash Verge Rev 2.5.2、Mihomo 1.19.34、Biri 64218b5。操作见[[file:smoothen-guide.org::#coral-clash][手记]]，新系统验收见[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][教程]]。
+
+** 为什么保留一个客户端
+检查 Coral 本次启动的服务日志、进程所属的控制组和本机 Unix 套接字。18:12 系统服务根据 desired-state.json 恢复上次记录，控制路径在 /run/user/1000 下。18:16 Biri 打开客户端，服务再次启动内核，路径改为 /run/coral-desktop 下。仅凭第一条恢复日志无法判断代理已能用。当时主屏仍停在 tuigreet，运行中的客户端属于 coral-desktop，内核属于 clash-verge。没有图形自启动用户服务，Script.js 仍为 96 字节的原厂版本。
+
+核对锁定的 2.5.2 源码。=src-tauri/src/core/manager/mod.rs= 初始化调用 start_core，=lifecycle.rs= 从服务和子进程之间选一种，=state.rs= 会生成并提交运行配置。=feat/window.rs= 的完整退出流程会尝试关闭 TUN 和内核。=utils/server.rs= 的第二次调用通过回环端口 33331 请求显示已有窗口，不能把窗口搬到另一个 Wayland 会话。Nixpkgs 的 =pkgs/by-name/cl/clash-verge-rev/unwrapped.nix= 将控制套接字放在 XDG_RUNTIME_DIR 下。升级时复查这些条件。
+
+** 实测与边界
+- 在 Fisher 求值、构建 Coral、Fisher 和 CoralInstall，补充主屏控制后再次构建 Coral，在 Coral 也构建出同一系统路径。检查生成的服务和 Home Manager 文件，正式 Coral 去掉两个自启动项，保留多用户目标下的系统服务和图标。旧系统的 Biri、WayVNC、校园网、Tailscale、greetd 和内核托管服务单元与新构建逐一比较，内容一致。
+- 在临时家目录用两条模拟订阅连续执行两遍构建产物中准备文件的部分，核对应用目录 0700、两条订阅、Merge 与 Script 各一个、五条 DNS 例外、静默启动和 TUN 开启、应用自启动关闭。未连接真实 Wayland 或服务套接字。
+- Fisher 用 Python 3.14.10、PyYAML 6.0.4、Node.js 26.15.0 和回环网络运行下方测试，10 项通过。新增 =test_coral_controls= 只替换菜单选择和套接字路径，用独立 Mihomo 验证含空格和表情的组、切换模式、提交关闭 TUN 和读取状态。另在临时 Biri 打开 Zenity 4.2.2 窗口核对组名、模式和 TUN 列。未在真实主屏切换路由。
+- 在 Coral 就地核对两条索引和模板相符，两个缓存各 46 个节点。分别应用脚本后从 3 组变 7 组，均通过 =verge-mihomo -t= 。备份原厂脚本到应用目录的 =.before-auto-f348ojho/Script.js= ，仅安装受管脚本，未改索引。用本机 Unix 套接字向运行内核热加载相同组，未覆盖生成文件，保留三个手选项。新建 SSH 复查，客户端和内核 PID 未变，规则模式、TUN、本机 7897 正常，两个测速组报告可用，美国池 22 个候选。主组仍选原来的手动节点。状态命令及启动后检查在现有内核上通过。自动审批拒绝直接携带订阅凭据联网下载，本轮只验证已有缓存。
+- 上述热加载不等于激活。远程 sudo 需要交互认证，未切系统或重启。待验冷启动、首次空缓存下载、订阅更新、Biri 显示完整窗口、主屏开关和注销后的持续运行。首次安装若不能下载，先查校园网和订阅有效性。服务健康检查只要求出现非 GLOBAL 的选择组，不能证明上游可用。
+
+在 Fisher 仓库根目录用 Bash 复验。需要 node 和 verge-mihomo 在 PATH，允许回环和临时 Unix 套接字。
+#+begin_src bash
+system=$(nix build .#nixosConfigurations.Coral.config.system.build.toplevel --no-link --print-out-paths)
+CORAL_PROXY="$system/sw/bin/coral-proxy" nix shell --impure --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux.python3.withPackages (p: [ p.pyyaml ])' -c python3 -I tests/test_clash_profiles.py -v
+#+end_src
+
+* 启动时补齐 WallessPKU 订阅
 :PROPERTIES:
 :CUSTOM_ID: wallesspku
 :END:
@@ -11,7 +36,7 @@
 sops-nix 激活时解密并替换，生成 Topaz 拥有的 0600 文件
 =/run/secrets/rendered/clash-profiles.yaml=。
 
-图形登录时，Home Manager 为 =app-clash\x2dverge@autostart.service= 写入 =tailscale-dns.conf=。
+具备订阅和 Biri 的正式 Coral 走[[#coral-clash][系统服务]]。其余桌面由 Home Manager 为 =app-clash\x2dverge@autostart.service= 写入 =tailscale-dns.conf=。
 启动前先创建目录，再合并订阅，最后处理 DNS 例外。GUI 索引为
 =~/.local/share/io.github.clash-verge-rev.clash-verge-rev/profiles.yaml= 。
 新配置默认选 wallesspku1，新增项每 720 分钟更新。直接手动启动不会执行此步骤。
@@ -186,7 +211,7 @@ ip route get 198.18.0.5 mark 0x80000
 两台主机都添加 =+.tailscale.com=。[[file:../hosts/coral/pku.nix][pku.nix]] 另加
 =its4.pku.edu.cn=、=its.pku.edu.cn=、=www.baidu.com= 和 =www.qq.com=，对应 [[file:../hosts/coral/pku.py][pku.py]]
 中绑定物理网卡的登录、线路管理和探测请求。修改这些请求的目标时要同步检查过滤项。
-仅在发行版的 autostart 用户服务启动前补齐黑名单。首次启动若 Clash 还未创建 Merge 索引，
+当时仅在发行版的 autostart 用户服务启动前补齐黑名单。正式 Coral 现也有[[#coral-clash][系统服务入口]]。首次启动若 Clash 还未创建 Merge 索引，
 程序可能重建默认文件，下一次服务启动会再次补齐。成功合并订阅时已提前登记 Merge。
 
 Coral、Fisher 和 CoralInstall 的 =just eval-host=、=just build-host= 均通过。用生成的两个脚本在

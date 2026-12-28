@@ -87,6 +87,7 @@
 | decrypt | Coral | 第 9 步，用本机身份试解密，丢弃明文（sudo、可能联网） |
 | signing | 正式 Coral | 第 9 步，检查 Git 签名设置和签名公钥指纹 |
 | desktop | 正式 Coral | 第 9 步，检查虚拟桌面、Tailscale 地址和 VNC 监听范围 |
+| proxy | 正式 Coral | 第 9 步，查看登录前的代理服务、TUN 和自动组（需已登记订阅和 Biri） |
 | recovery | Coral | 第 9 步，确认当前代和回退副本权限（sudo） |
 | cache | Fisher | 第一章，对照 Nix 信任配置和当前系统（可能联网） |
 | seed | Live 或 Coral | 第五章，查看源码快照里的维护脚本 |
@@ -542,6 +543,7 @@ Nu 中的 devices 保留了所有磁盘的记录，最后一行只显示两个�
 :END:
 
 用准备二设置的 Coral Topaz 密码登录。此时无需插回 U 盘。
+若已启动带[[#coral-consoleblank][控制台息屏设置]]的 Coral，停在文字登录界面约 30 秒后画面会变黑。轻按一次 Shift 唤醒，再输入密码。
 
 #+name: coral-test-boot-both
 #+caption: Nushell 和 Bash 通用
@@ -821,7 +823,7 @@ just build-host Coral
 
 要恢复订阅，在 Fisher 核对新主机指纹后，按[[file:clash-verge.org::#wallesspku][订阅快照说明]]用新公钥重新生成 =hosts/coral/wallesspku.sops.yaml= 。
 重新求值、构建 Coral，确认警告消失。将更新后的订阅密文一并同步到 Coral，下面只提交锁文件的命令不会包含它。
-切换正式系统并重新登录桌面后，在 Clash Verge「订阅」页核对两条记录，再联网验证节点能否更新。
+启用独立桌面后，切换正式系统，停在文字登录界面就能做[[#coral-clash-check][代理验收]]。在 Biri 的 Clash Verge「订阅」页核对两条记录，再联网验证节点能否更新。没有部署 Biri 时仍在本地登录后操作。
 打开「代理 → 🧱 GFW」，确认能选择[[#clash-auto][自动组]]。若保留着已失效的手选节点，改选「🛟 美国优先」并新建连接验证。
 
 确认锁文件变化只涉及预期的私有输入，构建成功后再把锁文件按自己的 Git 流程同步到 Coral。若使用同一远端分支，
@@ -1209,6 +1211,23 @@ ss -ltn 'sport = :5900'
 尚未获得地址时服务可能正在等待。若出现通配监听或校园网地址，暂停连接并排查监听来源。
 
 这里查的是独立桌面和备用 VNC。Sunshine 由 Fisher 发起连接时按需启动，空闲时不应靠查找常驻 Sunshine 进程来判断成败。无需打开通用的 =services.sunshine= ，也无需把串流端口转发到公网。
+
+**** 停在 tuigreet 时验收代理
+:PROPERTIES:
+:CUSTOM_ID: coral-clash-check
+:END:
+仅适用于订阅密文和独立桌面均已就绪的正式 Coral。首次迁移建议按[[#coral-remote-deploy][远程部署]]选 boot，保存工作后择时重启。若直接切换时已有手动启动的 Verge，先在旧客户端选择退出，等系统接管。退出会短暂中断代理。
+
+从 Fisher 通过 SSH 登录 Coral，运行下面的检查或选择 =proxy= 。无需先登录主屏。
+
+#+name: coral-test-proxy-both
+#+caption: Nushell 和 Bash 通用
+#+begin_src nu
+systemctl is-active coral-desktop.service clash-verge.service coral-clash.service
+coral-proxy --status
+#+end_src
+
+预期三行 =active= ，随后 =tun= 为真。=auto= 表示 GFW 里有「🛟 美国优先」，是否选中要看 =current= 。不要公开节点名。首轮订阅没下载成功可能还在重试。用 Biri 的 Verge 查看订阅和连接，选自动组后新建连接确认分流。登录再注销主屏，重复检查，Biri 的代理应继续工作。详见[[#coral-clash][两端操作和恢复]]。
 
 **** 选择查看器
 :PROPERTIES:
@@ -1611,7 +1630,7 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 [[file:../hosts/coral/test_pku.py][hosts/coral/test_pku.py]] 扩展密码保护测试，验证源地址、网卡和多个 DNS 参数。另测 DHCP 未完成不消耗登录重试机会、无可用 DNS 不调用默认解析、两份无线配置先加载再连接。按[[#verify][第十二章]]运行，共 38 项通过，包括模拟无线连接超时后的密码清理。用[[#coral-remote-deploy][远程更新]]部署，旧代可从启动菜单恢复。[[file:clash-verge.org::#coral-pku-link-dns][docs/clash-verge.org]] 记录真机结果和边界，[[file:smoothen-guide.org::#coral-stream-network][docs/smoothen-guide.org]] 说明热点串流，[[file:smoothen-handoff.org::#coral-desktop][docs/smoothen-handoff.org]] 保留交接结论。本文和手记同时归档上一版开发步骤。
 
-**** 未提交 · 2026-12-28，锁屏空闲 30 秒后关闭显示器
+**** 398d1d5 · 2026-12-28，锁屏空闲 30 秒后关闭显示器
 :PROPERTIES:
 :CUSTOM_ID: locked-screen-off
 :END:
@@ -1620,7 +1639,7 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 在本地 Niri 按 =Ctrl+Alt+L= 后停用键鼠 30 秒，预期屏幕关闭。移动鼠标应亮屏且仍需解锁。解锁后空闲 30 秒不应触发。Fisher 已确认加载规则，Coral 和 Live 未实测。详见[[file:smoothen-guide.org::#locked-screen-off][计时原理与验证范围]]。
 
-**** 未提交 · 2026-12-28，代理节点超时后自动切换
+**** 398d1d5 · 2026-12-28，代理节点超时后自动切换
 :PROPERTIES:
 :CUSTOM_ID: clash-auto
 :END:
@@ -1632,6 +1651,29 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 只想用美国节点可改选「🇺🇸 自动美国」或「🇺🇸 美国故障转移」。已有选择仍会保留。校园网登录和 Tailscale 的 DNS 例外继续单独维护。
 [[file:../tests/test_clash_profiles.py][回归测试]]用本机三个模拟节点验证美国组内择优、全球接管与美国恢复。实机验收时看新连接是否按「🧱 GFW → 🛟 美国优先 → 🇺🇸 自动美国 → 具体节点」转发。见[[file:smoothen-guide.org::#clash-auto][操作与原理]]和[[file:clash-verge.org::#clash-auto][测试边界]]。
 
+**** 未提交 · 2026-12-28，Coral 在 Biri 运行一份 Verge
+:PROPERTIES:
+:CUSTOM_ID: coral-clash
+:END:
+
+基于 =398d1d5= 。以前系统服务能尝试恢复上次内核，合并新订阅和脚本却仍要等图形自启动。直接从 Biri 点开会跳过它。现在按[[#coral-clash-check][第 9 步]]验收。
+
+1. [[file:../hosts/coral/secrets.nix][hosts/coral/secrets.nix]] 用 =lib.mkIf enrolled= 只为订阅公钥匹配的正式系统赋值。两份 VNC 凭据齐备才打开 =headless= 。CoralInstall 不携带订阅，Fisher 和 Live 保留图形自启动。
+2. [[file:../modules/nixos/desktop/networking/clash-verge.nix][共享模块]]关闭系统自启动项和旧的用户服务补丁，[[file:../home/linux/gui/base/xdg/autostart.nix][Home Manager]] 也不再往家目录写第二个自启动项。系统启动 =coral-clash.service= ，以 Topaz 身份复用合并与 DNS 脚本，随后在 Biri 静默运行 Verge。原来的 =clash-verge.service= 负责 Mihomo。两者用途不同。订阅模板变化会通知系统重启客户端。
+3. 同一个图标在 Biri 显示完整界面，在主屏通过 =coral-proxy= 打开选择窗口。两边共用一份 TUN 和节点。主屏的 TUN 与模式修改可能在配置重载时重置。恢复旧流程可回退到上一系统代，在 Verge 设置里关闭静默启动，并按需恢复原 TUN 开关。旧系统代不会回滚家目录。
+4. [[file:../tests/test_clash_profiles.py][测试]]增加隔离内核和模拟选项，[[file:clash-verge.org::#coral-clash][专题记录]]区分构建、现网热加载和冷启动。本文新增 =proxy= ，由 [[file:../installer/coral-test/sync.py][sync.py]] 生成[[file:../installer/coral-test/check.sh][Bash]]、[[file:../installer/coral-test/check.nu][Nu]] 菜单。[[file:smoothen-guide.org::#coral-clash][手记]]解释选择 Biri 的原因，[[file:smoothen-handoff.org::#coral-clash][交接页]]记录部署状态。
+
+**** 未提交 · 2026-12-28，Coral 登录前空闲 30 秒自动黑屏
+:PROPERTIES:
+:CUSTOM_ID: coral-consoleblank
+:END:
+
+基于 =398d1d5= 。上一版只能在 Niri 锁屏后计时。开机或注销时，[[file:../modules/nixos/desktop.nix][tuigreet]] 使用文字控制台，桌面还没有启动。
+因此在 [[file:../hosts/coral/hardware.nix][hosts/coral/hardware.nix]] 给内核添加 =consoleblank=30= ，让所有文字控制台空闲约 30 秒后黑屏。重新扫描硬件只替换生成的文件，会保留这个手写参数。
+
+[[file:../outputs/x86_64-linux/src/coral.nix][Coral 和 CoralInstall]] 共用这份模块。用新版安装盘装出的 Coral 在首次启动时就能读取参数，Fisher Live 自己的登录界面保持原样。旧机器部署后要重启到新一代。
+按[[file:smoothen-guide.org::#coral-consoleblank][验收步骤]]分别在开机和注销后等待，再按 Shift 唤醒。模块已单独求值，物理背光和唤醒效果仍待实测。
+
 *** 按功能回查 E 之后的源码
 
 | 要看哪条路径 | 现在多了什么 | 源码入口 |
@@ -1641,6 +1683,7 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 | [[#nix-trust][系统权限]] | 集中配置缓存，两端关闭 X11 转发，Coral 预置 GitHub 主机公钥 | [[file:../modules/base/nix.nix][公共 Nix 设置]]、[[file:../hosts/fisher/configuration.nix][Fisher]]、[[file:../hosts/coral/default.nix][Coral]] |
 | [[#coral-recovery][密文回退]] | 正式配置缺文件时停止，交互部署可确认改用本机副本 | [[file:../utils.nu][utils.nu]]、[[file:../hosts/coral/secrets.nix][Coral 密钥模块]] |
 | [[#network][校园网交接]] | 有线恢复先等稳定，满额先尝试无线和单条释放 | [[file:../hosts/coral/pku.py][pku.py]]、[[file:../hosts/coral/test_pku.py][离线测试]] |
+| [[#coral-clash-check][无人登录时的代理]] | 在 Biri 静默运行 Verge，主屏也可选节点、切 TUN 和模式 | [[file:../modules/nixos/desktop/networking/clash-verge.nix][系统服务和主屏入口]] |
 | [[#coral-viewer-choice][独立桌面和主屏]] | 开机运行 Biri 和 WayVNC，按需启动 Sunshine，双屏可选焦点屏 | [[file:../modules/nixos/desktop/networking/remote-desktop.nix][服务]]、[[file:../modules/nixos/desktop/networking/coral-stream.nix][安装入口]]、[[file:../modules/nixos/desktop/networking/coral-stream.py][运行逻辑]] |
 
 ** 三处需要停下来想一想的操作
@@ -2566,8 +2609,8 @@ DNS 例外都由 [[file:../modules/nixos/desktop/networking/clash-verge.nix][共
 
 1. 新模板增加 uid 为 Merge、类型为 merge、文件名为 Merge.yaml 的条目。若索引缺了它，实测版本的应用首次启动会创建默认扩展，
    先写好的文件就可能被覆盖。2026-12-26 起按地址合并，保留用户已有订阅和当前选择。
-2. Home Manager 给 autostart 用户服务增加 ExecStartPre。顺序是建目录、合并索引、执行 clash-tailscale-dns。
-   后两条命令前的减号允许失败后继续启动，直接从其他入口手动启动应用则不经过这条服务链。
+2. Fisher 由 Home Manager 给 autostart 用户服务增加 ExecStartPre。顺序是建目录、合并索引、执行 clash-tailscale-dns。启用了[[#coral-clash][独立代理服务]]的 Coral 改由系统服务依次执行。
+   Fisher 后两条命令前的减号允许失败后继续启动，直接从其他入口手动启动应用则不经过这条服务链。
 3. =ensureTailscaleDns= 把 yq-go 作为运行依赖。若 Merge.yaml 缺失，先创建带 =profile.store-selected: true= 的文件。
    接着用 yq 检查模式为 blacklist（缺省按它处理），并且列表是 YAML 序列（缺省当空列表）。
 4. 黑名单模式中的 =+.tailscale.com= 表示这些域名不走 fake-IP。白名单或规则模式的含义不同，脚本会提示并跳过。

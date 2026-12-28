@@ -22,6 +22,8 @@
   ];
 
   boot.kernelPackages = pkgs.linuxPackages_latest;
+  # Blank the text console (including tuigreet) after 30 seconds of inactivity.
+  boot.kernelParams = [ "consoleblank=30" ];
 
   # Both Iris Xe and Arc use iHD for VA-API. Keep this outside the hardware scan.
   hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
