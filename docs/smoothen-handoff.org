@@ -30,8 +30,9 @@
 :PROPERTIES:
 :CUSTOM_ID: coral-clash
 :END:
-2026-12-28，基于 =36bc910= 。[[file:smoothen-guide.org::#coral-clash][两端操作]]、[[file:clash-verge.org::#coral-clash][2.5.2 实测]]、[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][proxy 验收]]。用户平时只连 Biri，需保留 Verge 和主屏切 TUN 能力。已登记订阅和 Biri 时，=coral-clash.service= 在 Biri 静默启动唯一客户端，=clash-verge.service= 管内核。主屏图标通过私有套接字临时改 TUN、模式和节点。勿在另一桌面另起独立 Mihomo。
-=36bc910= 已开机，旧服务缺 dbus-daemon，Verge 内置引擎也未识别国旗正则。[[file:clash-verge.org::#coral-clash-startup][两项修复]]已构建，11 项测试通过。远端 sudo 要密码，修复版未激活。已在 Biri 临时启动窗口并热加载四组，保留手选节点。旧服务每 15 秒重试并让出 33331。建议部署修正版本到 boot，保存 Biri 工作后重启，不要提前退出旧客户端。待验无人登录、联网更新、主屏控制和注销。
+2026-12-28，=36bc910= 引入，=a820e41= [[file:clash-verge.org::#coral-clash-startup][修复总线路径与 Boa 国旗匹配]]。用户通常只连 Biri，保留一份完整 Verge 和主屏切 TUN 能力。=coral-clash.service= 在 Biri 管客户端，=clash-verge.service= 托管内核。窗口在 =5utility= 。[[file:smoothen-guide.org::#coral-clash][两端操作]]。勿另起独立 Mihomo。
+
+修复版两机构建成功，11 项测试通过。19:22 复查时运行代和默认启动代均为旧版，内核可用，客户端由 Biri 手动启动，旧单元仍重试。见[[file:smoothen-guide.org::#coral-clash-transition][临时安排]]。远端 sudo 需交互。部署含 =a820e41= 的版本后，按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][proxy 验收]]复核冷启动、订阅更新、主屏控制和注销。确认服务接管后移除临时计划。
 
 ** Coral 文字登录界面息屏
 2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-consoleblank][操作和验证]]。=hosts/coral/hardware.nix= 的 =consoleblank=30= 作用于 Coral 和 CoralInstall 的文字控制台，包括 tuigreet。Fisher Live 自身不继承。已随 =36bc910= 重启，内核运行参数为 30。待现场实测空闲黑屏、背光和 Shift 唤醒。Niri 仍由 Noctalia 控制。

@@ -1216,7 +1216,7 @@ ss -ltn 'sport = :5900'
 :PROPERTIES:
 :CUSTOM_ID: coral-clash-check
 :END:
-仅适用于订阅密文和独立桌面均已就绪的正式 Coral。首次迁移建议按[[#coral-remote-deploy][远程部署]]选 boot，保存工作后择时重启。若直接切换时已有手动启动的 Verge，先在旧客户端选择退出，等系统接管。退出会短暂中断代理。
+仅适用于订阅密文和独立桌面均已就绪的正式 Coral。先确认 Fisher 的部署版本含 [[#coral-clash-startup][a820e41]]。首次迁移建议按[[#coral-remote-deploy][远程部署]]选 boot，保存工作后择时重启。若仍用[[file:smoothen-guide.org::#coral-clash-transition][手动恢复的窗口]]，保持它运行到重启。只有在修复版已经切换生效、旧窗口仍占用端口时，才在旧客户端选择退出，等新服务接管。退出会短暂中断代理。
 
 从 Fisher 通过 SSH 登录 Coral，运行下面的检查或选择 =proxy= 。无需先登录主屏。
 
@@ -1227,7 +1227,9 @@ systemctl is-active coral-desktop.service clash-verge.service coral-clash.servic
 coral-proxy --status
 #+end_src
 
-预期三行 =active= ，随后 =tun= 为真。若代理还能用但点图标没窗口，第三行又一直是 =activating= ，见[[#coral-clash-startup][启动修复]]。=auto= 表示 GFW 里有「🛟 美国优先」，是否选中要看 =current= 。不要公开节点名。首轮订阅没下载成功可能还在重试。用 Biri 的 Verge 查看订阅和连接，选自动组后新建连接确认分流。登录再注销主屏，重复检查，Biri 的代理应继续工作。详见[[#coral-clash][两端操作和恢复]]。
+1. 逐行读结果。前两行 =active= 说明 Biri 和内核托管服务在运行。第三行也应是 =active= ，表示启动客户端的服务通过了启动检查。若长期为 =activating= ，即使末尾能读到代理状态也不能算通过。首次订阅可能还在重试，旧版另有[[#coral-clash-startup][启动故障]]。
+2. 读状态。=tun= 应为真。=auto= 表示 GFW 里有「🛟 美国优先」，是否选中要看 =current= 。不要公开节点名。打开代理组后选择自动组，再发起一条需代理的新连接，确认实际分流。
+3. 连接 Biri，点「Clash Verge」，按 =Cmd+5= 找窗口。静默启动时默认不弹窗。打开后核对两条订阅和新连接。在有机会登录主屏时，点同一图标，应看到 TUN、模式和代理组选择窗口。注销主屏后重复检查，Biri 的代理应继续工作。详见[[#coral-clash][两端操作和恢复]]。
 
 **** 选择查看器
 :PROPERTIES:
@@ -1674,7 +1676,7 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 [[file:../outputs/x86_64-linux/src/coral.nix][Coral 和 CoralInstall]] 共用这份模块。用新版安装盘装出的 Coral 在首次启动时就能读取参数，Fisher Live 自己的登录界面保持原样。旧机器部署后要重启到新一代。
 按[[file:smoothen-guide.org::#coral-consoleblank][验收步骤]]分别在开机和注销后等待，再按 Shift 唤醒。已在重启后的 Coral 确认运行参数为 30，物理背光和唤醒效果仍待实测。
 
-**** 未提交 · 2026-12-28，修正 Biri 里点不开 Verge 和缺少自动组
+**** a820e41 · 2026-12-28，修正 Biri 里点不开 Verge 和缺少自动组
 :PROPERTIES:
 :CUSTOM_ID: coral-clash-startup
 :END:
@@ -1683,7 +1685,13 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 另一个问题在[[file:../modules/nixos/desktop/networking/clash-profiles.py][自动组脚本]]。内置 JavaScript 引擎没有匹配正则中的国旗，因而跳过了全部新组。现在先用 =startsWith= 检查国旗，=slice= 切掉前缀，再用正则匹配后面的 US- 和可选的 v6 标记。共享同一脚本的 Fisher 和 Live 也会在下次受管初始化时更新。
 
-[[file:../tests/test_clash_profiles.py][新增测试]]让 Biri 和真实 Verge 在独立环境中用模拟订阅生成配置。旧服务失败，修复后通过。[[file:clash-verge.org::#coral-clash-startup][测试步骤和现网边界]]、[[file:smoothen-guide.org::#coral-clash][临时恢复]]、[[file:smoothen-handoff.org::#coral-clash][交接]]。
+[[file:../tests/test_clash_profiles.py][test_biri_verge_startup]] 从构建产物中读取服务真正使用的程序路径和命令。Python 的 =re.search= 按模式找到对应行，=shlex.split= 把命令按引号和空格拆成参数。这样测试不会无意中借用终端已有的搜索路径。Bubblewrap 创建独立环境，Biri 提供虚拟显示，真实 Verge 读取三个模拟节点。测试打开最终生成的 YAML，检查 GFW 的首选项和美国组内两个候选。旧服务能复现总线错误，修复后 11 项通过。此测试没有验证校园网和开机时的服务顺序。
+
+同一提交把 =36bc910= 的代理和控制台改动归档到本文与[[file:smoothen-guide.org::#coral-clash][手记]]，修正息屏验证范围。[[file:clash-verge.org::#coral-clash-startup][专题记录]]补上失败对照和测试入口，[[file:smoothen-handoff.org::#coral-clash][交接页]]保留手动恢复与待验项。若要回到本地登录后自启动，需选 =36bc910= 以前的可用系统代。退回 =36bc910= 会再次触发启动错误。
+
+**** 未提交 · 2026-12-28，补记无头代理的交接与验收
+
+基于 =a820e41= ，本轮未暂存的改动只涉及文档。本文在第 9 步将服务状态、内核状态和实际窗口分开验收。[[file:smoothen-guide.org::#coral-clash-fix][手记]]补充启动命令与脚本语法，[[file:clash-verge.org::#coral-clash-startup][实测]]和[[file:smoothen-handoff.org::#coral-clash][交接]]说明何时可以结束手动恢复。原 =proxy= 检查命令保持不变。
 
 *** 按功能回查 E 之后的源码
 

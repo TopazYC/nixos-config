@@ -19,7 +19,7 @@
 - 在 Coral 就地核对两条索引和模板相符，两个缓存各 46 个节点。分别应用脚本后从 3 组变 7 组，均通过 =verge-mihomo -t= 。备份原厂脚本到应用目录的 =.before-auto-f348ojho/Script.js= ，仅安装受管脚本，未改索引。用本机 Unix 套接字向运行内核热加载相同组，未覆盖生成文件，保留三个手选项。新建 SSH 复查，客户端和内核 PID 未变，规则模式、TUN、本机 7897 正常，两个测速组报告可用，美国池 22 个候选。主组仍选原来的手动节点。状态命令及启动后检查在现有内核上通过。自动审批拒绝直接携带订阅凭据联网下载，本轮只验证已有缓存。
 - 上述热加载发生在切换系统之前。首次安装若不能下载，先查校园网和订阅有效性。服务健康检查只要求出现非 GLOBAL 的选择组，不能证明上游可用。
 
-** 36bc910 冷启动失败与临时恢复
+** 36bc910 冷启动失败、临时恢复与 a820e41 修复
 :PROPERTIES:
 :CUSTOM_ID: coral-clash-startup
 :END:
@@ -29,7 +29,9 @@
 
 [[file:../tests/test_clash_profiles.py][test_biri_verge_startup]] 从生成的 systemd 单元读取 PATH、ExecStart 与 Biri 路径。Bubblewrap 隔离网络和主机服务套接字，在临时家目录用模拟节点检查 Verge 生成的文件。旧服务可重现 127 对应的总线错误，新版完整测试 11 项通过。此测试未运行真实 systemd 管理器、特权服务或校园网。Coral 修复版在两机构建成功，Fisher 和 CoralInstall 也通过求值和构建。远程 sudo 需交互，修复版尚未激活，待复验冷启动、订阅更新、主屏控制和注销。
 
-在 Fisher 仓库根目录用 Bash 复验。需要 node、verge-mihomo 和 bwrap 在 PATH，允许隔离命名空间、回环和临时 Unix 套接字。
+2026-12-28 19:22 再经 SSH 核对。运行代和默认启动代均为旧版。=coral-desktop= 与 =clash-verge= 正常，=coral-clash= 为 =activating/auto-restart= ，主进程号为 0。此时手动启动的客户端仍在，内核报告规则模式、TUN 开启且有自动组。这组对照说明，热加载成功和开机接管须分别验收。修复版重启后按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][第 9 步]]核对，再结束[[file:smoothen-guide.org::#coral-clash-transition][临时安排]]。
+
+在 Fisher 仓库根目录用 Bash 复验。需要 node、verge-mihomo 和 bwrap 在 PATH，允许隔离命名空间、回环和临时 Unix 套接字。=CORAL_SYSTEM= 指向整个系统构建结果，供启动测试读取单元。=CORAL_PROXY= 指向选择窗口的命令，供控制测试调用。缺少这些条件时相应测试会被跳过，注意检查输出中的 skipped。
 #+begin_src bash
 system=$(nix build .#nixosConfigurations.Coral.config.system.build.toplevel --no-link --print-out-paths)
 CORAL_SYSTEM="$system" CORAL_PROXY="$system/sw/bin/coral-proxy" nix shell --impure --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux.python3.withPackages (p: [ p.pyyaml ])' -c python3 -I tests/test_clash_profiles.py -v
