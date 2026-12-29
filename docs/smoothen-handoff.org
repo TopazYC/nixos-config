@@ -50,6 +50,8 @@ Coral 构建通过。[[file:../tests/coral-keyring.sh][隔离测试]]在旧版�
 
 2026-12-29，[[file:smoothen-guide.org::#coral-portal][Portal 隔离复测]]确认 =bc4d098= 也恢复了 =OpenFile= 和 =SaveFile= 的 Nautilus 窗口。新旧接口版本均为 4，需查实际窗口。未测应用回传和屏幕共享。
 
+2026-12-29，[[file:smoothen-guide.org::#coral-polkit][Polkit 128 隔离实验]]确认 Noctalia 5.8.0 无会话时的 =unix-user= 注册失败。不要直接开启共用开关。先试 Biri 独立的 logind 会话，核对默认显示归属、两边弹窗位置及注销清理。未改系统。
+
 ** Coral 文字登录界面息屏
 2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-consoleblank][操作和验证]]。=hosts/coral/hardware.nix= 的 =consoleblank=30= 作用于 Coral 和 CoralInstall 的文字控制台，包括 tuigreet。Fisher Live 自身不继承。已随 =36bc910= 重启，内核运行参数为 30。待现场实测空闲黑屏、背光和 Shift 唤醒。Niri 仍由 Noctalia 控制。
 

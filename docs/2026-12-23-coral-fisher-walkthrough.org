@@ -1266,6 +1266,10 @@ coral-proxy --status
 
 若日志仍出现 =cannot open display= 或 =couldn't create system prompt= ，先核对运行中的 Coral 是否已切换到包含 [[#coral-keyring][bc4d098]] 的系统代。只构建或只设为下次启动不会改变当前会话。若窗口能显示却反复拒绝密码，检查所选密钥环和密码是否匹配。保留原有密钥环和 VNC 凭据，详见[[file:smoothen-guide.org::#coral-keyring][启动过程与隔离验证]]。
 
+**** 密钥环已经解锁，挂载磁盘为什么还可能失败？
+
+密钥环保存应用凭据。挂载磁盘等系统操作另由 Polkit 判断是否需要认证。当前 Biri 缺少独立的图形授权代理。需要认证时可能没有窗口，已经获准的操作仍然可用。先确认操作和请求来自哪个桌面，遇到另一边意外弹出的密码框请取消。暂时可在 Coral 终端用 sudo 完成自己确认过的管理操作。[[file:smoothen-guide.org::#coral-polkit][代理注册实验]]解释了为什么只开 Noctalia 的开关还不够。
+
 **** 验收应用里的文件选择器
 
 连入 Biri 后，在使用 Portal 的应用里试一次「打开」和「另存为」。用无敏感内容的临时文件确认选中后应用能读取它，再用新文件名试保存。若窗口能弹出却读不到文件，继续核对应用的授权和返回结果。[[file:smoothen-guide.org::#coral-portal][隔离实验]]只验证了两个窗口能出现。
@@ -1772,11 +1776,23 @@ Nix 2.35.6 求值确认 Coral 为 =true= ，CoralInstall 和 Fisher 仍为 =null
 
 同一提交还在本文和[[file:smoothen-guide.org::#smoothen-history][手记]]归档了 =cd3f43a= ，更新第 6 步和软件清单里 Doom 首次克隆的时机，在第 9 步补上[[#coral-keyring-check][连入后的操作]]。[[file:smoothen-handoff.org::#coral-keyring][交接页]]区分旧版实机现象和新版隔离结果。尚未在 Coral 实机验收。
 
-**** 未提交 · 2026-12-29，归档 bc4d098 并补全两种远程入口的验收
+**** 8305561 · 2026-12-29，归档 bc4d098 并补全两种远程入口的验收
 
-本次仅改文档。本文补充速查表和第 9 步共用的解锁流程，[[file:smoothen-guide.org::#smoothen-pending][手记]]增加启动顺序、脚本和测试讲解，[[file:smoothen-handoff.org::#coral-keyring][交接页]]标明提交号。安装器和检查菜单没有变化。
+本次仅改文档。本文补充速查表和第 9 步共用的解锁流程，[[file:smoothen-guide.org::#coral-prelogin-docs][手记]]增加启动顺序、脚本和测试讲解，[[file:smoothen-handoff.org::#coral-keyring][交接页]]标明提交号。安装器和检查菜单没有变化。
 
 同日补记[[file:smoothen-guide.org::#coral-portal][Portal 对照实验]]。=bc4d098= 的私有总线更新也让文件选择器后端拿到了显示地址。第 9 步补充应用内验收，未改系统配置。
+
+**** 未提交 · 2026-12-29，区分密钥环解锁和系统授权
+
+基于 =8305561= 。第 9 步原先只讲连接和解锁，现在补充需要管理员认证时的处理办法。[[file:smoothen-guide.org::#coral-polkit][手记]]记录 Fisher 上 Polkit 128 拒绝按用户注册的实验，[[file:smoothen-handoff.org::#coral-keyring][交接页]]记录下一步。没有启用代理，尚未测试 Coral 双桌面的认证窗口。
+
+**** 未提交 · 2026-12-29，Edge 保留代理并用短名访问 Coral
+:PROPERTIES:
+:CUSTOM_ID: edge-magicdns
+:END:
+基于 =8305561= 。Fisher、Fisher Live 和 Coral 经 =home/hosts/fisher.nix= 或 =home/hosts/coral.nix= 加载 =home/linux/gui.nix= ，共用[[file:../home/linux/gui/base/browsers.nix][浏览器模块]]。原来用户版 Edge 把 Coral 的主机名也发到 7897，可能返回 502。现在 =commandLineArgs= 列表增加一项，允许所有无点短名和本尾网完整域名使用系统解析。安装和检查菜单不变，旧 Live 介质不会自动更新。
+
+[[file:smoothen-guide.org::#edge-magicdns][切换后的操作和撤回方法]]。[[file:clash-verge.org::#edge-magicdns][Fisher 新启动器实测]]两种 Coral 地址均返回 200，B 站仍经代理。未在 Coral 和 Live 实机上验证，访问短名需要客户端已接入尾网并能解析目标。
 
 *** 按功能回查 E 之后的源码
 

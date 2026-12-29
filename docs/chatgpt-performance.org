@@ -84,3 +84,73 @@ used native Wayland, a 720 × 720 CSS viewport at 1.5 scale and version
 The GPU fallback was resolved. These single runs do not establish a reduction
 in slow frames. Task time includes fixture setup. Real signed-in navigation
 and long-thread performance remain unmeasured.
+
+* Fisher local app-server sharing, 2026-12-29
+
+With only =linux-performance-workarounds= in =home/linux/ai/default.nix=,
+ChatGPT Community 26.1212.42035 ran its bundled Codex 0.178.0-alpha.5 over
+stdio. Android Remote reached that process. Three interactive Codex 0.177.3
+clients used a separate managed daemon on the default Unix socket. Both
+servers used =~/.codex=. History alone cannot identify the live server.
+
+To recheck, compare the PID prefix from the Android events with the desktop
+child process and the listener. Pair the socket numbers in the two directions
+of each established connection. Run these checks on the host. Old events may
+pre-date a restart, so check the timestamps after using Remote.
+
+#+begin_src bash
+codex app-server daemon version
+ps -C codex,ChatGPT -o pid,ppid,comm
+ss -xapnH | grep -E 'codex-daemon|app-server-control|app-server-bridge|users:\(\("codex"'
+sqlite3 -readonly ~/.codex/logs_2.sqlite "
+  SELECT datetime(ts,'unixepoch','localtime'), substr(process_uuid,1,12)
+  FROM logs WHERE target='feedback_tags'
+  AND instr(feedback_log_body,'codex_chatgpt_android_remote')>0
+  ORDER BY ts DESC LIMIT 3;"
+#+end_src
+
+For a desktop-owned server, add =shared-app-server-socket= to the existing
+=programs.codexDesktopLinux.linuxFeatures= list. After activation, fully
+restart Desktop and use =codex-desktop --cli= or =codex-desktop --cli resume=
+for interactive sessions. Plain =codex= still uses its own defaults. Attached
+mode fails if Desktop is absent. Quitting Desktop stops the shared server.
+Existing clients must reconnect. Test the same local thread from Android
+and a terminal, including live updates. Recheck tuios hooks per [[file:tuios.org][the tuios notes]]
+because a server started outside a pane may lack its environment.
+
+The combined Nix package built with both features. In a clean runtime
+directory the Nushell alias =alias codex = ^codex-desktop --cli= reported
+the bundled version and refused =codex resume= without a desktop socket.
+This alias also intercepts administrative subcommands. Use =^codex= in
+Nushell to address the standalone CLI directly. External programs launching
+Codex do not use the shell alias.
+
+The pinned [[https://github.com/ilysenko/codex-desktop-linux/tree/56873488f5331746af0e61d102dcd7a79fdcfacc/linux-features/shared-app-server-socket][community feature]] passed its isolated test with the bundled CLI.
+It checked socket permissions, process identity, proxy WebSocket upgrade
+and cleanup. This does not test a signed-in desktop or phone after switching.
+From the root of that input, with =CODEX_CLI_PATH= set to the absolute path
+of the desktop package's =opt/codex-desktop/resources/codex=, run
+
+#+begin_src bash
+node --test --test-name-pattern='stock Codex authority' linux-features/shared-app-server-socket/test.js
+#+end_src
+
+** Alternative when Desktop must be able to exit
+
+The installed, unmodified desktop transport in =resources/app.asar= has a
+version-specific path for the default managed daemon. The Nix launcher sets
+=CODEX_CLI_PATH= by default. An explicit empty value preserves the option
+to use the daemon. With no forced CLI or custom launch arguments, this is a
+candidate for testing on a cold start of the original package:
+
+#+begin_src sh
+codex app-server daemon start
+env CODEX_CLI_PATH= CODEX_APP_SERVER_USE_LOCAL_DAEMON=1 codex-desktop
+#+end_src
+
+The bundled CLI's daemon version probe saw the running 0.177.3 server,
+above the transport's minimum of 0.141.0. The desktop can still fall back
+to stdio. Check the actual socket peers before enabling Remote on a different
+server. The [[https://learn.chatgpt.com/docs/developer-commands?surface=cli][CLI remote-control commands]] can start the managed host and
+generate a new pairing code if needed. This alternative was not activated
+or tested with Android. Do not combine it with the desktop-owned bridge.

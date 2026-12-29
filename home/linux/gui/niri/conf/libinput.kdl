@@ -11,7 +11,7 @@ input {
         // accel-profile "flat"
         tap-button-map "left-middle-right"
 
-        // NIRI-TOUCHPAD-OFF
+        off // NIRI-TOUCHPAD-OFF
     }
 
     mouse {

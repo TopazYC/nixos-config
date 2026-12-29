@@ -31,9 +31,11 @@
 | [[#coral-clash][Coral 主屏没人登录时怎样用代理？]] | 在 Biri 打开完整 Verge，按 Cmd+5 找窗口。主屏点同一图标切节点、TUN 和模式。 | 修复版开机接管已验证，主屏操作和注销待验 |
 | [[#coral-keyring][连上 Biri 就看到密钥环解锁框怎么办？]] | Noctalia 启动前把显示地址传给 Biri 私有总线。需要时手动解锁，也可以取消。 | 隔离测试已看到解锁框，待部署 |
 | [[#coral-portal][同一改动能让文件选择器弹出来吗？]] | 能。Portal 后端也从 Biri 私有总线取得显示地址。 | 隔离验证了打开和另存为两个窗口，未测文件回传 |
+| [[#coral-polkit][Biri 能直接打开 Noctalia 的管理员认证框吗？]] | 缺少可单独注册代理的登录会话。 | Polkit 128 拒绝按用户注册，尚未改动桌面 |
 | [[#coral-prelogin-services][为什么 Biri 能连上，输入法却没来？]] | 远程桌面和本地主屏各自启动程序。 | 旧版实机未启动 Fcitx5，尚未处理词库锁 |
 | [[#coral-linger][只连 WayVNC，用户定时器会运行吗？]] | 正式 Coral 启用 linger 后，Topaz 的用户管理器开机启动，最后一次 SSH 断开后继续运行。 | 待部署 |
 | [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 图形登录时补齐，正式 Coral 可随 Biri 启动，Fisher Live 输口令导入。 | Coral 已有两条记录，在线更新待验 |
+| [[#edge-magicdns][Edge 开着代理也能用 coral 短名吗？]] | 短名和本尾网完整域名交给系统解析，其他网站继续走 7897。 | Fisher 新启动器实测通过，未切换 |
 | [[#clash-nu][终端里怎么选节点，不用打国旗？]] | 在 Nushell 运行 =clash use= 搜索，或用 =clash use US-B2= 。运行 =clash mode= 选模式。 | Fisher 查询、隔离内核切换通过 |
 | [[#clash-switches][TUN 和系统代理怎么单独开关？]] | =clash tun toggle= 反转 TUN，=clash proxy toggle= 反转 Verge 系统代理。 | 隔离网卡与桌面验证通过 |
 | [[#clash-auto][美国节点超时，怎样自动换一个？]] | 在「代理 → 🧱 GFW」选「🛟 美国优先」，美国组内测速，失效后全球接管。只用美国则选「🇺🇸 自动美国」。 | Coral 已选美国优先，故障转移仅在模拟线路验证 |
@@ -279,14 +281,34 @@ Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../
 
 另外三份是文档。本文和[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-boot-services][安装教程]]归档了 =cd3f43a= ，将 Doom 首次克隆的时机改为用户管理器启动后，并补充远程解锁步骤。[[file:smoothen-handoff.org::#coral-linger][交接页]]分别记录两项改动的验证范围。构建和隔离实验在提交前完成，实机验收仍待进行。
 
-** 工作区里还有什么
+** 8305561 · 2026-12-29，补全登录前桌面的验收说明
 :PROPERTIES:
-:CUSTOM_ID: smoothen-pending
+:CUSTOM_ID: coral-prelogin-docs
 :END:
 
 2026-12-29，基于 =bc4d098= ，仅更新三份文档。本文补讲脚本和隔离测试，[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-keyring-check][安装教程]]把两种查看器共用的解锁步骤放到一起，[[file:smoothen-handoff.org::#coral-keyring][交接页]]标明对应提交及实机待验项。
 
 同日补记[[#coral-portal][文件选择器对照实验]]。使用同一份启动脚本，无需再改 Portal 配置。
+
+** 工作区里还有什么
+:PROPERTIES:
+:CUSTOM_ID: smoothen-pending
+:END:
+
+2026-12-29，基于 =8305561= ，仅改文档。本文记录[[#coral-polkit][代理注册实验]]，[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-keyring-check][教程第 9 步]]区分密钥环和系统授权，[[file:smoothen-handoff.org::#coral-keyring][交接页]]保留双桌面验证条件。
+
+2026-12-29，基于 =8305561= ，[[file:../home/linux/gui/base/browsers.nix][browsers.nix]] 新增[[#edge-magicdns][Edge 代理例外]]。[[file:clash-verge.org::#edge-magicdns][专题]]记录从单机名对照到通用短名的验证，[[file:2026-12-23-coral-fisher-walkthrough.org::#edge-magicdns][教程]]说明共享范围。
+
+* Edge 开着代理也能用 coral 短名吗？
+:PROPERTIES:
+:CUSTOM_ID: edge-magicdns
+:END:
+1. 先确认系统能通过 Tailscale 解析目标机器，目标服务也已启动。切换到新系统后完全退出 Edge，重新打开，地址栏输入 =http://coral:8099/= 。写上协议可避免短名被当成搜索词。
+2. 在 =edge://version= 看命令行。应同时有指向 7897 的 =--proxy-server= 和 =--proxy-bypass-list=<local>,*.tail18ba45.ts.net= 。若只有前者，检查是否复用了旧进程或旧代启动器。
+
+=bb4c63b= 给 niri 下的 Edge 固定了代理端口。以前 Edge 把 Coral 的名字交给 Mihomo，后者解析失败，返回 502。现在 Edge 先按网址中的主机名决定要不要交给 HTTP 代理。逗号分开两条例外，=<local>= 匹配所有无点主机名，包括普通局域网短名，星号匹配本尾网下的完整域名。系统可用 MagicDNS 解析这两种写法。例外不限端口。B 站仍交给 7897，之后由 Mihomo 选择出口。
+
+如需恢复，移除 [[file:../home/linux/gui/base/browsers.nix][commandLineArgs]] 里包含 =lib.escapeShellArg= 的一项和不再使用的 =lib= 入参，再构建、切换并重启 Edge。[[file:clash-verge.org::#edge-magicdns][引号的作用和实测结果]]。
 
 * 终端里怎么选节点，不用打国旗？
 :PROPERTIES:
@@ -400,6 +422,23 @@ users.users.${myvars.username}.linger = lib.mkIf (!config.coral.install) true;
 - 实机在开机约 5 秒时，Noctalia 5.8.0 请求 Secret Service。GNOME Keyring 50.0 已运行，gcr-prompter 报 =cannot open display= 。只读取登录密钥环的锁定标志，结果为真。[[file:../modules/nixos/desktop/security.nix][greetd 的 PAM 解锁]]需要本地登录流程。恢复提示框也仍需用户解锁。
 - [[file:../home/linux/gui/base/fcitx5/default.nix][Fcitx5 5.1.23]] 在实机没有进程，Biri 总线上可按需启动但当时无人持有服务名。若以后为 Biri 单独启动，须考虑[[file:../home/linux/gui/base/rime-sync.nix][Rime 用户词库锁]]，避免与同步或主屏实例争用。未实测中文上屏。
 - 在 Fisher 参考[[file:../tests/test_clash_profiles.py][test_biri_verge_startup 的隔离方式]]，用 Coral 构建中的 Biri、D-Bus 1.16.4 和 xdg-desktop-portal 1.22.1，断网、空家目录，每组新开一条总线。显示就绪后，一组保持原样，一组仅在私有总线上执行 =dbus-update-activation-environment WAYLAND_DISPLAY= ，不加 =--systemd= 。再请求启动提示程序、GTK Portal 和 Fcitx5，并调用 =FileChooser.OpenFile= 。原组提示程序和 GTK 后端打不开显示，Fcitx5 报 Wayland 连接失败。两组都能查询到接口版本 4，只有第二组的 Biri 窗口列表出现了测试文件选择框，提示程序也启动成功，输入法不再报该连接错误。未测试实际解锁、选择文件后回传或具体浏览器。
+
+** 为什么打开 Noctalia 的 Polkit 开关还不够？
+:PROPERTIES:
+:CUSTOM_ID: coral-polkit
+:END:
+
+[[file:../modules/nixos/desktop/networking/remote-desktop.nix][coral-desktop.service]] 用 Topaz 的身份启动 Biri，私有总线负责桌面应用通信。Polkit 通过系统总线处理授权，按进程或登录会话找代理。用户提供的 Coral 实测中，logind 找不到 Biri 内 Noctalia 所属的会话。[[file:../home/linux/gui/niri/default.nix][主屏的 KDE 代理]]由 =niri.service= 拉起。仅凭 =WantedBy= 无法判断注销后代理是否还在运行。
+
+2026-12-29 在 Fisher 核对 [[file:../flake.lock][Noctalia 5.8.0，2620481]] 的 =src/dbus/polkit/polkit_agent.cpp= 。它优先读 =XDG_SESSION_ID= ，再按进程查询。遇到没有会话的错误时，它尝试把 Unix 用户当作注册对象。用 ldd 定位实际程序 =.noctalia-wrapped= 链接的 Polkit 128，再用 Python 3.14.10 的 ctypes 调用 GLib 的 =g_type_is_a= 。Unix 用户实现了表示「谁能认证」的 Identity 接口，缺少表示「为谁接收请求」的 Subject 接口。Unix 会话和进程则都实现了 Subject。
+
+在测试子进程里把系统总线地址指向不可用的 =unix:path=/dev/null= ，用同一个测试监听器调用 =polkit_agent_listener_register= 。用户对象触发 =POLKIT_IS_SUBJECT= 断言，返回空句柄且没有 GError。会话对象通过类型检查后返回错误。未连接真实授权服务。[[https://github.com/polkit-org/polkit/blob/128/src/polkitbackend/polkitbackendinteractiveauthority.c][Polkit 128 服务端]]也只接受进程和会话。[[https://github.com/polkit-org/polkit/blob/128/src/polkitbackend/polkitbackendsessionmonitor-systemd.c][按进程查不到会话时]]还可能通过所属用户单元找到默认图形会话。仅凭进程 UID 相同，不能断定主屏会接管 Biri 的请求。
+
+*** 尚未实施的隔离实验
+
+1. 在测试系统中给 Biri 单独配置 =PAMName= 和 =pam_systemd= 。先试 [[https://github.com/systemd/systemd/blob/main/src/login/logind-session.h][不参与默认显示会话选举]]的 =background-light= ，不占本地 seat。核对 logind 实际记录的类别、会话号和 Topaz 的默认显示。不要靠手填会话号。检查 PAM 设置环境后，Biri 和套接字授权脚本仍使用 =/run/coral-desktop= 和原来的私有总线。
+2. 确认 Noctalia 和直接启动的应用确实属于该会话，再仅为 Biri 启用一个代理。保留主屏 KDE 代理和共用的 Noctalia 默认值。另查由用户服务启动的程序及[[file:../modules/nixos/desktop/networking/clash-verge.nix][独立运行的 Verge]]，窗口出现在哪个桌面不能证明进程属于哪个会话。
+3. 主屏登录前、两边同时在线、主屏注销后，分别从相应桌面直接打开的终端用 pkcheck 对自身请求允许交互的权限检查。选择原本要求认证的动作，只观察弹窗并取消。两边同时在线时双向检查，另一边不得弹窗。还要核对主屏代理退出、远程重连和服务停止后会话清理。未验证前保持现状，无需修改免密规则。
 
 ** 让解锁窗口显示在 Biri
 :PROPERTIES:

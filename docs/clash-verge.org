@@ -1,5 +1,25 @@
 #+title: Fisher、Fisher Live、Coral 的 Clash Verge 订阅与 Tailscale DNS
 
+* Fisher 上的 Edge、TUN 与 B 站直播
+2026-12-29，Fisher，niri、Edge 159.0.4402.55、Mihomo 1.19.34。=git show bb4c63b -- home/linux/gui/base/browsers.nix= 可查到 2026-10-23 加入 =--proxy-server=http://127.0.0.1:7897= 的原因。提交说明和[[file:../home/linux/gui/base/browsers.nix][启动参数旁的注释]]都提到 niri 下 Edge 读不到 Verge 的系统代理开关，未提及 B 站。这一参数在关闭系统代理后也生效。
+
+实测规则模式、TUN 和 fake-ip 开启，系统代理关闭。用两个同版本启动器分别加 =--headless= 和独立的临时 =--user-data-dir= ，核对主文档响应。系统版 =/run/current-system/sw/bin/microsoft-edge-stable= 无显式代理，访问 Coral 的 MagicDNS 完整域名 8099 端口返回 200。用户版 =/etc/profiles/per-user/Topaz/bin/microsoft-edge-stable= 固定走 7897，返回 502。系统解析得到尾网地址，=ip route get= 显示走表 52 的 tailscale0。HTTP 代理收到的是域名，仍需自行解析。复测前先核对两个启动器的实际参数，使用不同的临时目录可防止复用已运行的 Edge。
+
+两版 Edge 访问直播间主文档均返回 200。另用 curl 对同一条正在直播的公开 FLV 地址分别指定 =--noproxy '*'= 和 =--noproxy '' --proxy http://127.0.0.1:7897= ，两次均收到 HTTP 200，前 64 KiB 均有 FLV 文件头。对照服务日志，=live.bilibili.com= 命中 =DomainKeyword(bilibili)= ，该次的 =*.bilivideo.com= 命中 =GeoIP(cn)= ，均为 DIRECT。DIRECT 仍由内核处理连接。此次未验证浏览器持续播放、其他 CDN 或关闭 TUN 时的代理行为。复测时需重新取得开播中的地址，勿记录带签名的播放链接。
+
+** 保留 7897，让短名和本尾网完整域名绕过 HTTP 代理
+:PROPERTIES:
+:CUSTOM_ID: edge-magicdns
+:END:
+2026-12-29，Fisher，版本同上。[[file:smoothen-guide.org::#edge-magicdns][实际配置与使用]]采用 =<local>= 和本尾网域名通配符。Nixpkgs 的 =pkgs/by-name/mi/microsoft-edge/package.nix= 用 =makeWrapper --add-flags= 把参数原样写进 Bash。对照两次构建的 =bin/microsoft-edge-stable= 最后一行，直接写字符串会留下裸露的尖括号。改用 =lib.escapeShellArg= 后整条例外参数有单引号，Bash 去掉引号并将内容作为一个参数传给 Edge。
+
+用最终构建的启动器按上面的隔离方式测试，不另传代理参数。通过 =--log-net-log= 在临时目录记录网络事件，按主文档 URL 对应的请求编号核对代理和响应码。=http://coral:8099/= 和完整域名同端口均为 DIRECT、200，=https://live.bilibili.com/= 为 PROXY 127.0.0.1:7897、200。测试后清除临时目录。这里的 DIRECT 表示 Edge 跳过 HTTP 代理，后续仍按系统路由走。未修改 Mihomo。
+
+Nix 2.35.6，Fisher 求值和构建通过，构建出的 Home Manager 用户环境指向上述实测启动器。Coral、CoralInstall 和 Fisher Live ISO 求值通过。未切换系统或重制镜像。
+
+*** 先前的单机名对照
+2026-12-29，同一台 Fisher 和上述版本。先用 =getent ahostsv4 coral= 核对短名和完整域名指向同一尾网地址。保留用户版的代理参数，按上面的隔离方法，在临时启动命令中追加 =--proxy-bypass-list=coral,*.TAILNET.ts.net= ，将 TAILNET 换成实际尾网名称。查看 Edge 网络日志中各主文档的代理选择。短名和完整域名的 HTTP 8099 端口均为 DIRECT、200，B 站直播首页为 PROXY 127.0.0.1:7897、200。仅测试临时参数。其他设备的短名需逐个列出，[[https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md][Chromium 的 <local> 规则]]会放行所有无点主机名。
+
 * f23a83a · Nushell 选择节点与模式
 :PROPERTIES:
 :CUSTOM_ID: clash-nu

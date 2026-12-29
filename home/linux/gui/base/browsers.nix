@@ -1,4 +1,5 @@
 {
+  lib,
   pkgs,
   ...
 }:
@@ -25,6 +26,9 @@
     # port explicitly instead (see verge.yaml: verge_mixed_port).
     commandLineArgs = [
       "--proxy-server=http://127.0.0.1:7897"
+      # Let the system resolve short names and our tailnet. Edge's Bash
+      # wrapper inserts these flags verbatim, so quote <local> and the glob.
+      (lib.escapeShellArg "--proxy-bypass-list=<local>,*.tail18ba45.ts.net")
     ];
   };
 }
