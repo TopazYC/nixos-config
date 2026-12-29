@@ -38,13 +38,17 @@
 :PROPERTIES:
 :CUSTOM_ID: coral-linger
 :END:
-2026-12-29，基于 =cd3f43a= ，[[file:../hosts/coral/default.nix][正式 Coral]] 启用 [[file:smoothen-guide.org::#coral-linger][linger]]，不依赖首次 SSH 登录。CoralInstall 和 Fisher 未设置。Coral 构建通过，生成的 =linger-users.service= 启动脚本只为 Topaz 开启 linger。未部署，待确认用户管理器早于首次登录启动。linger 不会把 Biri 的显示地址交给私有总线，弹窗处理见下文。
+2026-12-29，=bc4d098= ，[[file:../hosts/coral/default.nix][正式 Coral]] 为 Topaz 启用 [[file:smoothen-guide.org::#coral-linger][linger]]。CoralInstall 和 Fisher 未设置。构建通过，生成的 =linger-users.service= 只为 Topaz 开启 linger。待部署后比较用户管理器与首次 SSH 登录的启动时间。SSH 本身也可能拉起用户管理器。
 
 ** Coral 登录前的桌面服务
 :PROPERTIES:
 :CUSTOM_ID: coral-keyring
 :END:
-2026-12-29，基于 =cd3f43a= ，[[file:../modules/nixos/desktop/networking/remote-desktop.nix][Biri]] 在 Noctalia 前只向私有总线传 =WAYLAND_DISPLAY= ，保留手动解锁。Coral 构建通过。[[file:smoothen-guide.org::#coral-keyring][隔离对照]]复现旧版错误，新版出现解锁框，等待时仍锁定。未部署。先保存远程工作，部署后在主屏未登录时验收。[[file:smoothen-guide.org::#coral-prelogin-services][旧版实机]]未启动 Fcitx5，另起输入法前先处理 Rime 词库锁。
+2026-12-29，=bc4d098= ，[[file:../modules/nixos/desktop/networking/remote-desktop.nix][startNoctalia]] 先向 Biri 私有总线传 =WAYLAND_DISPLAY= ，再启动 Noctalia。保留手动解锁，勿加 =--systemd= 或拆成两个并发启动项。此改动与 linger 独立。
+
+Coral 构建通过。[[file:../tests/coral-keyring.sh][隔离测试]]在旧版复现显示错误，新版看到解锁框。[[file:smoothen-guide.org::#coral-keyring][另用 libsecret 确认等待时仍锁定]]。未部署，先保存远程工作，部署后在主屏未登录时按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-keyring-check][第 9 步]]验收。[[file:smoothen-guide.org::#coral-prelogin-services][旧版实机]]未启动 Fcitx5，另起输入法前先处理 Rime 词库锁。
+
+2026-12-29，[[file:smoothen-guide.org::#coral-portal][Portal 隔离复测]]确认 =bc4d098= 也恢复了 =OpenFile= 和 =SaveFile= 的 Nautilus 窗口。新旧接口版本均为 4，需查实际窗口。未测应用回传和屏幕共享。
 
 ** Coral 文字登录界面息屏
 2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-consoleblank][操作和验证]]。=hosts/coral/hardware.nix= 的 =consoleblank=30= 作用于 Coral 和 CoralInstall 的文字控制台，包括 tuigreet。Fisher Live 自身不继承。已随 =36bc910= 重启，内核运行参数为 30。待现场实测空闲黑屏、背光和 Shift 唤醒。Niri 仍由 Noctalia 控制。

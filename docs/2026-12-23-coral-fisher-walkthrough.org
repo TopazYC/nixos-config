@@ -25,6 +25,7 @@
 | 想少敲几行检查命令 | [[#coral-test][检查脚本速查]] | 选一项运行，Bash 和 Nu 均可 |
 | 在 Live 或 Coral 上切换代理 | [[#clash-nu][命令来源和用法]]、[[#coral-clash-check][正式系统的代理验收]] | 区分选节点、切模式和开关 TUN。旧镜像仍可用 Verge。 |
 | 在 Fisher 打开独立图形桌面 | [[#coral-desktop][第 9 步的桌面验收]] | 正式 Coral 可以停在登录界面。用「Coral · 无头桌面」串流，或用原来的「Coral」连接 WayVNC。 |
+| 刚连上 Biri 就被要求输入密码 | [[#coral-keyring-check][分清连接授权和密钥环解锁]] | 确认窗口来自哪里，按需解锁或取消。 |
 | 双屏选错了显示器，或想改变分辨率 | [[file:smoothen-guide.org::#coral-stream-mode][自动选屏与手动模式]] | 先退出当前串流，在目标屏的终端运行 =coral-stream headless auto= 。 |
 | 让 Coral 保存 Fisher 的 Garden | [[#restic-garden][备份与重装须知]] | 分清空目录、已初始化的仓库和可恢复的快照。 |
 | 遇到报错或想看实测 | [[#trouble][按现象排查]]、[[#evidence][分版本验证记录]] | 判断能否安全重试，分清模拟测试和实机结果 |
@@ -1236,7 +1237,7 @@ coral-proxy --status
 
 这里的 =proxy= 是检查菜单里的项目名。它调用 =coral-proxy --status= 读取内核。[[file:smoothen-guide.org::#clash-switches][Nu 的系统代理开关]]另走 Verge 的桌面消息总线。在 Coral 主屏或 SSH 里，托盘可能不可见，状态栏的 =proxy= 因而为空。此时仍按上面三步判断开机接管是否成功。远程验收时无需切换 TUN。
 
-2026-12-28，正式 Coral 在 19:25 重启后已确认修复版接管，Biri 上有 Verge 窗口且已选美国优先。[[file:clash-verge.org::#coral-clash-startup][实测范围]]不含新连接和主屏操作。若能打开 Verge，却无法输入中文或弹出解锁框，见[[file:smoothen-guide.org::#coral-prelogin-services][登录前的桌面服务]]。Verge 自己的消息总线与 Biri 其他应用分开。
+2026-12-28，正式 Coral 在 19:25 重启后已确认修复版接管，Biri 上有 Verge 窗口且已选美国优先。[[file:clash-verge.org::#coral-clash-startup][实测范围]]不含新连接和主屏操作。Verge 自己的消息总线与 Biri 其他应用分开。输入法未启动见[[file:smoothen-guide.org::#coral-prelogin-services][登录前的桌面服务]]，解锁提示见[[#coral-keyring-check][密钥环验收]]。
 
 **** 选择查看器
 :PROPERTIES:
@@ -1250,13 +1251,33 @@ coral-proxy --status
 | 和 Coral 本地用户共同操作主屏 | Coral · 主屏镜像 | =coral-stream main= | Ctrl+Alt+Shift+Q |
 | 用 WayVNC 接回独立桌面 | Coral | =coral-desktop= | Remmina 顶栏断开 |
 
+**** 刚连上就要求输入密码，该填哪一个？
+:PROPERTIES:
+:CUSTOM_ID: coral-keyring-check
+:END:
+「Coral · 无头桌面」和 WayVNC 的「Coral」都能看到同一个 Biri 桌面。主屏可以一直停在文字登录界面。先看提示在连接的哪一步出现。
+
+| 在哪里看到 | 谁在请求 | 怎么处理 |
+|------------+----------+----------|
+| 从 Fisher 主动发起 WayVNC 连接，尚未进入远程桌面 | 本机启动器「Fisher · sudo · Coral 远程桌面」 | 确认是自己刚发起的连接，再用 Fisher 的 sudo 密码授权。启动器处理 VNC 凭据。 |
+| 已经看到 Biri，窗口标题是 =Unlock Login Keyring= | Coral 上的应用请求访问锁定的 login 密钥环 | 确认请求符合预期后，输入该密钥环的密码。它通常与 Coral 的登录密码相同。暂时不用就取消，应用稍后可能再次询问。 |
+
+验收时，若 Noctalia 已请求解锁，应能在 Biri 里看到提示并操作它。选择取消后，密钥环继续锁定。选择解锁后，回到发起请求的应用，确认刚才需要凭据的功能可用。没有请求或已解锁时可能没有弹窗。单看桌面服务为 =active= 无法判断密钥环状态。
+
+若日志仍出现 =cannot open display= 或 =couldn't create system prompt= ，先核对运行中的 Coral 是否已切换到包含 [[#coral-keyring][bc4d098]] 的系统代。只构建或只设为下次启动不会改变当前会话。若窗口能显示却反复拒绝密码，检查所选密钥环和密码是否匹配。保留原有密钥环和 VNC 凭据，详见[[file:smoothen-guide.org::#coral-keyring][启动过程与隔离验证]]。
+
+**** 验收应用里的文件选择器
+
+连入 Biri 后，在使用 Portal 的应用里试一次「打开」和「另存为」。用无敏感内容的临时文件确认选中后应用能读取它，再用新文件名试保存。若窗口能弹出却读不到文件，继续核对应用的授权和返回结果。[[file:smoothen-guide.org::#coral-portal][隔离实验]]只验证了两个窗口能出现。
+
+**** 验收 Moonlight 串流
+
 先让 Coral 保持在 greetd，在 Fisher 双击「Coral · 无头桌面」。等独立的 Moonlight 窗口出现，打开临时终端，输入一行文字，退出查看器再重连，确认窗口还在。SSH 自动配对，不需要手填 PIN。双屏时把焦点放在目标屏的终端再启动 =auto= 。配对期间切换焦点不会改选屏幕。如何预览和覆盖参数见[[file:smoothen-guide.org::#coral-stream-mode][分辨率与缩放]]。
 
 随后在 Coral 本地登录 Niri，再试「Coral · 主屏镜像」。物理屏幕上的人能看到你的操作。主屏和无头桌面各有自己的窗口，注销主屏会结束主会话。不要通过重启 Biri 来断开串流。
 
 **** 验收 WayVNC 备用通道
 在 Fisher 重新打开系统安装的 Remmina，双击 Coral。只在刚主动发起连接时，在「Fisher · sudo · Coral 远程桌面」输入 Fisher 的 sudo 密码。[[file:smoothen-guide.org::#coral-remmina-profile][启动器]]自动验证证书和登录，再全屏显示桌面。也可以在普通终端执行 =coral-desktop= 。取消图形授权后若出现连接失败提示，关闭后再双击即可。保持 Coral 本地停在登录提示，远程按 Cmd+Space 打开新终端。
-连入 Biri 时，若 Noctalia 已请求访问锁定的 login 密钥环，可能先看到[[#coral-keyring][解锁窗口]]。需要时输入 Coral 上该密钥环的密码，也可以取消。取消后密钥环保持锁定，依赖它的应用可能稍后再次询问。这里无需输入 Fisher 的 sudo 密码或 VNC 凭据。
 
 新版应有 Noctalia 顶栏。抓键时 Cmd+2 和 Cmd+1 切换 Biri 工作区，Cmd+Enter 打开启动器。聚焦 tuios 时按 Alt+2 和 Alt+1，只有终端内部的工作区应当变化。单按右 Ctrl 或点 Remmina 工具栏的键盘按钮切换抓键。Cmd+Esc 只控制 Niri 对当前窗口的快捷键放行。
 若画面切换卡顿，先确认已重开 Fisher 的查看器，再检查 Coral 的远程工作区是否瞬间切换。参见[[file:smoothen-guide.org::#coral-vnc-bandwidth][传输量与编码]]。在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
@@ -1725,19 +1746,37 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 基于 =f23a83a= ，仅改四份文档。本文把上面两次提交分开，在速查表、第 1 步和第 9 步补充命令适用条件与旧版恢复方法。[[file:smoothen-guide.org::#clash-nu][手记]]补充源码讲解，[[file:clash-verge.org::#mihomo-evaluation][专题]]和[[file:smoothen-handoff.org::#clash-nu][交接页]]记录独立运行的评估边界。仍使用 Verge，安装器和检查菜单不变。
 
-**** 未提交 · 2026-12-29，正式 Coral 开机启动 Topaz 的用户服务
+**** bc4d098 · 2026-12-29，主屏未登录时启动用户服务，让 Biri 显示密钥环提示
+:PROPERTIES:
+:CUSTOM_ID: coral-boot-services
+:END:
+基于 =cd3f43a= ，同一次提交解决了两个独立问题。系统启动 Biri 后，能连上远程桌面，只能说明桌面和连接通道可用。Topaz 的定时器由用户管理器调度，密钥环提示则由 Biri 的私有消息总线启动。两者需要分别验证。
+
+***** 正式 Coral 让 Topaz 的用户管理器随开机启动
 :PROPERTIES:
 :CUSTOM_ID: coral-linger
 :END:
-基于 =cd3f43a= 。此前只连 WayVNC 时，用户定时器可能要等一次 SSH 或本地登录才开始计时。[[file:../hosts/coral/default.nix][hosts/coral/default.nix]] 现在用 =!config.coral.install= 排除安装版，让正式 Coral 的 Topaz 启用 linger。第 6 步已区分两版的启动时机。Nix 2.35.6 求值确认 Coral 为 =true= ，CoralInstall 和 Fisher 仍为 =null= （交由系统现有设置决定）。部署、验收和关闭方法见[[file:smoothen-guide.org::#coral-linger][手记]]，实机进度见[[file:smoothen-handoff.org::#coral-linger][交接页]]。
+此前只连 WayVNC 时，用户定时器可能要等一次 SSH 或本地登录才开始计时。[[file:../hosts/coral/default.nix][hosts/coral/default.nix]] 新增 =users.users.${myvars.username}.linger= 。用户名展开成 Topaz，=lib.mkIf (!config.coral.install) true= 让正式版开启 linger。这样用户管理器可以在首次登录前启动，最后一次注销后继续运行。各服务原有的网络和文件条件仍须满足。
 
-**** 未提交 · 2026-12-29，让 Biri 显示 GNOME 密钥环解锁框
+Nix 2.35.6 求值确认 Coral 为 =true= ，CoralInstall 和 Fisher 仍为 =null= （交由系统现有设置决定）。验收时要确认用户管理器比首次 SSH 登录更早启动，因为 SSH 本身就能启动它。部署、验收和关闭方法见[[file:smoothen-guide.org::#coral-linger][手记]]，实机进度见[[file:smoothen-handoff.org::#coral-linger][交接页]]。
+
+***** Biri 让新启动的提示程序找到远程显示
 :PROPERTIES:
 :CUSTOM_ID: coral-keyring
 :END:
-基于 =cd3f43a= 。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][remote-desktop.nix]] 先启动私有 D-Bus，随后 Biri 才创建显示。以前直接启动 Noctalia 时，总线叫来的提示程序不知道窗口往哪儿开。现在一个脚本先告诉私有总线显示地址，再启动 Noctalia。只影响已启用独立桌面的正式 Coral，无需重新生成 VNC 凭据。第 9 步补充了[[#coral-desktop][连入后的操作]]。
+[[file:../modules/nixos/desktop/networking/remote-desktop.nix][remote-desktop.nix]] 先用 =dbus-run-session= 开一条私有总线，随后 Biri 才创建显示。以前 Biri 直接启动 Noctalia，显示地址可以传给这个子进程，却不会自动传回先启动的总线。因此总线叫来的提示程序找不到窗口该显示在哪里。
 
-[[file:../tests/coral-keyring.sh][隔离测试]]在临时家目录运行构建出的桌面，从窗口列表确认弹窗。旧版复现失败，新版通过。脚本语法、构建版本、复测和撤回见[[file:smoothen-guide.org::#coral-keyring][手记]]，实机状态见[[file:smoothen-handoff.org::#coral-keyring][交接页]]。尚未在 Coral 实机验收。
+现在远程配置里的 =spawn-at-startup= 改为运行 =startNoctalia= 脚本。它先把 =WAYLAND_DISPLAY= 交给这条总线，再执行 Noctalia，避免两个启动项抢先运行。主屏的用户管理器不接收这个显示地址。只影响已启用独立桌面的正式 Coral，无需重装或重新生成 VNC 凭据。
+
+新增的 [[file:../tests/coral-keyring.sh][tests/coral-keyring.sh]] 在断网的临时家目录创建测试密钥环，运行构建出的桌面启动脚本，检查 Biri 的窗口列表。旧版复现提示程序打不开显示的错误，新版找到解锁窗口。另一次读取锁定状态确认窗口等待输入时密钥环仍锁定。脚本语法、版本、复测和单独撤回方法见[[file:smoothen-guide.org::#coral-keyring][手记]]。
+
+同一提交还在本文和[[file:smoothen-guide.org::#smoothen-history][手记]]归档了 =cd3f43a= ，更新第 6 步和软件清单里 Doom 首次克隆的时机，在第 9 步补上[[#coral-keyring-check][连入后的操作]]。[[file:smoothen-handoff.org::#coral-keyring][交接页]]区分旧版实机现象和新版隔离结果。尚未在 Coral 实机验收。
+
+**** 未提交 · 2026-12-29，归档 bc4d098 并补全两种远程入口的验收
+
+本次仅改文档。本文补充速查表和第 9 步共用的解锁流程，[[file:smoothen-guide.org::#smoothen-pending][手记]]增加启动顺序、脚本和测试讲解，[[file:smoothen-handoff.org::#coral-keyring][交接页]]标明提交号。安装器和检查菜单没有变化。
+
+同日补记[[file:smoothen-guide.org::#coral-portal][Portal 对照实验]]。=bc4d098= 的私有总线更新也让文件选择器后端拿到了显示地址。第 9 步补充应用内验收，未改系统配置。
 
 *** 按功能回查 E 之后的源码
 
@@ -1751,6 +1790,7 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 | [[#coral-clash-check][无人登录时的代理]] | 在 Biri 静默运行 Verge，主屏也可选节点、切 TUN 和模式 | [[file:../modules/nixos/desktop/networking/clash-verge.nix][系统服务和主屏入口]] |
 | [[#clash-nu][终端手选代理]] | 在 Nu 搜索、切换节点、模式和 TUN，同一会话总线上可操作系统代理 | [[file:../home/base/tui/shell/modules/verge.nu][命令和补全]] |
 | [[#coral-viewer-choice][独立桌面和主屏]] | 开机运行 Biri 和 WayVNC，按需启动 Sunshine，双屏可选焦点屏 | [[file:../modules/nixos/desktop/networking/remote-desktop.nix][服务]]、[[file:../modules/nixos/desktop/networking/coral-stream.nix][安装入口]]、[[file:../modules/nixos/desktop/networking/coral-stream.py][运行逻辑]] |
+| [[#coral-boot-services][登录前的用户服务与密钥环]] | Topaz 的用户管理器随系统启动，Biri 里的密钥环按需手动解锁 | [[file:../hosts/coral/default.nix][linger]]、[[file:../modules/nixos/desktop/networking/remote-desktop.nix][启动顺序]]、[[file:../tests/coral-keyring.sh][弹窗测试]] |
 
 ** 三处需要停下来想一想的操作
 
