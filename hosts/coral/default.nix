@@ -19,6 +19,9 @@
   networking.networkmanager.enable = true;
   networking.firewall.enable = true;
 
+  # Run user services and timers even when only the Biri desktop is in use.
+  users.users.${myvars.username}.linger = lib.mkIf (!config.coral.install) true;
+
   system.stateVersion = "25.11";
   time.timeZone = "Asia/Shanghai";
   i18n.defaultLocale = "en_US.UTF-8";

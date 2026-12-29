@@ -647,7 +647,7 @@ HTTPS 克隆成功也可能没有 SSH 访问权。补齐后可在 Coral 上运�
 能读到提交号才说明当前身份可以读取这个 SSH 远端。私有输入的授权还需在第 9 步单独验证。
 自动安装留下的硬件配置可能显示为本地修改，请保留。若同时看到 flake.lock 有改动，按[[#lock-check][第 9 步]]核对。详见[[#seed][首次启动与 Git 补齐]]。
 
-使用 Doom Emacs 时，用户登录后还会分别下载框架和个人配置。等两份仓库就绪，按[[file:smoothen-guide.org::#fisher-doom][手记]]核对个人配置，再在 Bash 或 Nu 中运行 =doom install= 完成首次安装。
+用户管理器启动后还会尝试下载缺少的 Doom 框架和个人配置。CoralInstall 仍需用户登录，启用 [[#coral-linger][linger 的正式 Coral]] 开机就能尝试。等两份仓库就绪，按[[file:smoothen-guide.org::#fisher-doom][手记]]核对个人配置，再在 Bash 或 Nu 中运行 =doom install= 完成首次安装。
 若只有框架，确认 Coral 的 GitHub 登录公钥有权读取 EmacsConfig。暂时离线可以继续安装后的其他步骤。
 
 ** 7. 准备远程管理，离开前再重启验收
@@ -1256,6 +1256,8 @@ coral-proxy --status
 
 **** 验收 WayVNC 备用通道
 在 Fisher 重新打开系统安装的 Remmina，双击 Coral。只在刚主动发起连接时，在「Fisher · sudo · Coral 远程桌面」输入 Fisher 的 sudo 密码。[[file:smoothen-guide.org::#coral-remmina-profile][启动器]]自动验证证书和登录，再全屏显示桌面。也可以在普通终端执行 =coral-desktop= 。取消图形授权后若出现连接失败提示，关闭后再双击即可。保持 Coral 本地停在登录提示，远程按 Cmd+Space 打开新终端。
+连入 Biri 时，若 Noctalia 已请求访问锁定的 login 密钥环，可能先看到[[#coral-keyring][解锁窗口]]。需要时输入 Coral 上该密钥环的密码，也可以取消。取消后密钥环保持锁定，依赖它的应用可能稍后再次询问。这里无需输入 Fisher 的 sudo 密码或 VNC 凭据。
+
 新版应有 Noctalia 顶栏。抓键时 Cmd+2 和 Cmd+1 切换 Biri 工作区，Cmd+Enter 打开启动器。聚焦 tuios 时按 Alt+2 和 Alt+1，只有终端内部的工作区应当变化。单按右 Ctrl 或点 Remmina 工具栏的键盘按钮切换抓键。Cmd+Esc 只控制 Niri 对当前窗口的快捷键放行。
 若画面切换卡顿，先确认已重开 Fisher 的查看器，再检查 Coral 的远程工作区是否瞬间切换。参见[[file:smoothen-guide.org::#coral-vnc-bandwidth][传输量与编码]]。在窗口里留下一行文字，断开再连，检查原窗口仍在。随后在 Coral 本地登录、注销，再核对一次。两边的窗口和输入应互不影响。
 重装清空数据盘后要重新获取凭据和证书。启用此功能无需修改七字段安装包。
@@ -1719,9 +1721,23 @@ Fisher Live 继承主机声明，镜像不复制日常系统的设备私钥或�
 
 同一提交还更新了本文第 9 步、[[file:clash-verge.org::#coral-clash-startup][19:25 实机记录]]和[[file:smoothen-handoff.org::#coral-clash][交接页]]。重启后 =a820e41= 的服务已接管，[[file:smoothen-guide.org::#coral-clash-transition][手动恢复]]转入历史。[[file:smoothen-guide.org::#coral-prelogin-services][手记]]解释为什么 Biri 能连上时，密钥环、输入法和文件选择器仍可能不可用。专题另记[[file:clash-verge.org::#clash-ip-family][普通与 IPv6 节点的入口差异]]。
 
-**** 未提交 · 2026-12-28，补齐代理命令的使用入口与版本归档
+**** cd3f43a · 2026-12-28，补齐代理命令的使用入口与版本归档
 
-基于 =f23a83a= ，本轮仅四份文档有未暂存修改。本文把上面两次提交分开，在速查表、第 1 步和第 9 步补充命令适用条件与旧版恢复方法。[[file:smoothen-guide.org::#smoothen-pending][手记]]补充源码讲解，[[file:clash-verge.org::#mihomo-evaluation][专题]]和[[file:smoothen-handoff.org::#clash-nu][交接页]]记录独立运行的评估边界。仍使用 Verge，安装器和检查菜单不变。
+基于 =f23a83a= ，仅改四份文档。本文把上面两次提交分开，在速查表、第 1 步和第 9 步补充命令适用条件与旧版恢复方法。[[file:smoothen-guide.org::#clash-nu][手记]]补充源码讲解，[[file:clash-verge.org::#mihomo-evaluation][专题]]和[[file:smoothen-handoff.org::#clash-nu][交接页]]记录独立运行的评估边界。仍使用 Verge，安装器和检查菜单不变。
+
+**** 未提交 · 2026-12-29，正式 Coral 开机启动 Topaz 的用户服务
+:PROPERTIES:
+:CUSTOM_ID: coral-linger
+:END:
+基于 =cd3f43a= 。此前只连 WayVNC 时，用户定时器可能要等一次 SSH 或本地登录才开始计时。[[file:../hosts/coral/default.nix][hosts/coral/default.nix]] 现在用 =!config.coral.install= 排除安装版，让正式 Coral 的 Topaz 启用 linger。第 6 步已区分两版的启动时机。Nix 2.35.6 求值确认 Coral 为 =true= ，CoralInstall 和 Fisher 仍为 =null= （交由系统现有设置决定）。部署、验收和关闭方法见[[file:smoothen-guide.org::#coral-linger][手记]]，实机进度见[[file:smoothen-handoff.org::#coral-linger][交接页]]。
+
+**** 未提交 · 2026-12-29，让 Biri 显示 GNOME 密钥环解锁框
+:PROPERTIES:
+:CUSTOM_ID: coral-keyring
+:END:
+基于 =cd3f43a= 。[[file:../modules/nixos/desktop/networking/remote-desktop.nix][remote-desktop.nix]] 先启动私有 D-Bus，随后 Biri 才创建显示。以前直接启动 Noctalia 时，总线叫来的提示程序不知道窗口往哪儿开。现在一个脚本先告诉私有总线显示地址，再启动 Noctalia。只影响已启用独立桌面的正式 Coral，无需重新生成 VNC 凭据。第 9 步补充了[[#coral-desktop][连入后的操作]]。
+
+[[file:../tests/coral-keyring.sh][隔离测试]]在临时家目录运行构建出的桌面，从窗口列表确认弹窗。旧版复现失败，新版通过。脚本语法、构建版本、复测和撤回见[[file:smoothen-guide.org::#coral-keyring][手记]]，实机状态见[[file:smoothen-handoff.org::#coral-keyring][交接页]]。尚未在 Coral 实机验收。
 
 *** 按功能回查 E 之后的源码
 
@@ -1795,7 +1811,7 @@ stateVersion 记录兼容性默认值，和启动画面上的系统版本可以�
 | 系统基础 | NetworkManager、SSH、防火墙、Nix 镜像和 nh 自动清理 |
 | 容器与虚拟化 | Podman（含 Docker 命令兼容）、QEMU/KVM、Flatpak |
 | 网络 | Tailscale（接收路由）、Avahi、Clash Verge、Wireshark |
-| 开发和终端 | Emacs（登录后补齐 Doom 仓库）、Neovim、Nushell、Git、Yazi、TUIOS、Codex CLI 和桌面客户端 |
+| 开发和终端 | Emacs（用户管理器启动后补齐 Doom 仓库）、Neovim、Nushell、Git、Yazi、TUIOS、Codex CLI 和桌面客户端 |
 | 桌面 | Niri、Noctalia、greetd、Fcitx5/Rime、浏览器、文件管理器、PipeWire、蓝牙、打印 |
 | 媒体和远程访问 | OBS、mpv、Remmina、TigerVNC。正式系统启用[[#coral-desktop][独立 Biri 虚拟桌面]]后，可用 WayVNC 或按需启动的 Sunshine 连接。 |
 | 电源 | TLP 和 UPower |

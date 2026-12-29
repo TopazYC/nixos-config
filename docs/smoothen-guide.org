@@ -18,7 +18,7 @@
 | [[#codex-approve-for-me][Codex CLI 能默认替我审核请求吗？]] | Fisher 和 Coral 默认使用 Approve for me，保留工作区沙箱。 | 已求值并验证配置读取，未切换 |
 | [[#restic-garden][怎样把 Garden 备份到 Coral？]] | Fisher 每晚 22:00 运行 daily 组，手动用 =resticprofile daily.backup= 。 | 已切换，增量备份通过，原快照可读 |
 | [[#fisher-syncthing-shared][Fisher 更新系统后还会保留 Shared 吗？]] | 按手机已经使用的 ID 保留双向共享和 14 天回收站。 | 已核对运行配置和构建产物，未切换 |
-| [[#fisher-doom][新装 Fisher 或 Coral 后怎样用 Doom？]] | 登录后自动克隆，两个仓库就绪后可在 Bash 或 Nu 中运行 =doom install= 。 | 克隆服务已构建，PATH 已模拟验证，待部署 |
+| [[#fisher-doom][新装 Fisher 或 Coral 后怎样用 Doom？]] | 用户管理器启动后自动克隆，两个仓库就绪后可在 Bash 或 Nu 中运行 =doom install= 。 | 克隆服务已构建，PATH 已模拟验证，待部署 |
 | [[#coral-stream-prelogin][Coral 停在登录界面，能从 Fisher 打开桌面吗？]] | 等 Tailscale 可用后，打开无头桌面。 | 冷启动后命令行和 Remmina 均已验证画面和键鼠 |
 | [[#coral-campus][Coral 网线断了，怎么知道 Wi-Fi 真接手了？]] | 看服务是否确认无线外网可用。插回网线后，再核对有线恢复、无线退出。 | 已部署并实测 PKU Secure 接管和回切，冷启动耗时待复测 |
 | [[#coral-stream-network][Coral 显示离线还能连吗？]] | 先试直连与 SSH，再看控制连接。 | 已部署，PKU Secure 接管和回切、手机热点跨网串流通过 |
@@ -29,7 +29,9 @@
 | [[#coral-offline-eval][扫描硬件时为什么还要从 GitHub 下载 nix-gaming？]] | 新版 Fisher Live 预装求值所需的源码，构建缺少的文件时仍可联网。 | 断网求值通过，已核对 ISO |
 | [[#coral-test][教程里的长命令能不能少敲几行？]] | 在 installer/coral-test 里按名称选检查，例如 =nu check.nu boot= 。 | 27 项，两版已核对 |
 | [[#coral-clash][Coral 主屏没人登录时怎样用代理？]] | 在 Biri 打开完整 Verge，按 Cmd+5 找窗口。主屏点同一图标切节点、TUN 和模式。 | 修复版开机接管已验证，主屏操作和注销待验 |
-| [[#coral-prelogin-services][为什么 Biri 能连上，输入法和弹窗却没来？]] | Biri 只直接启动 Noctalia 和 Foot，按需启动的程序还要知道窗口该显示在哪里。 | 实机见密钥环提示失败、输入法未启动，隔离复现文件选择器故障 |
+| [[#coral-keyring][连上 Biri 就看到密钥环解锁框怎么办？]] | Noctalia 启动前把显示地址传给 Biri 私有总线。需要时手动解锁，也可以取消。 | 隔离测试已看到解锁框，待部署 |
+| [[#coral-prelogin-services][为什么 Biri 能连上，输入法却没来？]] | 远程桌面和本地主屏各自启动程序。 | 旧版实机未启动 Fcitx5，尚未处理词库锁 |
+| [[#coral-linger][只连 WayVNC，用户定时器会运行吗？]] | 正式 Coral 启用 linger 后，Topaz 的用户管理器开机启动，最后一次 SSH 断开后继续运行。 | 待部署 |
 | [[#wallesspku][开机后找不到两条 WallessPKU 订阅]] | Fisher 图形登录时补齐，正式 Coral 可随 Biri 启动，Fisher Live 输口令导入。 | Coral 已有两条记录，在线更新待验 |
 | [[#clash-nu][终端里怎么选节点，不用打国旗？]] | 在 Nushell 运行 =clash use= 搜索，或用 =clash use US-B2= 。运行 =clash mode= 选模式。 | Fisher 查询、隔离内核切换通过 |
 | [[#clash-switches][TUN 和系统代理怎么单独开关？]] | =clash tun toggle= 反转 TUN，=clash proxy toggle= 反转 Verge 系统代理。 | 隔离网卡与桌面验证通过 |
@@ -260,12 +262,18 @@ Coral 的[[file:../hosts/coral/default.nix][主机入口]]改为导入[[file:../
 
 同一提交更新了四份文档。19:25 重启后的 Coral 已由修复版接管，本文将过渡办法移入历史，并补上[[#coral-prelogin-services][登录前桌面服务的限制]]。[[file:2026-12-23-coral-fisher-walkthrough.org::#clash-nu][安装教程]]区分系统更新和家目录同步。[[file:clash-verge.org::#clash-nu][专题]]记录测试与[[file:clash-verge.org::#clash-ip-family][节点入口地址族]]。[[file:smoothen-handoff.org::#clash-nu][交接页]]保留独立总线的限制。开机实测对应 =a820e41= ，当时还没有验证 Coral 上的新 Nu 命令。
 
+** cd3f43a · 2026-12-28，补齐代理命令的使用入口与版本归档
+
+基于 =f23a83a= ，只改文档。本文归档上面两次提交，补充从 Nu 命令到内核和托盘的过程，以及[[#mihomo-evaluation][独立运行方案]]。[[file:2026-12-23-coral-fisher-walkthrough.org::#clash-nu][安装教程]]补上 Live 与 Coral 的使用和恢复入口，[[file:clash-verge.org::#mihomo-evaluation][专题]]记录本地订阅样本，[[file:smoothen-handoff.org::#clash-nu][交接页]]标明已提交范围和未决定事项。没有切换服务。
+
 ** 工作区里还有什么
 :PROPERTIES:
 :CUSTOM_ID: smoothen-pending
 :END:
 
-2026-12-28，基于 =f23a83a= ，本轮未暂存改动只涉及文档。本文归档上面两次提交，补充从 Nu 命令到内核和托盘的过程，以及[[#mihomo-evaluation][独立运行方案]]。[[file:2026-12-23-coral-fisher-walkthrough.org::#clash-nu][安装教程]]补上 Live 与 Coral 的使用和恢复入口，[[file:clash-verge.org::#mihomo-evaluation][专题]]记录本地订阅样本，[[file:smoothen-handoff.org::#clash-nu][交接页]]标明已提交范围和未决定事项。没有切换服务。
+2026-12-29，基于 =cd3f43a= ，[[#coral-linger][正式 Coral 的用户服务]]改为随系统启动。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-linger][安装教程]]和[[file:smoothen-handoff.org::#coral-linger][交接页]]同步说明适用范围。
+
+同日，基于 =cd3f43a= ，[[#coral-keyring][Biri 恢复手动解锁提示]]，新增隔离回归测试。[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-keyring][安装教程]]补充连接时的操作，[[file:smoothen-handoff.org::#coral-keyring][交接页]]记录待验项。
 
 * 终端里怎么选节点，不用打国旗？
 :PROPERTIES:
@@ -339,6 +347,16 @@ Fisher 的 Nu 和 Verge 共用会话总线。Coral 的开机客户端另有独�
 
 只想停用这组命令时，从 =home/base/tui/shell/modules.nu= 去掉导出 =verge.nu= 的那一行，再开一个终端。单独删掉被导入的文件会让 Nu 加载时报错。移除命令不会自动恢复网络设置，也不会停掉 Verge。
 
+* 只连 WayVNC 时，Topaz 的后台服务也能运行吗？
+:PROPERTIES:
+:CUSTOM_ID: coral-linger
+:END:
+2026-12-29，[[file:../hosts/coral/default.nix][hosts/coral/default.nix]] 用 =lib.mkIf (!config.coral.install) true= 只在正式 Coral 上把 Topaz 的 =linger= 设为真。安装版不设置该选项。此前 SSH 登录能拉起用户管理器，单连 WayVNC 却没有这个保证。
+
+按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-remote-deploy][远程部署]]更新正式系统后，Topaz 的用户管理器随开机启动，注销后继续运行。Git 补齐定时器、Doom 首次克隆和 Rime 同步原有的执行条件仍然有效。Rime 同步跟随用户管理器启动，重新登录不会让常驻的管理器重新执行一次。Biri 仍用独立总线，[[#coral-keyring][密钥环弹窗]]由桌面启动脚本单独处理。
+
+验收时在 Coral 查看 =loginctl show-user Topaz -p Linger= ，预期为 =Linger=yes= 。重启后再比较 =user@1000.service= 和首次 SSH 登录的时间，确认前者更早。要明确关闭，将正式版的条件值从 =true= 改成 =false= 再部署，单删声明可能保留现有标记。
+
 * 主屏停在 tuigreet 时，Biri 还缺什么？
 :PROPERTIES:
 :CUSTOM_ID: coral-prelogin-services
@@ -357,7 +375,17 @@ Fisher 的 Nu 和 Verge 共用会话总线。Coral 的开机客户端另有独�
 - [[file:../home/linux/gui/base/fcitx5/default.nix][Fcitx5 5.1.23]] 在实机没有进程，Biri 总线上可按需启动但当时无人持有服务名。若以后为 Biri 单独启动，须考虑[[file:../home/linux/gui/base/rime-sync.nix][Rime 用户词库锁]]，避免与同步或主屏实例争用。未实测中文上屏。
 - 在 Fisher 参考[[file:../tests/test_clash_profiles.py][test_biri_verge_startup 的隔离方式]]，用 Coral 构建中的 Biri、D-Bus 1.16.4 和 xdg-desktop-portal 1.22.1，断网、空家目录，每组新开一条总线。显示就绪后，一组保持原样，一组仅在私有总线上执行 =dbus-update-activation-environment WAYLAND_DISPLAY= ，不加 =--systemd= 。再请求启动提示程序、GTK Portal 和 Fcitx5，并调用 =FileChooser.OpenFile= 。原组提示程序和 GTK 后端打不开显示，Fcitx5 报 Wayland 连接失败。两组都能查询到接口版本 4，只有第二组的 Biri 窗口列表出现了测试文件选择框，提示程序也启动成功，输入法不再报该连接错误。未测试实际解锁、选择文件后回传或具体浏览器。
 
-若修改启动顺序，应让私有总线先拿到显示地址，再启动 Noctalia。不要把 Biri 的显示地址写入主屏的用户管理器。本次只做核查，未改实机或系统配置。
+** 让解锁窗口显示在 Biri
+:PROPERTIES:
+:CUSTOM_ID: coral-keyring
+:END:
+2026-12-29，只修弹窗，保留手动解锁。先保存 Biri 窗口里的工作，按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-remote-deploy][远程部署]]更新正式 Coral。切换可能重启桌面，若只更新下一次启动项，重启后再验收。主屏停在 tuigreet，连入 Biri。需要访问已锁定的 login 密钥环时，应在远程桌面看到解锁框。可以取消，或用该密钥环自己的密码解锁。已解锁或没有请求时不必出现窗口。
+
+[[file:../modules/nixos/desktop/networking/remote-desktop.nix][remote-desktop.nix]] 原先让 Biri 直接启动 Noctalia。现在 =pkgs.writeShellScript= 生成一个脚本，KDL 的 =spawn-at-startup= 运行它。此时 Biri 已把实际的 =WAYLAND_DISPLAY= 交给脚本。脚本先用 =dbus-update-activation-environment= 把这个变量交给当前私有总线，随后 =exec noctalia= 用 Noctalia 替换脚本进程。分成两个独立启动项会有先后顺序问题。更新失败时 =||= 后的命令向日志写警告，仍启动 Noctalia。没有使用 =--systemd= ，主屏的用户管理器不接收这个显示地址。Foot 仍独立启动，PAM 和密码来源不变。若需撤回，删除 =startNoctalia= 定义，恢复 =spawn-at-startup "noctalia"= 后重新部署，旧版弹窗问题也会回来。
+
+当天在 Fisher 用 Nix 2.35.6 求值并构建 Coral。[[file:../tests/coral-keyring.sh][tests/coral-keyring.sh]] 用 Bubblewrap 0.13.1 隔离网络、家目录和运行目录，先用随机密码创建临时 login 密钥环，再运行构建产物中 =coral-desktop.service= 的启动脚本。复测时在 Fisher 的 Bash 中运行 =bash tests/coral-keyring.sh "$(nix build .#nixosConfigurations.Coral.config.system.build.toplevel --no-link --print-out-paths)"= 。需要 bwrap、可用的用户命名空间和软件渲染驱动。
+
+Biri 64218b5、Noctalia 5.8.0、D-Bus 1.16.4、GNOME Keyring 50.0、GCR 3.41.2。旧版复现 =cannot open display= 和 =couldn't create system prompt= 。新版测试从 Biri 窗口列表读到 =gcr-prompter= 的 =Unlock Login Keyring= 。另用 libsecret 0.21.8.2 打开会话，读取默认集合，路径指向 login，等待输入时 =Locked=true= 。自动测试只检查窗口。未在 Coral 部署，未输入真实密码或验证解锁后的历史记录。
 
 * Coral 开机停在登录界面也能息屏吗？
 :PROPERTIES:

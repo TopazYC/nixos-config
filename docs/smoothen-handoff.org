@@ -34,8 +34,17 @@
 
 修复版两机构建成功，11 项测试通过。19:25 重启后[[file:clash-verge.org::#coral-clash-startup][确认系统服务接管]]，主屏停在 tuigreet，Biri 中有 Verge 窗口，TUN 和美国优先已启用。手动恢复已结束。按[[file:2026-12-23-coral-fisher-walkthrough.org::#coral-clash-check][proxy 验收]]复核订阅在线更新、新连接分流、主屏控制和注销。
 
+** Coral 的 Topaz 用户服务
+:PROPERTIES:
+:CUSTOM_ID: coral-linger
+:END:
+2026-12-29，基于 =cd3f43a= ，[[file:../hosts/coral/default.nix][正式 Coral]] 启用 [[file:smoothen-guide.org::#coral-linger][linger]]，不依赖首次 SSH 登录。CoralInstall 和 Fisher 未设置。Coral 构建通过，生成的 =linger-users.service= 启动脚本只为 Topaz 开启 linger。未部署，待确认用户管理器早于首次登录启动。linger 不会把 Biri 的显示地址交给私有总线，弹窗处理见下文。
+
 ** Coral 登录前的桌面服务
-2026-12-28，=a820e41= ，Biri 64218b5。[[file:smoothen-guide.org::#coral-prelogin-services][实机与隔离对照]]。Biri 无 Fcitx5 进程，密钥环解锁提示打不开显示。仅给独立总线传入 =WAYLAND_DISPLAY= 后，隔离环境的提示程序和文件选择框可启动。尚未改 =modules/nixos/desktop/networking/remote-desktop.nix= 。后续须早于 Noctalia 设置，不向主屏导入环境。另起输入法前先处理 Rime 词库锁。SSH 能启动用户管理器，单连 WayVNC 不保证它常驻。
+:PROPERTIES:
+:CUSTOM_ID: coral-keyring
+:END:
+2026-12-29，基于 =cd3f43a= ，[[file:../modules/nixos/desktop/networking/remote-desktop.nix][Biri]] 在 Noctalia 前只向私有总线传 =WAYLAND_DISPLAY= ，保留手动解锁。Coral 构建通过。[[file:smoothen-guide.org::#coral-keyring][隔离对照]]复现旧版错误，新版出现解锁框，等待时仍锁定。未部署。先保存远程工作，部署后在主屏未登录时验收。[[file:smoothen-guide.org::#coral-prelogin-services][旧版实机]]未启动 Fcitx5，另起输入法前先处理 Rime 词库锁。
 
 ** Coral 文字登录界面息屏
 2026-12-28，基于 =398d1d5= 。[[file:smoothen-guide.org::#coral-consoleblank][操作和验证]]。=hosts/coral/hardware.nix= 的 =consoleblank=30= 作用于 Coral 和 CoralInstall 的文字控制台，包括 tuigreet。Fisher Live 自身不继承。已随 =36bc910= 重启，内核运行参数为 30。待现场实测空闲黑屏、背光和 Shift 唤醒。Niri 仍由 Noctalia 控制。

@@ -25,6 +25,13 @@ let
       )
     } "$@"
   '';
+  # Biri creates its display after dbus-run-session starts. Update only that
+  # bus before Noctalia can trigger the keyring prompt, never systemd --user.
+  startNoctalia = pkgs.writeShellScript "coral-start-noctalia" ''
+    ${pkgs.dbus}/bin/dbus-update-activation-environment WAYLAND_DISPLAY ||
+      echo "Could not publish WAYLAND_DISPLAY to Biri's session bus" >&2
+    exec noctalia
+  '';
   desktopConfig = pkgs.linkFarm "coral-desktop-config" {
     "config.kdl" = shared + "/config.kdl";
     # Use the local bindings verbatim. Alt+digits belong to tuios.
@@ -40,7 +47,7 @@ let
       xwayland-satellite { off; }
       // Avoid transmitting a screenful of intermediate frames over VNC.
       animations { off; }
-      spawn-at-startup "noctalia"
+      spawn-at-startup "${startNoctalia}"
       spawn-at-startup "foot"
     '';
   };
